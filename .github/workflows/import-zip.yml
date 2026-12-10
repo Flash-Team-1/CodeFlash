@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
     paths:
-      - "features-merged-only.zip"
+      - "CodeAssist-3.54-with-my-changes.zip"
   workflow_dispatch:
 
 permissions:
@@ -30,7 +30,7 @@ jobs:
           import zipfile
           from pathlib import PurePosixPath, Path
 
-          archive = "features-merged-only.zip"
+          archive = "CodeAssist-3.54-with-my-changes.zip"
           with zipfile.ZipFile(archive) as z:
               for item in z.infolist():
                   path = PurePosixPath(item.filename)
