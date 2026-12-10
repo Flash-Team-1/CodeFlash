@@ -814,6 +814,8 @@ private fun VerifiedStatusCard(backend: IdeBackend, profileVerified: Boolean) {
     val until = s.verifiedUntil?.take(10)
     if (!verified && until == null) return
     if (verified && s.daysLeft > VERIFIED_TOTAL_DAYS) return
+    // A permanent verification has no end date: no countdown and no renewal, just the lifetime state.
+    val permanent = verified && until == null
 
     fun renew() {
         if (sending || renewed) return
@@ -837,17 +839,40 @@ private fun VerifiedStatusCard(backend: IdeBackend, profileVerified: Boolean) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            DaysRing(daysLeft = if (verified) s.daysLeft else 0, total = VERIFIED_TOTAL_DAYS, size = 60.dp)
+            if (permanent) {
+                DaysRing(daysLeft = VERIFIED_TOTAL_DAYS, total = VERIFIED_TOTAL_DAYS, size = 60.dp, center = "\u221E")
+            } else {
+                DaysRing(daysLeft = if (verified) s.daysLeft else 0, total = VERIFIED_TOTAL_DAYS, size = 60.dp)
+            }
             Column(Modifier.weight(1f)) {
                 Text(
                     stringResource(
-                        if (verified) Res.string.verified_status_title else Res.string.verified_status_expired_title,
+                        when {
+                            permanent -> Res.string.verified_status_permanent_title
+                            verified -> Res.string.verified_status_title
+                            else -> Res.string.verified_status_expired_title
+                        },
                     ),
                     style = MaterialTheme.typography.titleSmall,
                     color = c.onSurface,
                 )
                 Spacer(Modifier.height(2.dp))
-                if (verified) {
+                if (permanent) {
+                    Text(
+                        stringResource(Res.string.verified_status_permanent_body),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = c.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Surface(shape = RoundedCornerShape(50), color = c.primaryContainer) {
+                        Text(
+                            stringResource(Res.string.verified_status_permanent_pill),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = c.onPrimaryContainer,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        )
+                    }
+                } else if (verified) {
                     Text(
                         stringResource(Res.string.verify_notice_days, s.daysLeft),
                         style = MaterialTheme.typography.bodySmall,
@@ -867,6 +892,7 @@ private fun VerifiedStatusCard(backend: IdeBackend, profileVerified: Boolean) {
                         color = c.onSurfaceVariant,
                     )
                 }
+                if (!permanent) {
                 error?.let {
                     Spacer(Modifier.height(4.dp))
                     Text(it, style = MaterialTheme.typography.bodySmall, color = c.error)
@@ -886,6 +912,7 @@ private fun VerifiedStatusCard(backend: IdeBackend, profileVerified: Boolean) {
                         Text(stringResource(Res.string.verify_notice_renew))
                     }
                 }
+                }
             }
         }
     }
@@ -895,7 +922,7 @@ private const val VERIFIED_TOTAL_DAYS = 5
 
 /** A ring that fills by the days left out of [total], with the number in the middle. */
 @Composable
-private fun DaysRing(daysLeft: Int, total: Int, size: Dp) {
+private fun DaysRing(daysLeft: Int, total: Int, size: Dp, center: String? = null) {
     val c = MaterialTheme.colorScheme
     val fraction = daysLeft.coerceIn(0, total).toFloat() / total
     Box(Modifier.size(size), contentAlignment = Alignment.Center) {
@@ -916,7 +943,11 @@ private fun DaysRing(daysLeft: Int, total: Int, size: Dp) {
                 style = Stroke(stroke, cap = StrokeCap.Round),
             )
         }
-        Text(daysLeft.toString(), style = MaterialTheme.typography.titleMedium, color = c.onSurface)
+        if (center != null) {
+            Text(center, style = MaterialTheme.typography.headlineSmall, color = c.primary)
+        } else {
+            Text(daysLeft.toString(), style = MaterialTheme.typography.titleMedium, color = c.onSurface)
+        }
     }
 }
 
