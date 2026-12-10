@@ -17,13 +17,16 @@ interface ProjectArchiver {
     /** Whether this build can package a project at all. */
     fun available(): Boolean = true
 
-    /** Zip the project rooted at [rootPath], to [intoPath] or to a temporary file. */
-    fun pack(rootPath: String, intoPath: String? = null): StoreResult<PackagedProject>
+    /**
+     * Zip the project rooted at [rootPath], to [intoPath] or to a temporary file. [unlimited] lifts the
+     * size cap for verified publishers; everyone else gets the normal cap.
+     */
+    fun pack(rootPath: String, intoPath: String? = null, unlimited: Boolean = false): StoreResult<PackagedProject>
 
     companion object {
         val Unsupported: ProjectArchiver = object : ProjectArchiver {
             override fun available() = false
-            override fun pack(rootPath: String, intoPath: String?): StoreResult<PackagedProject> =
+            override fun pack(rootPath: String, intoPath: String?, unlimited: Boolean): StoreResult<PackagedProject> =
                 StoreResult.Failed("Publishing a project is not supported on this platform")
         }
     }

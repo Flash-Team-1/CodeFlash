@@ -129,7 +129,10 @@ class ProjectPackager(
 
     companion object {
         /** Matches the `size_bytes` CHECK and the bucket limit in the Supabase migrations. */
-        const val MAX_ARCHIVE_BYTES: Long = 10L * 1024 * 1024
+        const val MAX_ARCHIVE_BYTES: Long = 20L * 1024 * 1024
+
+        /** Verified publishers have no size cap here; the server still enforces its own limit for them. */
+        const val UNLIMITED_ARCHIVE_BYTES: Long = Long.MAX_VALUE
 
         /** Matches the `file_count` CHECK on `store_item_versions`. */
         const val MAX_FILES: Int = 2000

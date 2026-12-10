@@ -196,7 +196,7 @@ internal class StoreBackend(
         // from, so the memoized feed is now describing the store as it was before this install.
         feedCache.clear()
         if (!source.configured()) return
-        val installId = ctx.manager?.preference(INSTALL_ID_PREF) ?: return
+        val installId = storeInstallId() ?: return
         runCatching { source.recordInstall(id, installId) }
     }
 
@@ -330,7 +330,7 @@ internal class StoreBackend(
      * subscribe — that is a real answer, not a failure to hide.
      */
     override suspend fun setLaunchNotification(enabled: Boolean): String? = withContext(storeIo) {
-        val installId = ctx.manager?.preference(INSTALL_ID_PREF)
+        val installId = storeInstallId()
             ?: return@withContext "This build has no install id to register"
         val token = ctx.manager?.preference(PUSH_TOKEN_PREF)
             ?: return@withContext "Push isn't set up on this device yet"
@@ -759,6 +759,171 @@ internal class StoreBackend(
 
     override suspend fun rejectSubmission(versionId: String, note: String): String? =
         withContext(storeIo) { moderationState.reject(versionId, note) }
+
+    override suspend fun verificationNotices(): List<dev.ide.ui.backend.UiVerificationNotice> =
+        withContext(storeIo) { moderationState.notices() }
+
+    override suspend fun myVerification(): dev.ide.ui.backend.UiMyVerification? =
+        withContext(storeIo) { moderationState.myVerification() }
+
+    override suspend fun markVerificationNoticesRead(ids: List<String>) {
+        withContext(storeIo) { moderationState.markNoticesRead(ids) }
+    }
+
+    override suspend fun requestVerificationRenewal(note: String?): String? =
+        withContext(storeIo) { moderationState.requestRenewal(note) }
+
+    override suspend fun verificationPlans(): List<dev.ide.ui.backend.UiVerificationPlan> =
+        withContext(storeIo) { moderationState.verificationPlans() }
+
+    override suspend fun myPaymentRequests(): List<dev.ide.ui.backend.UiPaymentRequest> =
+        withContext(storeIo) { moderationState.myPaymentRequests() }
+
+    override suspend fun requestVerificationPayment(plan: String, reference: String): String? =
+        withContext(storeIo) { moderationState.requestVerificationPayment(plan, reference) }
+
+    override suspend fun renewalRequests(): List<dev.ide.ui.backend.UiRenewalRequest> =
+        withContext(storeIo) { moderationState.renewalRequests() }
+
+    override suspend fun markRenewalHandled(id: String): String? =
+        withContext(storeIo) { moderationState.markRenewalHandled(id) }
+
+    override suspend fun adminPlans(): List<dev.ide.ui.backend.UiAdminPlan> =
+        withContext(storeIo) { moderationState.adminPlans() }
+
+    override suspend fun setPlan(code: String, priceEgp: Int, listPriceEgp: Int?, active: Boolean): String? =
+        withContext(storeIo) { moderationState.setPlan(code, priceEgp, listPriceEgp, active) }
+
+    override suspend fun paymentRequestsForReview(): List<dev.ide.ui.backend.UiAdminPaymentRequest> =
+        withContext(storeIo) { moderationState.paymentRequestsForReview() }
+
+    override suspend fun confirmPayment(id: String): String? =
+        withContext(storeIo) { moderationState.confirmPayment(id) }
+
+    override suspend fun rejectPayment(id: String, note: String?): String? =
+        withContext(storeIo) { moderationState.rejectPayment(id, note) }
+
+    override suspend fun adminFeatures(): List<dev.ide.ui.backend.UiAdminFeature> =
+        withContext(storeIo) { moderationState.adminFeatures() }
+
+    override suspend fun setFeature(
+        key: String, enabled: Boolean, percent: Int, audience: String, allowUserIds: List<String>,
+    ): String? = withContext(storeIo) { moderationState.setFeature(key, enabled, percent, audience, allowUserIds) }
+
+    override suspend fun adminReleases(): List<dev.ide.ui.backend.UiAdminRelease> =
+        withContext(storeIo) { moderationState.adminReleases() }
+
+    override suspend fun adminPlugins(): List<dev.ide.ui.backend.UiAdminPlugin> =
+        withContext(storeIo) { moderationState.adminPlugins() }
+
+    override suspend fun upsertPlugin(
+        id: String, name: String, version: String, downloadUrl: String,
+        pageUrl: String?, tagline: String?, description: String?, publisher: String,
+    ): String? = withContext(storeIo) {
+        moderationState.upsertPlugin(id, name, version, downloadUrl, pageUrl, tagline, description, publisher)
+    }
+
+    override suspend fun deletePlugin(id: String): String? =
+        withContext(storeIo) { moderationState.deletePlugin(id) }
+
+    override suspend fun sendAnnouncement(
+        title: String, body: String, level: String, audience: String, handle: String?, link: String?,
+    ): String? = withContext(storeIo) {
+        moderationState.sendAnnouncement(title, body, level, audience, handle, link)
+    }
+
+    override suspend fun announcements(): List<dev.ide.ui.backend.UiStoreAnnouncement> =
+        withContext(storeIo) { moderationState.announcements() }
+
+    override suspend fun setAnnouncementActive(id: String, active: Boolean): String? =
+        withContext(storeIo) { moderationState.setAnnouncementActive(id, active) }
+
+    /**
+     * Post each notice meant for this account to the notification center, keyed by its id so a repeat pull
+     * cannot stack it, then mark it read on the server. Without a notification center there is nowhere to
+     * show it, so nothing is marked read and it waits for a host that has one.
+     */
+    override suspend fun pullAnnouncements() {
+        val center = notifications ?: return
+        val pending = withContext(storeIo) { moderationState.myAnnouncements() }
+        for (notice in pending) {
+            val level = when (notice.level) {
+                "warning" -> dev.ide.ui.backend.UiNotificationLevel.WARNING
+                "error" -> dev.ide.ui.backend.UiNotificationLevel.ERROR
+                else -> dev.ide.ui.backend.UiNotificationLevel.INFO
+            }
+            val text = if (notice.link.startsWith("https://")) "${notice.body}\n${notice.link}" else notice.body
+            center.post(
+                kind = dev.ide.ui.backend.UiNotificationKind.SYSTEM,
+                title = notice.title,
+                body = text,
+                key = "announcement:${notice.id}",
+                level = level,
+            )
+            withContext(storeIo) { moderationState.markAnnouncementRead(notice.id) }
+        }
+    }
+
+    override suspend fun adminUsers(query: String?): List<dev.ide.ui.backend.UiAdminUser> =
+        withContext(storeIo) { moderationState.adminUsers(query) }
+
+    override suspend fun setBanned(userId: String, banned: Boolean): String? =
+        withContext(storeIo) { moderationState.setBanned(userId, banned) }
+
+    override suspend fun setAdmin(userId: String, admin: Boolean): String? =
+        withContext(storeIo) { moderationState.setAdmin(userId, admin) }
+
+    override suspend fun adminItems(query: String?): List<dev.ide.ui.backend.UiAdminStoreItem> =
+        withContext(storeIo) { moderationState.adminItems(query) }
+
+    override suspend fun setItemStatus(itemId: String, status: String): String? =
+        withContext(storeIo) { moderationState.setItemStatus(itemId, status) }
+
+    override suspend fun deleteItem(itemId: String): String? =
+        withContext(storeIo) { moderationState.deleteItem(itemId) }
+
+    override suspend fun actionLog(): List<dev.ide.ui.backend.UiAdminLogEntry> =
+        withContext(storeIo) { moderationState.actionLog() }
+
+    override suspend fun publishRelease(
+        versionCode: Int, versionName: String, channel: String, downloadUrl: String, notes: String?,
+        percent: Int, audience: String, mandatory: Boolean,
+    ): String? = withContext(storeIo) {
+        moderationState.publishRelease(versionCode, versionName, channel, downloadUrl, notes, percent, audience, mandatory)
+    }
+
+    override suspend fun setRelease(id: String, enabled: Boolean, percent: Int, audience: String, mandatory: Boolean?): String? =
+        withContext(storeIo) { moderationState.setRelease(id, enabled, percent, audience, mandatory) }
+
+    override suspend fun deleteRelease(id: String): String? =
+        withContext(storeIo) { moderationState.deleteRelease(id) }
+
+    /** The per-install id the feature and update checks are keyed by when nobody is signed in. */
+    private fun updateDeviceId(): String? = storeInstallId()
+
+    /**
+     * The per-install id the store counts installs and picks rollouts with. Made here when nothing has made one
+     * yet, so counting does not depend on analytics being enabled for this build. Analytics reads the same key.
+     */
+    private fun storeInstallId(): String? {
+        val m = ctx.manager ?: return null
+        m.preference(INSTALL_ID_PREF)?.takeIf { it.isNotBlank() }?.let { return it }
+        val fresh = java.util.UUID.randomUUID().toString()
+        m.setPreference(INSTALL_ID_PREF, fresh)
+        return fresh
+    }
+
+    override suspend fun myFeatures(): Map<String, Boolean> =
+        withContext(storeIo) { moderationState.myFeatures(updateDeviceId()) }
+
+    override suspend fun latestUpdate(installedVersionCode: Int?): dev.ide.ui.backend.UiAppUpdate? =
+        withContext(storeIo) { moderationState.latestUpdate(updateDeviceId(), installedVersionCode) }
+
+    override suspend fun managedPublishers(query: String?): dev.ide.ui.backend.UiPublisherPage =
+        withContext(storeIo) { moderationState.publishers(query) }
+
+    override suspend fun setPublisherVerified(userId: String, mode: String, days: Int?): String? =
+        withContext(storeIo) { moderationState.setVerified(userId, mode, days) }
 
     override suspend fun openReports(): List<dev.ide.ui.backend.UiReportedContent> =
         withContext(storeIo) { moderationState.reports() }

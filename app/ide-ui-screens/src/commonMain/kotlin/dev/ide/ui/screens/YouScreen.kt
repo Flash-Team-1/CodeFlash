@@ -4,6 +4,12 @@ import dev.ide.ui.distinctKeys
 import dev.ide.ui.backend.UiWithdrawReason
 import dev.ide.ui.backend.localized
 import androidx.compose.foundation.clickable
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
@@ -13,6 +19,8 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import dev.ide.ui.components.SupportingOnContainer
@@ -48,15 +56,19 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.ide.ui.backend.IdeBackend
+import dev.ide.ui.backend.UiMyVerification
+import dev.ide.ui.backend.UiVerificationNotice
 import dev.ide.ui.backend.UiMyProfile
 import dev.ide.ui.backend.UiPublishedItem
 import dev.ide.ui.backend.UiStoreSubmission
@@ -126,6 +138,8 @@ fun YouScreen(
      * backend, so a build that passed this unconditionally would gain a screen full of refusals.
      */
     onModerate: (() -> Unit)? = null,
+    /** Opens the Vodafone Cash payment screen for verification. Null hides the pay button. */
+    onOpenPayment: (() -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     val signedIn = backend.store.authState().collectAsState().value.signedIn
@@ -205,6 +219,7 @@ fun YouScreen(
                     accountDeleteError = accountDeleteError,
                     onEdit = { editing = true },
                     onModerate = onModerate?.takeIf { current.isModerator },
+                    onOpenPayment = onOpenPayment,
                     onWithdraw = { submission -> pendingWithdraw = submission },
                     onUpdate = onUpdateListing,
                     onDelete = { deleteError = null; pendingDelete = it },
@@ -377,6 +392,7 @@ private fun YouPage(
     accountDeleteError: String?,
     onEdit: () -> Unit,
     onModerate: (() -> Unit)?,
+    onOpenPayment: (() -> Unit)?,
     onWithdraw: (UiStoreSubmission) -> Unit,
     onUpdate: ((String) -> Unit)?,
     onDelete: (UiStoreSubmission) -> Unit,
@@ -526,6 +542,17 @@ private fun YouPage(
                 Spacer(Modifier.height(12.dp))
             }
         }
+        item("verified-status") {
+            VerifiedStatusCard(backend, profileVerified = profile.verified)
+        }
+        item("verification") {
+            VerificationNoticeCard(backend)
+        }
+        if (!profile.verified) {
+            item("verification-request") {
+                VerificationRequestCard(backend, onOpenPayment)
+            }
+        }
         item("account") {
             Spacer(Modifier.height(16.dp))
             ProfileSectionHeader(stringResource(Res.string.you_account))
@@ -542,6 +569,355 @@ private fun YouPage(
             Spacer(Modifier.height(32.dp))
         }
     } }
+}
+
+/**
+ * Shown on your own profile while you are not verified: a gradient card in the app's own container colours,
+ * a short line on what verification gives, and a request button. The request goes to the admin, who decides
+ * in the Verify tab. It can be dismissed for this visit; it comes back next time you open the page.
+ */
+@Composable
+private fun VerificationRequestCard(backend: IdeBackend, onPay: (() -> Unit)?) {
+    val c = MaterialTheme.colorScheme
+    val scope = rememberCoroutineScope()
+    var dismissed by rememberSaveable { mutableStateOf(false) }
+    var sent by remember { mutableStateOf(false) }
+    var sending by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    if (dismissed) return
+
+    fun request() {
+        if (sending || sent) return
+        sending = true
+        error = null
+        scope.launch {
+            val failure = runCatching { backend.store.requestVerificationRenewal(null) }
+                .getOrElse { it.message ?: "Could not send the request" }
+            sending = false
+            if (failure == null) sent = true else error = failure
+        }
+    }
+
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 6.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(Brush.linearGradient(listOf(c.primaryContainer, c.tertiaryContainer)))
+            .padding(18.dp),
+    ) {
+        Column {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Symbol(CaSymbols.verified, contentDescription = null, size = 26.dp, tint = c.onPrimaryContainer, filled = true)
+                Text(
+                    stringResource(Res.string.verify_request_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = c.onPrimaryContainer,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = { dismissed = true }) {
+                    Text(stringResource(Res.string.verify_request_later), color = c.onPrimaryContainer)
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                stringResource(Res.string.verify_request_body),
+                style = MaterialTheme.typography.bodyMedium,
+                color = c.onPrimaryContainer.copy(alpha = 0.85f),
+            )
+            error?.let {
+                Spacer(Modifier.height(6.dp))
+                Text(it, style = MaterialTheme.typography.bodySmall, color = c.error)
+            }
+            Spacer(Modifier.height(12.dp))
+            if (sent) {
+                Surface(shape = RoundedCornerShape(50), color = c.onPrimaryContainer.copy(alpha = 0.12f)) {
+                    Text(
+                        stringResource(Res.string.verify_notice_sent),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = c.onPrimaryContainer,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    )
+                }
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Button(onClick = { request() }, enabled = !sending) {
+                        Text(stringResource(Res.string.verify_request_button))
+                    }
+                    if (onPay != null) {
+                        OutlinedButton(onClick = onPay) {
+                            Text(stringResource(Res.string.verify_request_pay))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The verification reminder: a ring that shows the days left out of five, a short line, and a small Renew
+ * button that asks the admin.
+ *
+ * It only appears while a reminder is due. The server picks a random time each day in the last five days,
+ * so it does not show up at the same hour every time. "Got it" marks the reminder read so it stays away.
+ */
+@Composable
+private fun VerificationNoticeCard(backend: IdeBackend) {
+    val c = MaterialTheme.colorScheme
+    val scope = rememberCoroutineScope()
+    var notice by remember { mutableStateOf<UiVerificationNotice?>(null) }
+    var visible by remember { mutableStateOf(false) }
+    var renewed by remember { mutableStateOf(false) }
+    var sending by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) {
+        val due = runCatching { backend.store.verificationNotices() }
+            .getOrDefault(emptyList())
+            .firstOrNull { !it.read }
+        if (due != null) {
+            notice = due
+            visible = true
+        }
+    }
+
+    fun dismiss() {
+        val id = notice?.id
+        visible = false
+        if (id != null) scope.launch { runCatching { backend.store.markVerificationNoticesRead(listOf(id)) } }
+    }
+
+    fun renew() {
+        if (sending || renewed) return
+        sending = true
+        error = null
+        scope.launch {
+            val failure = runCatching { backend.store.requestVerificationRenewal(null) }
+                .getOrElse { it.message ?: "Could not send the request" }
+            sending = false
+            if (failure == null) renewed = true else error = failure
+        }
+    }
+
+    notice?.let { n ->
+        AnimatedVisibility(
+            visible = visible,
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically(),
+        ) {
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = c.surfaceContainerLow,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
+            ) {
+                Row(
+                    Modifier.padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    // No days left means the verification has already run out: say so, with the date it ran to.
+                    val expired = n.daysLeft <= 0
+                    DaysRing(daysLeft = if (expired) 0 else n.daysLeft, total = 5, size = 60.dp)
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            stringResource(
+                                if (expired) Res.string.verify_expired_notice_title else Res.string.verify_notice_title,
+                            ),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = c.onSurface,
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        if (expired) {
+                            n.verifiedUntil?.take(10)?.let { until ->
+                                Text(
+                                    stringResource(Res.string.verify_expired_notice_body, until),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = c.onSurfaceVariant,
+                                )
+                            }
+                        } else {
+                            Text(
+                                stringResource(Res.string.verify_notice_days, n.daysLeft),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = c.onSurfaceVariant,
+                            )
+                        }
+                        error?.let {
+                            Spacer(Modifier.height(4.dp))
+                            Text(it, style = MaterialTheme.typography.bodySmall, color = c.error)
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (renewed) {
+                                Surface(shape = RoundedCornerShape(50), color = c.primaryContainer) {
+                                    Text(
+                                        stringResource(Res.string.verify_notice_sent),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = c.onPrimaryContainer,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    )
+                                }
+                            } else {
+                                OutlinedButton(onClick = { renew() }, enabled = !sending) {
+                                    Text(stringResource(Res.string.verify_notice_renew))
+                                }
+                            }
+                            TextButton(onClick = { dismiss() }) {
+                                Text(stringResource(Res.string.verify_notice_dismiss))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The publisher's verified status, kept on the You screen: the days left and the date it runs to while it holds,
+ * and the date it ran out with a renew button once it has lapsed. Hidden for anyone who never verified.
+ */
+@Composable
+private fun VerifiedStatusCard(backend: IdeBackend, profileVerified: Boolean) {
+    val c = MaterialTheme.colorScheme
+    val scope = rememberCoroutineScope()
+    var status by remember { mutableStateOf<UiMyVerification?>(null) }
+    var renewed by remember { mutableStateOf(false) }
+    var sending by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) {
+        val result = runCatching { backend.store.myVerification() }
+        status = result.getOrNull()
+        if (status == null) {
+            // The status call did not come back. The verification reminders carry the same end date and days
+            // left, and that lookup is the one that already works, so the card reads them from there instead.
+            val notice = runCatching { backend.store.verificationNotices() }.getOrDefault(emptyList())
+                .firstOrNull { it.verifiedUntil != null }
+            if (notice != null) {
+                status = UiMyVerification(
+                    verified = notice.daysLeft > 0,
+                    verifiedUntil = notice.verifiedUntil,
+                    daysLeft = notice.daysLeft,
+                )
+            }
+        }
+    }
+
+    // Shown only once the end is close (the last five days, like the reminders) or after it has run out.
+    val s = status ?: return
+    val verified = s.verified
+    val until = s.verifiedUntil?.take(10)
+    if (!verified && until == null) return
+    if (verified && s.daysLeft > VERIFIED_TOTAL_DAYS) return
+
+    fun renew() {
+        if (sending || renewed) return
+        sending = true
+        error = null
+        scope.launch {
+            val failure = runCatching { backend.store.requestVerificationRenewal(null) }
+                .getOrElse { it.message ?: "Could not send the request" }
+            sending = false
+            if (failure == null) renewed = true else error = failure
+        }
+    }
+
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = c.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
+    ) {
+        Row(
+            Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            DaysRing(daysLeft = if (verified) s.daysLeft else 0, total = VERIFIED_TOTAL_DAYS, size = 60.dp)
+            Column(Modifier.weight(1f)) {
+                Text(
+                    stringResource(
+                        if (verified) Res.string.verified_status_title else Res.string.verified_status_expired_title,
+                    ),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = c.onSurface,
+                )
+                Spacer(Modifier.height(2.dp))
+                if (verified) {
+                    Text(
+                        stringResource(Res.string.verify_notice_days, s.daysLeft),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = c.onSurfaceVariant,
+                    )
+                    until?.let {
+                        Text(
+                            stringResource(Res.string.verified_status_until, it),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = c.onSurfaceVariant,
+                        )
+                    }
+                } else {
+                    Text(
+                        stringResource(Res.string.verified_status_expired_until, until.orEmpty()),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = c.onSurfaceVariant,
+                    )
+                }
+                error?.let {
+                    Spacer(Modifier.height(4.dp))
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = c.error)
+                }
+                Spacer(Modifier.height(8.dp))
+                if (renewed) {
+                    Surface(shape = RoundedCornerShape(50), color = c.primaryContainer) {
+                        Text(
+                            stringResource(Res.string.verify_notice_sent),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = c.onPrimaryContainer,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        )
+                    }
+                } else {
+                    OutlinedButton(onClick = { renew() }, enabled = !sending) {
+                        Text(stringResource(Res.string.verify_notice_renew))
+                    }
+                }
+            }
+        }
+    }
+}
+
+private const val VERIFIED_TOTAL_DAYS = 5
+
+/** A ring that fills by the days left out of [total], with the number in the middle. */
+@Composable
+private fun DaysRing(daysLeft: Int, total: Int, size: Dp) {
+    val c = MaterialTheme.colorScheme
+    val fraction = daysLeft.coerceIn(0, total).toFloat() / total
+    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val stroke = 6.dp.toPx()
+            drawArc(
+                c.surfaceContainerHighest,
+                startAngle = -90f,
+                sweepAngle = 360f,
+                useCenter = false,
+                style = Stroke(stroke),
+            )
+            drawArc(
+                c.primary,
+                startAngle = -90f,
+                sweepAngle = 360f * fraction,
+                useCenter = false,
+                style = Stroke(stroke, cap = StrokeCap.Round),
+            )
+        }
+        Text(daysLeft.toString(), style = MaterialTheme.typography.titleMedium, color = c.onSurface)
+    }
 }
 
 /**

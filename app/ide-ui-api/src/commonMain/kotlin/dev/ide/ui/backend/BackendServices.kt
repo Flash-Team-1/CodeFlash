@@ -1620,6 +1620,140 @@ interface StoreService {
     suspend fun rejectSubmission(versionId: String, note: String): String? =
         "Moderation is not available in this build"
 
+    /** Verification reminders due now. Empty when there are none, or the account is not a publisher. */
+    suspend fun verificationNotices(): List<UiVerificationNotice> = emptyList()
+
+    /** The caller's own verified status, or null when it could not be read. */
+    suspend fun myVerification(): UiMyVerification? = null
+
+    /** Mark reminders as read so they stop showing. */
+    suspend fun markVerificationNoticesRead(ids: List<String>) {}
+
+    /** Ask for renewal. Null on success, or the sentence to show. */
+    suspend fun requestVerificationRenewal(note: String? = null): String? =
+        "Renewal is not available in this build"
+
+    /** The plans a publisher can buy. */
+    suspend fun verificationPlans(): List<UiVerificationPlan> = emptyList()
+
+    /** The signed-in publisher's payments, newest first. */
+    suspend fun myPaymentRequests(): List<UiPaymentRequest> = emptyList()
+
+    /** Null when it went; otherwise the sentence to show. */
+    suspend fun requestVerificationPayment(plan: String, reference: String): String? =
+        "Payments are not available in this build"
+
+    /** Verification requests waiting for an admin. Moderators only. */
+    suspend fun renewalRequests(): List<UiRenewalRequest> = emptyList()
+
+    /** Null when it went; otherwise the sentence to show. */
+    suspend fun markRenewalHandled(id: String): String? = "Not available in this build"
+
+    /** Every payment plan, including ones switched off. Moderators only. */
+    suspend fun adminPlans(): List<UiAdminPlan> = emptyList()
+
+    /** Change a plan's price, or set an offer (null = no offer). Null on success, or the sentence to show. */
+    suspend fun setPlan(code: String, priceEgp: Int, listPriceEgp: Int?, active: Boolean): String? =
+        "Not available in this build"
+
+    /** Payments waiting for an admin. Moderators only. */
+    suspend fun paymentRequestsForReview(): List<UiAdminPaymentRequest> = emptyList()
+
+    /** Confirm a payment. Null on success, or the sentence to show. */
+    suspend fun confirmPayment(id: String): String? = "Not available in this build"
+
+    /** Reject a payment with a note the buyer sees. Null on success, or the sentence to show. */
+    suspend fun rejectPayment(id: String, note: String?): String? = "Not available in this build"
+
+    /** Every feature with its rollout. Moderators only. */
+    suspend fun adminFeatures(): List<UiAdminFeature> = emptyList()
+
+    /** Create or change a feature's rollout. Null on success, or the sentence to show. */
+    suspend fun setFeature(key: String, enabled: Boolean, percent: Int, audience: String, allowUserIds: List<String>): String? =
+        "Not available in this build"
+
+    /** Every published build, newest first. Moderators only. */
+    suspend fun adminReleases(): List<UiAdminRelease> = emptyList()
+
+    /** Every plugin on the Get plugins list. Moderators only. */
+    suspend fun adminPlugins(): List<UiAdminPlugin> = emptyList()
+
+    /** Add a plugin to the Get plugins list, or update it. Null on success, or the sentence to show. */
+    suspend fun upsertPlugin(
+        id: String, name: String, version: String, downloadUrl: String,
+        pageUrl: String?, tagline: String?, description: String?, publisher: String,
+    ): String? = "Not available in this build"
+
+    /** Take a plugin off the Get plugins list. Null on success, or the sentence to show. */
+    suspend fun deletePlugin(id: String): String? = "Not available in this build"
+
+    /** Publisher accounts for the control panel. Moderators only. */
+    suspend fun adminUsers(query: String? = null): List<UiAdminUser> = emptyList()
+
+    /** Ban or unban a publisher. Null on success, or the sentence to show. */
+    suspend fun setBanned(userId: String, banned: Boolean): String? = "Not available in this build"
+
+    /** Give or remove admin access. Null on success, or the sentence to show. */
+    suspend fun setAdmin(userId: String, admin: Boolean): String? = "Not available in this build"
+
+    /** Every store item for the control panel. Moderators only. */
+    suspend fun adminItems(query: String? = null): List<UiAdminStoreItem> = emptyList()
+
+    /** Set an item to "approved", "unpublished" or "rejected". Null on success, or the sentence to show. */
+    suspend fun setItemStatus(itemId: String, status: String): String? = "Not available in this build"
+
+    /** Delete a store item for good. Null on success, or the sentence to show. */
+    suspend fun deleteItem(itemId: String): String? = "Not available in this build"
+
+    /** The newest admin actions. Moderators only. */
+    suspend fun actionLog(): List<UiAdminLogEntry> = emptyList()
+
+    /** Send a notice. Null on success, or the sentence to show. Moderators only. */
+    suspend fun sendAnnouncement(
+        title: String, body: String, level: String, audience: String, handle: String?, link: String?,
+    ): String? = "Not available in this build"
+
+    /** Every notice with its read count. Moderators only. */
+    suspend fun announcements(): List<UiStoreAnnouncement> = emptyList()
+
+    /** Switch a notice on or off. Null on success, or the sentence to show. Moderators only. */
+    suspend fun setAnnouncementActive(id: String, active: Boolean): String? = "Not available in this build"
+
+    /**
+     * Show the notices meant for this account in the notification center, once each, then mark them read.
+     * Does nothing when signed out.
+     */
+    suspend fun pullAnnouncements() {}
+
+    /** Publish a build for in-app update. Null on success, or the sentence to show. */
+    suspend fun publishRelease(
+        versionCode: Int, versionName: String, channel: String, downloadUrl: String, notes: String?,
+        percent: Int, audience: String, mandatory: Boolean,
+    ): String? = "Not available in this build"
+
+    /** Switch a build on or off, or change its rollout. Null on success, or the sentence to show. */
+    suspend fun setRelease(id: String, enabled: Boolean, percent: Int, audience: String, mandatory: Boolean?): String? =
+        "Not available in this build"
+
+    /** Remove a build for good. Moderators only. */
+    suspend fun deleteRelease(id: String): String? = "Not available in this build"
+
+    /** The features on for this install or account, by key. */
+    suspend fun myFeatures(): Map<String, Boolean> = emptyMap()
+
+    /** The newest build this install is offered, or null. */
+    suspend fun latestUpdate(installedVersionCode: Int? = null): UiAppUpdate? = null
+
+    /** Publishers for the Verify tab, optionally filtered by name or handle. Moderators only. */
+    suspend fun managedPublishers(query: String? = null): UiPublisherPage =
+        UiPublisherPage(error = "Moderation is not available in this build")
+
+    /**
+     * Verify a publisher for [days] (`days`), for good (`forever`), or take it away (`off`). Null on success.
+     */
+    suspend fun setPublisherVerified(userId: String, mode: String, days: Int? = null): String? =
+        "Moderation is not available in this build"
+
     /** Open reports, oldest first. */
     suspend fun openReports(): List<UiReportedContent> = emptyList()
 

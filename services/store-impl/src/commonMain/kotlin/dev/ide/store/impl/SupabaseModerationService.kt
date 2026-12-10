@@ -1,6 +1,22 @@
 package dev.ide.store.impl
 
 import dev.ide.platform.JsonReader
+import dev.ide.store.ManagedPublisher
+import dev.ide.store.MyVerification
+import dev.ide.store.AdminPaymentRequest
+import dev.ide.store.AdminPlan
+import dev.ide.store.AdminFeature
+import dev.ide.store.AdminPlugin
+import dev.ide.store.AdminUser
+import dev.ide.store.StoreAnnouncement
+import dev.ide.store.AdminStoreItem
+import dev.ide.store.AdminLogEntry
+import dev.ide.store.AdminRelease
+import dev.ide.store.AppDelta
+import dev.ide.store.AppUpdate
+import dev.ide.store.PaymentRequest
+import dev.ide.store.RenewalRequest
+import dev.ide.store.VerificationPlan
 import dev.ide.store.PendingSubmission
 import dev.ide.store.ReportedContent
 import dev.ide.store.ReviewQueue
@@ -9,6 +25,7 @@ import dev.ide.store.StoreResult
 import dev.ide.store.SubmissionFile
 import dev.ide.store.SubmissionListing
 import dev.ide.store.SubmissionSubmitter
+import dev.ide.store.VerificationNotice
 import dev.ide.store.impl.platform.StoreFs
 import dev.ide.store.impl.platform.StoreHttp
 import dev.ide.store.impl.platform.storeLog
@@ -379,6 +396,342 @@ class SupabaseModerationService(
             .firstNotNullOfOrNull { JsonReader.str(j, it)?.takeIf { s -> s.isNotBlank() } }
     }
 
+    override fun managedPublishers(query: String?, limit: Int): StoreResult<List<ManagedPublisher>> {
+        val token = accounts.bearer() ?: return StoreResult.Failed("Sign in first")
+        val search = if (query.isNullOrBlank()) "null" else q(query.trim())
+        val body = """{"p_query":$search,"p_limit":$limit}"""
+        return when (val r = rpc("store_admin_list_publishers", body, token)) {
+            is StoreResult.Ok -> StoreResult.Ok(
+                JsonReader.arr(JsonReader.parseOrNull(r.value)).mapNotNull(::parsePublisher),
+            )
+            is StoreResult.Unavailable -> StoreResult.Unavailable(r.reason)
+            is StoreResult.Failed -> StoreResult.Failed(r.message, r.status)
+        }
+    }
+
+    override fun setVerified(userId: String, mode: String, days: Int?): StoreResult<Unit> {
+        val token = accounts.bearer() ?: return StoreResult.Failed("Sign in first")
+        val daysJson = days?.toString() ?: "null"
+        val body = """{"p_user":${q(userId)},"p_mode":${q(mode)},"p_days":$daysJson}"""
+        return unit(rpc("store_admin_set_verified", body, token))
+    }
+
+    override fun verificationNotices(): StoreResult<List<VerificationNotice>> {
+        val token = accounts.bearer() ?: return StoreResult.Failed("Sign in first")
+        return when (val r = rpc("store_my_notifications", """{"p_limit":20}""", token)) {
+            is StoreResult.Ok -> StoreResult.Ok(
+                JsonReader.arr(JsonReader.parseOrNull(r.value)).mapNotNull(::parseNotice),
+            )
+            is StoreResult.Unavailable -> StoreResult.Unavailable(r.reason)
+            is StoreResult.Failed -> StoreResult.Failed(r.message, r.status)
+        }
+    }
+
+    override fun myVerification(): StoreResult<MyVerification?> {
+        val token = accounts.bearer() ?: return StoreResult.Failed("Sign in first")
+        return when (val r = rpc("store_my_verification", "{}", token)) {
+            is StoreResult.Ok -> StoreResult.Ok(parseMyVerification(JsonReader.parseOrNull(r.value)))
+            is StoreResult.Unavailable -> StoreResult.Unavailable(r.reason)
+            is StoreResult.Failed -> StoreResult.Failed(r.message, r.status)
+        }
+    }
+
+    override fun markVerificationNoticesRead(ids: List<String>): StoreResult<Unit> {
+        val token = accounts.bearer() ?: return StoreResult.Failed("Sign in first")
+        val list = ids.joinToString(",", "[", "]") { q(it) }
+        return unit(rpc("store_mark_notifications_read", """{"p_ids":$list}""", token))
+    }
+
+    override fun requestRenewal(note: String?): StoreResult<Unit> {
+        val token = accounts.bearer() ?: return StoreResult.Failed("Sign in first")
+        val text = if (note.isNullOrBlank()) "null" else q(note.trim())
+        return unit(rpc("store_request_renewal", """{"p_note":$text}""", token))
+    }
+
+    override fun renewalRequests(limit: Int): StoreResult<List<RenewalRequest>> {
+        val token = accounts.bearer() ?: return StoreResult.Failed("Sign in first")
+        return when (val r = rpc("store_admin_renewal_requests", """{"p_limit":$limit}""", token)) {
+            is StoreResult.Ok -> StoreResult.Ok(
+                JsonReader.arr(JsonReader.parseOrNull(r.value)).mapNotNull(::parseRenewal),
+            )
+            is StoreResult.Unavailable -> StoreResult.Unavailable(r.reason)
+            is StoreResult.Failed -> StoreResult.Failed(r.message, r.status)
+        }
+    }
+
+    override fun verificationPlans(): StoreResult<List<VerificationPlan>> {
+        val token = accounts.bearer() ?: return StoreResult.Failed("Sign in first")
+        return when (val r = rpc("store_payment_plans_list", "{}", token)) {
+            is StoreResult.Ok -> StoreResult.Ok(
+                JsonReader.arr(JsonReader.parseOrNull(r.value)).mapNotNull(::parsePlan),
+            )
+            is StoreResult.Unavailable -> StoreResult.Unavailable(r.reason)
+            is StoreResult.Failed -> StoreResult.Failed(r.message, r.status)
+        }
+    }
+
+    override fun myPaymentRequests(limit: Int): StoreResult<List<PaymentRequest>> {
+        val token = accounts.bearer() ?: return StoreResult.Failed("Sign in first")
+        return when (val r = rpc("store_my_payment_requests", """{"p_limit":$limit}""", token)) {
+            is StoreResult.Ok -> StoreResult.Ok(
+                JsonReader.arr(JsonReader.parseOrNull(r.value)).mapNotNull(::parsePayment),
+            )
+            is StoreResult.Unavailable -> StoreResult.Unavailable(r.reason)
+            is StoreResult.Failed -> StoreResult.Failed(r.message, r.status)
+        }
+    }
+
+    override fun requestVerificationPayment(plan: String, reference: String): StoreResult<Unit> {
+        val token = accounts.bearer() ?: return StoreResult.Failed("Sign in first")
+        val body = """{"p_plan":${q(plan)},"p_reference":${q(reference)}}"""
+        return unit(rpc("store_request_verification_payment", body, token))
+    }
+
+    override fun markRenewalHandled(id: String): StoreResult<Unit> {
+        val token = accounts.bearer() ?: return StoreResult.Failed("Sign in first")
+        return unit(rpc("store_admin_handle_renewal", """{"p_id":${q(id)}}""", token))
+    }
+
+    override fun adminPlans(): StoreResult<List<AdminPlan>> {
+        val token = accounts.bearer() ?: return StoreResult.Failed("Sign in first")
+        return when (val r = rpc("store_admin_payment_plans", "{}", token)) {
+            is StoreResult.Ok -> StoreResult.Ok(
+                JsonReader.arr(JsonReader.parseOrNull(r.value)).mapNotNull(::parseAdminPlan),
+            )
+            is StoreResult.Unavailable -> StoreResult.Unavailable(r.reason)
+            is StoreResult.Failed -> StoreResult.Failed(r.message, r.status)
+        }
+    }
+
+    override fun setPlan(code: String, priceEgp: Int, listPriceEgp: Int?, active: Boolean): StoreResult<Unit> {
+        val token = accounts.bearer() ?: return StoreResult.Failed("Sign in first")
+        val list = listPriceEgp?.toString() ?: "null"
+        val body = """{"p_code":${q(code)},"p_price":$priceEgp,"p_list_price":$list,"p_active":$active}"""
+        return unit(rpc("store_admin_set_plan", body, token))
+    }
+
+    override fun paymentRequestsForReview(limit: Int): StoreResult<List<AdminPaymentRequest>> {
+        val token = accounts.bearer() ?: return StoreResult.Failed("Sign in first")
+        return when (val r = rpc("store_admin_payment_requests", """{"p_limit":$limit}""", token)) {
+            is StoreResult.Ok -> StoreResult.Ok(
+                JsonReader.arr(JsonReader.parseOrNull(r.value)).mapNotNull(::parseAdminPayment),
+            )
+            is StoreResult.Unavailable -> StoreResult.Unavailable(r.reason)
+            is StoreResult.Failed -> StoreResult.Failed(r.message, r.status)
+        }
+    }
+
+    override fun confirmPayment(id: String): StoreResult<Unit> {
+        val token = accounts.bearer() ?: return StoreResult.Failed("Sign in first")
+        return unit(rpc("store_admin_confirm_payment", """{"p_id":${q(id)}}""", token))
+    }
+
+    override fun rejectPayment(id: String, note: String?): StoreResult<Unit> {
+        val token = accounts.bearer() ?: return StoreResult.Failed("Sign in first")
+        val text = if (note.isNullOrBlank()) "null" else q(note.trim())
+        return unit(rpc("store_admin_reject_payment", """{"p_id":${q(id)},"p_note":$text}""", token))
+    }
+
+    override fun adminFeatures(): StoreResult<List<AdminFeature>> {
+        val token = accounts.bearer() ?: return StoreResult.Failed("Sign in first")
+        return when (val r = rpc("store_admin_list_features", "{}", token)) {
+            is StoreResult.Ok -> StoreResult.Ok(
+                JsonReader.arr(JsonReader.parseOrNull(r.value)).mapNotNull(::parseFeature),
+            )
+            is StoreResult.Unavailable -> StoreResult.Unavailable(r.reason)
+            is StoreResult.Failed -> StoreResult.Failed(r.message, r.status)
+        }
+    }
+
+    override fun setFeature(
+        key: String, enabled: Boolean, percent: Int, audience: String, allowUserIds: List<String>,
+    ): StoreResult<Unit> {
+        val token = accounts.bearer() ?: return StoreResult.Failed("Sign in first")
+        val ids = allowUserIds.joinToString(",", "[", "]") { q(it) }
+        val body = """{"p_key":${q(key)},"p_enabled":$enabled,"p_percent":$percent,"p_audience":${q(audience)},"p_allow_user_ids":$ids}"""
+        return unit(rpc("store_admin_set_feature", body, token))
+    }
+
+    override fun adminReleases(limit: Int): StoreResult<List<AdminRelease>> {
+        val token = accounts.bearer() ?: return StoreResult.Failed("Sign in first")
+        return when (val r = rpc("store_admin_list_releases", """{"p_limit":$limit}""", token)) {
+            is StoreResult.Ok -> StoreResult.Ok(
+                JsonReader.arr(JsonReader.parseOrNull(r.value)).mapNotNull(::parseRelease),
+            )
+            is StoreResult.Unavailable -> StoreResult.Unavailable(r.reason)
+            is StoreResult.Failed -> StoreResult.Failed(r.message, r.status)
+        }
+    }
+
+    override fun publishRelease(
+        versionCode: Int, versionName: String, channel: String, downloadUrl: String, notes: String?,
+        percent: Int, audience: String, mandatory: Boolean,
+    ): StoreResult<Unit> {
+        val token = accounts.bearer() ?: return StoreResult.Failed("Sign in first")
+        val text = if (notes.isNullOrBlank()) "null" else q(notes.trim())
+        val body = """{"p_version_code":$versionCode,"p_version_name":${q(versionName)},"p_channel":${q(channel)},""" +
+            """"p_download_url":${q(downloadUrl)},"p_notes":$text,"p_percent":$percent,"p_audience":${q(audience)},"p_mandatory":$mandatory}"""
+        return unit(rpc("store_admin_publish_release", body, token))
+    }
+
+    override fun setRelease(id: String, enabled: Boolean, percent: Int, audience: String, mandatory: Boolean?): StoreResult<Unit> {
+        val token = accounts.bearer() ?: return StoreResult.Failed("Sign in first")
+        val body = """{"p_id":${q(id)},"p_enabled":$enabled,"p_percent":$percent,"p_audience":${q(audience)},"p_mandatory":$mandatory}"""
+        return unit(rpc("store_admin_set_release", body, token))
+    }
+
+    override fun deleteRelease(id: String): StoreResult<Unit> {
+        val token = accounts.bearer() ?: return StoreResult.Failed("Sign in first")
+        return unit(rpc("store_admin_delete_release", """{"p_id":${q(id)}}""", token))
+    }
+
+    override fun adminPlugins(): StoreResult<List<AdminPlugin>> {
+        val token = accounts.bearer() ?: return StoreResult.Failed("Sign in first")
+        return when (val r = rpc("store_admin_list_plugins", "{}", token)) {
+            is StoreResult.Ok -> StoreResult.Ok(
+                JsonReader.arr(JsonReader.parseOrNull(r.value)).mapNotNull(::parsePlugin),
+            )
+            is StoreResult.Unavailable -> StoreResult.Unavailable(r.reason)
+            is StoreResult.Failed -> StoreResult.Failed(r.message, r.status)
+        }
+    }
+
+    override fun upsertPlugin(
+        id: String, name: String, version: String, downloadUrl: String,
+        pageUrl: String?, tagline: String?, description: String?, publisher: String,
+    ): StoreResult<Unit> {
+        val token = accounts.bearer() ?: return StoreResult.Failed("Sign in first")
+        fun opt(s: String?) = if (s.isNullOrBlank()) "null" else q(s.trim())
+        val body = """{"p_id":${q(id)},"p_name":${q(name)},"p_version":${q(version)},"p_download_url":${q(downloadUrl)},""" +
+            """"p_page_url":${opt(pageUrl)},"p_tagline":${opt(tagline)},"p_description":${opt(description)},"p_publisher":${opt(publisher)}}"""
+        return unit(rpc("store_admin_upsert_plugin", body, token))
+    }
+
+    override fun deletePlugin(id: String): StoreResult<Unit> {
+        val token = accounts.bearer() ?: return StoreResult.Failed("Sign in first")
+        return unit(rpc("store_admin_delete_plugin", """{"p_id":${q(id)}}""", token))
+    }
+
+    override fun adminUsers(query: String?, limit: Int): StoreResult<List<AdminUser>> {
+        val token = accounts.bearer() ?: return StoreResult.Failed("Sign in first")
+        val search = if (query.isNullOrBlank()) "null" else q(query.trim())
+        return when (val r = rpc("store_admin_list_users", """{"p_query":$search,"p_limit":$limit}""", token)) {
+            is StoreResult.Ok -> StoreResult.Ok(
+                JsonReader.arr(JsonReader.parseOrNull(r.value)).mapNotNull(::parseAdminUser),
+            )
+            is StoreResult.Unavailable -> StoreResult.Unavailable(r.reason)
+            is StoreResult.Failed -> StoreResult.Failed(r.message, r.status)
+        }
+    }
+
+    override fun setBanned(userId: String, banned: Boolean): StoreResult<Unit> {
+        val token = accounts.bearer() ?: return StoreResult.Failed("Sign in first")
+        return unit(rpc("store_admin_set_banned", """{"p_user":${q(userId)},"p_banned":$banned}""", token))
+    }
+
+    override fun setAdmin(userId: String, admin: Boolean): StoreResult<Unit> {
+        val token = accounts.bearer() ?: return StoreResult.Failed("Sign in first")
+        return unit(rpc("store_admin_set_admin", """{"p_user":${q(userId)},"p_admin":$admin}""", token))
+    }
+
+    override fun adminItems(query: String?, limit: Int): StoreResult<List<AdminStoreItem>> {
+        val token = accounts.bearer() ?: return StoreResult.Failed("Sign in first")
+        val search = if (query.isNullOrBlank()) "null" else q(query.trim())
+        return when (val r = rpc("store_admin_list_items", """{"p_query":$search,"p_limit":$limit}""", token)) {
+            is StoreResult.Ok -> StoreResult.Ok(
+                JsonReader.arr(JsonReader.parseOrNull(r.value)).mapNotNull(::parseAdminItem),
+            )
+            is StoreResult.Unavailable -> StoreResult.Unavailable(r.reason)
+            is StoreResult.Failed -> StoreResult.Failed(r.message, r.status)
+        }
+    }
+
+    override fun setItemStatus(itemId: String, status: String): StoreResult<Unit> {
+        val token = accounts.bearer() ?: return StoreResult.Failed("Sign in first")
+        return unit(rpc("store_admin_set_item_status", """{"p_item":${q(itemId)},"p_status":${q(status)}}""", token))
+    }
+
+    override fun deleteItem(itemId: String): StoreResult<Unit> {
+        val token = accounts.bearer() ?: return StoreResult.Failed("Sign in first")
+        return unit(rpc("store_admin_delete_item", """{"p_item":${q(itemId)}}""", token))
+    }
+
+    override fun actionLog(limit: Int): StoreResult<List<AdminLogEntry>> {
+        val token = accounts.bearer() ?: return StoreResult.Failed("Sign in first")
+        return when (val r = rpc("store_admin_list_log", """{"p_limit":$limit}""", token)) {
+            is StoreResult.Ok -> StoreResult.Ok(
+                JsonReader.arr(JsonReader.parseOrNull(r.value)).mapNotNull(::parseLogEntry),
+            )
+            is StoreResult.Unavailable -> StoreResult.Unavailable(r.reason)
+            is StoreResult.Failed -> StoreResult.Failed(r.message, r.status)
+        }
+    }
+
+    override fun sendAnnouncement(
+        title: String, body: String, level: String, audience: String, handle: String?, link: String?,
+    ): StoreResult<Unit> {
+        val token = accounts.bearer() ?: return StoreResult.Failed("Sign in first")
+        val handleJson = handle?.let { q(it) } ?: "null"
+        val linkJson = link?.let { q(it) } ?: "null"
+        val payload = """{"p_title":${q(title)},"p_body":${q(body)},"p_level":${q(level)},"p_audience":${q(audience)},"p_handle":$handleJson,"p_link":$linkJson}"""
+        return unit(rpc("store_admin_send_announcement", payload, token))
+    }
+
+    override fun announcements(limit: Int): StoreResult<List<StoreAnnouncement>> {
+        val token = accounts.bearer() ?: return StoreResult.Failed("Sign in first")
+        return when (val r = rpc("store_admin_list_announcements", """{"p_limit":$limit}""", token)) {
+            is StoreResult.Ok -> StoreResult.Ok(
+                JsonReader.arr(JsonReader.parseOrNull(r.value)).mapNotNull(::parseAnnouncement),
+            )
+            is StoreResult.Unavailable -> StoreResult.Unavailable(r.reason)
+            is StoreResult.Failed -> StoreResult.Failed(r.message, r.status)
+        }
+    }
+
+    override fun setAnnouncementActive(id: String, active: Boolean): StoreResult<Unit> {
+        val token = accounts.bearer() ?: return StoreResult.Failed("Sign in first")
+        return unit(rpc("store_admin_set_announcement_active", """{"p_id":${q(id)},"p_active":$active}""", token))
+    }
+
+    override fun myAnnouncements(limit: Int): StoreResult<List<StoreAnnouncement>> {
+        // Signed out there is nothing addressed to anyone, so that is an empty answer rather than a failure.
+        val token = accounts.bearer() ?: return StoreResult.Ok(emptyList())
+        return when (val r = rpc("store_my_announcements", """{"p_limit":$limit}""", token)) {
+            is StoreResult.Ok -> StoreResult.Ok(
+                JsonReader.arr(JsonReader.parseOrNull(r.value)).mapNotNull(::parseAnnouncement),
+            )
+            is StoreResult.Unavailable -> StoreResult.Unavailable(r.reason)
+            is StoreResult.Failed -> StoreResult.Failed(r.message, r.status)
+        }
+    }
+
+    override fun markAnnouncementRead(id: String): StoreResult<Unit> {
+        val token = accounts.bearer() ?: return StoreResult.Failed("Sign in first")
+        return unit(rpc("store_mark_announcement_read", """{"p_id":${q(id)}}""", token))
+    }
+
+    // These two use the signed-in account's token when there is one, so verified-only rollouts can match it.
+    // Without a sign-in they fall back to the public key, which only reaches the all-users rollouts.
+    override fun myFeatures(device: String?): StoreResult<Map<String, Boolean>> {
+        val body = """{"p_device":${device?.let { q(it) } ?: "null"}}"""
+        return when (val r = request("POST", "$base/rest/v1/rpc/store_my_features", body, accounts.bearer() ?: apiKey)) {
+            is StoreResult.Ok -> StoreResult.Ok(
+                JsonReader.obj(JsonReader.parseOrNull(r.value))?.mapValues { it.value == true }.orEmpty(),
+            )
+            is StoreResult.Unavailable -> StoreResult.Unavailable(r.reason)
+            is StoreResult.Failed -> StoreResult.Failed(r.message, r.status)
+        }
+    }
+
+    override fun latestUpdate(device: String?, installedVersionCode: Int?): StoreResult<AppUpdate?> {
+        val body = """{"p_device":${device?.let { q(it) } ?: "null"},"p_installed":${installedVersionCode ?: "null"}}"""
+        return when (val r = request("POST", "$base/rest/v1/rpc/store_latest_update_v2", body, accounts.bearer() ?: apiKey)) {
+            is StoreResult.Ok -> StoreResult.Ok(parseUpdate(JsonReader.parseOrNull(r.value)))
+            is StoreResult.Unavailable -> StoreResult.Unavailable(r.reason)
+            is StoreResult.Failed -> StoreResult.Failed(r.message, r.status)
+        }
+    }
+
     private fun unit(result: StoreResult<String>): StoreResult<Unit> = when (result) {
         is StoreResult.Ok -> StoreResult.Ok(Unit)
         is StoreResult.Unavailable -> StoreResult.Unavailable(result.reason)
@@ -467,6 +820,226 @@ class SupabaseModerationService(
                     }
                 }
             }
+        }
+
+        internal fun parseMyVerification(value: Any?): MyVerification? {
+            if (value == null) return null
+            return MyVerification(
+                verified = JsonReader.bool(value, "verified"),
+                verifiedUntil = JsonReader.str(value, "verifiedUntil"),
+                daysLeft = JsonReader.int(value, "daysLeft"),
+            )
+        }
+
+        internal fun parseNotice(value: Any?): VerificationNotice? {
+            val id = JsonReader.str(value, "id") ?: return null
+            return VerificationNotice(
+                id = id,
+                body = JsonReader.str(value, "body").orEmpty(),
+                dueAt = JsonReader.str(value, "dueAt").orEmpty(),
+                read = JsonReader.bool(value, "read"),
+                verifiedUntil = JsonReader.str(value, "verifiedUntil"),
+                daysLeft = JsonReader.int(value, "daysLeft"),
+            )
+        }
+
+        internal fun parsePlan(value: Any?): VerificationPlan? {
+            val code = JsonReader.str(value, "code") ?: return null
+            return VerificationPlan(
+                code = code,
+                days = JsonReader.int(value, "days").takeIf { it > 0 },
+                priceEgp = JsonReader.int(value, "priceEgp"),
+                listPriceEgp = JsonReader.int(value, "listPriceEgp").takeIf { it > 0 },
+            )
+        }
+
+        internal fun parsePayment(value: Any?): PaymentRequest? {
+            val id = JsonReader.str(value, "id") ?: return null
+            return PaymentRequest(
+                id = id,
+                planCode = JsonReader.str(value, "planCode").orEmpty(),
+                amountEgp = JsonReader.int(value, "amountEgp"),
+                status = JsonReader.str(value, "status").orEmpty(),
+                adminNote = JsonReader.str(value, "adminNote"),
+                createdAt = JsonReader.str(value, "createdAt").orEmpty(),
+            )
+        }
+
+        internal fun parseRenewal(value: Any?): RenewalRequest? {
+            val id = JsonReader.str(value, "id") ?: return null
+            val userId = JsonReader.str(value, "userId") ?: return null
+            return RenewalRequest(
+                id = id,
+                userId = userId,
+                handle = JsonReader.str(value, "handle").orEmpty(),
+                displayName = JsonReader.str(value, "displayName").orEmpty(),
+                note = JsonReader.str(value, "note"),
+                createdAt = JsonReader.str(value, "createdAt").orEmpty(),
+                verified = JsonReader.bool(value, "verified"),
+                verifiedUntil = JsonReader.str(value, "verifiedUntil"),
+            )
+        }
+
+        internal fun parseAdminPlan(value: Any?): AdminPlan? {
+            val code = JsonReader.str(value, "code") ?: return null
+            return AdminPlan(
+                code = code,
+                days = JsonReader.int(value, "days").takeIf { it > 0 },
+                priceEgp = JsonReader.int(value, "priceEgp"),
+                listPriceEgp = JsonReader.int(value, "listPriceEgp").takeIf { it > 0 },
+                active = JsonReader.bool(value, "active"),
+            )
+        }
+
+        internal fun parseAdminPayment(value: Any?): AdminPaymentRequest? {
+            val id = JsonReader.str(value, "id") ?: return null
+            val userId = JsonReader.str(value, "userId") ?: return null
+            return AdminPaymentRequest(
+                id = id,
+                userId = userId,
+                handle = JsonReader.str(value, "handle").orEmpty(),
+                displayName = JsonReader.str(value, "displayName").orEmpty(),
+                planCode = JsonReader.str(value, "planCode").orEmpty(),
+                amountEgp = JsonReader.int(value, "amountEgp"),
+                reference = JsonReader.str(value, "reference").orEmpty(),
+                status = JsonReader.str(value, "status").orEmpty(),
+                createdAt = JsonReader.str(value, "createdAt").orEmpty(),
+            )
+        }
+
+        internal fun parseFeature(value: Any?): AdminFeature? {
+            val key = JsonReader.str(value, "key") ?: return null
+            return AdminFeature(
+                key = key,
+                enabled = JsonReader.bool(value, "enabled"),
+                percent = JsonReader.int(value, "percent"),
+                audience = JsonReader.str(value, "audience").orEmpty(),
+                allowUserIds = JsonReader.strings(value, "allowUserIds"),
+            )
+        }
+
+        internal fun parseRelease(value: Any?): AdminRelease? {
+            val id = JsonReader.str(value, "id") ?: return null
+            return AdminRelease(
+                id = id,
+                versionCode = JsonReader.int(value, "versionCode"),
+                versionName = JsonReader.str(value, "versionName").orEmpty(),
+                channel = JsonReader.str(value, "channel").orEmpty(),
+                enabled = JsonReader.bool(value, "enabled"),
+                percent = JsonReader.int(value, "percent"),
+                audience = JsonReader.str(value, "audience").orEmpty(),
+                downloadUrl = JsonReader.str(value, "downloadUrl").orEmpty(),
+                notes = JsonReader.str(value, "notes"),
+                publishedAt = JsonReader.str(value, "publishedAt").orEmpty(),
+                mandatory = JsonReader.bool(value, "mandatory"),
+            )
+        }
+
+        internal fun parseAdminUser(value: Any?): AdminUser? {
+            val userId = JsonReader.str(value, "userId") ?: return null
+            return AdminUser(
+                userId = userId,
+                handle = JsonReader.str(value, "handle").orEmpty(),
+                displayName = JsonReader.str(value, "displayName").orEmpty(),
+                verified = JsonReader.bool(value, "verified"),
+                banned = JsonReader.bool(value, "banned"),
+                isAdmin = JsonReader.bool(value, "isAdmin"),
+                joinedAt = JsonReader.str(value, "joinedAt").orEmpty(),
+            )
+        }
+
+        internal fun parseAdminItem(value: Any?): AdminStoreItem? {
+            val id = JsonReader.str(value, "id") ?: return null
+            return AdminStoreItem(
+                id = id,
+                title = JsonReader.str(value, "title").orEmpty(),
+                slug = JsonReader.str(value, "slug").orEmpty(),
+                kind = JsonReader.str(value, "kind").orEmpty(),
+                status = JsonReader.str(value, "status").orEmpty(),
+                featured = JsonReader.bool(value, "featured"),
+                installs = JsonReader.int(value, "installs"),
+                publisher = JsonReader.str(value, "publisher").orEmpty(),
+            )
+        }
+
+        internal fun parseLogEntry(value: Any?): AdminLogEntry? {
+            val id = JsonReader.str(value, "id") ?: return null
+            return AdminLogEntry(
+                id = id,
+                action = JsonReader.str(value, "action").orEmpty(),
+                target = JsonReader.str(value, "target").orEmpty(),
+                detail = JsonReader.str(value, "detail").orEmpty(),
+                at = JsonReader.str(value, "at").orEmpty(),
+                actor = JsonReader.str(value, "actor").orEmpty(),
+            )
+        }
+
+        internal fun parseAnnouncement(value: Any?): StoreAnnouncement? {
+            val id = JsonReader.str(value, "id") ?: return null
+            return StoreAnnouncement(
+                id = id,
+                title = JsonReader.str(value, "title").orEmpty(),
+                body = JsonReader.str(value, "body").orEmpty(),
+                level = JsonReader.str(value, "level")?.takeIf { it.isNotBlank() } ?: "info",
+                audience = JsonReader.str(value, "audience").orEmpty(),
+                target = JsonReader.str(value, "target").orEmpty(),
+                link = JsonReader.str(value, "link").orEmpty(),
+                active = JsonReader.bool(value, "active", default = true),
+                createdAt = JsonReader.str(value, "createdAt").orEmpty(),
+                reads = JsonReader.int(value, "reads"),
+            )
+        }
+
+        internal fun parsePlugin(value: Any?): AdminPlugin? {
+            val id = JsonReader.str(value, "id") ?: return null
+            return AdminPlugin(
+                id = id,
+                name = JsonReader.str(value, "name").orEmpty(),
+                version = JsonReader.str(value, "version").orEmpty(),
+                downloadUrl = JsonReader.str(value, "downloadUrl").orEmpty(),
+                pageUrl = JsonReader.str(value, "pageUrl"),
+                tagline = JsonReader.str(value, "tagline").orEmpty(),
+                description = JsonReader.str(value, "description").orEmpty(),
+            )
+        }
+
+        internal fun parseUpdate(value: Any?): AppUpdate? {
+            val code = JsonReader.int(value, "versionCode")
+            if (code <= 0) return null
+            val url = JsonReader.str(value, "downloadUrl") ?: return null
+            val deltaObj = JsonReader.obj(value)?.get("delta")
+            val delta: AppDelta? = JsonReader.str(deltaObj, "url")?.let {
+                AppDelta(
+                    url = it,
+                    size = JsonReader.int(deltaObj, "size").toLong(),
+                    baseVersionCode = JsonReader.int(deltaObj, "baseVersionCode"),
+                )
+            }
+            return AppUpdate(
+                versionCode = code,
+                versionName = JsonReader.str(value, "versionName").orEmpty(),
+                channel = JsonReader.str(value, "channel").orEmpty(),
+                downloadUrl = url,
+                notes = JsonReader.str(value, "notes"),
+                mandatory = JsonReader.bool(value, "mandatory"),
+                fullSha256 = JsonReader.str(value, "sha256"),
+                fullSize = JsonReader.int(value, "size").toLong(),
+                delta = delta,
+            )
+        }
+
+        internal fun parsePublisher(value: Any?): ManagedPublisher? {
+            val id = JsonReader.str(value, "id") ?: return null
+            val handle = JsonReader.str(value, "handle") ?: return null
+            return ManagedPublisher(
+                userId = id,
+                handle = handle,
+                displayName = JsonReader.str(value, "displayName").orEmpty(),
+                avatarUrl = JsonReader.str(value, "avatarUrl"),
+                verified = JsonReader.bool(value, "verified"),
+                verifiedUntil = JsonReader.str(value, "verifiedUntil"),
+                items = JsonReader.int(value, "items"),
+            )
         }
 
         internal fun parseReport(value: Any?): ReportedContent? {

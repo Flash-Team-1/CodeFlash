@@ -358,4 +358,5 @@
     <string name="vcs_msg_activity_pushing">Pushing</string>
     <string name="vcs_msg_activity_cloning">Cloning</string>
     <string name="vcs_msg_activity_publishing">Publishing</string>
+    <string name="vcs_clone_background">You can leave this screen. The work keeps going in the background.</string>
 </resources>

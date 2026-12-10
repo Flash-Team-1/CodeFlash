@@ -558,6 +558,40 @@ data class UiReportedContent(
     val publisherBanned: Boolean = false,
 )
 
+/** One publisher on the Verify tab. [verifiedUntil] is an ISO time; null when not verified or verified for good. */
+data class UiManagedPublisher(
+    val userId: String,
+    val handle: String,
+    val displayName: String,
+    val avatarUrl: String? = null,
+    val verified: Boolean = false,
+    val verifiedUntil: String? = null,
+    val items: Int = 0,
+)
+
+/** A verification reminder. [dueAt] and [verifiedUntil] are ISO times; [daysLeft] is whole days. */
+data class UiVerificationNotice(
+    val id: String,
+    val body: String,
+    val dueAt: String,
+    val read: Boolean,
+    val verifiedUntil: String?,
+    val daysLeft: Int,
+)
+
+/** The caller's own verified status: whether it holds, the date it runs to, and the days left. */
+data class UiMyVerification(
+    val verified: Boolean,
+    val verifiedUntil: String?,
+    val daysLeft: Int,
+)
+
+/** The Verify tab's publishers, or the reason they could not be read. */
+data class UiPublisherPage(
+    val publishers: List<UiManagedPublisher> = emptyList(),
+    val error: String? = null,
+)
+
 /** [message] is shown verbatim on failure: the backend's quota and validation messages are user-facing. */
 data class UiSubmitResult(
     val success: Boolean,
@@ -772,3 +806,156 @@ data class UiPublisherProfile(
     /** Set when the profile could not be loaded; shown verbatim. Distinct from "no such publisher". */
     val error: String? = null,
 )
+
+/** A verification request waiting for an admin. */
+data class UiRenewalRequest(
+    val id: String,
+    val userId: String,
+    val handle: String,
+    val displayName: String,
+    val note: String?,
+    val createdAt: String,
+    val verified: Boolean,
+    val verifiedUntil: String?,
+)
+
+/** A plan a publisher can buy. [days] is null for a permanent plan; [listPriceEgp] is set while an offer runs. */
+data class UiVerificationPlan(
+    val code: String,
+    val days: Int?,
+    val priceEgp: Int,
+    val listPriceEgp: Int?,
+)
+
+/** A payment the signed-in publisher sent, and where it stands ("pending", "confirmed" or "rejected"). */
+data class UiPaymentRequest(
+    val id: String,
+    val planCode: String,
+    val amountEgp: Int,
+    val status: String,
+    val adminNote: String?,
+    val createdAt: String,
+)
+
+/** One plan as an admin sees it, including whether buyers can see it. */
+data class UiAdminPlan(
+    val code: String,
+    val days: Int?,
+    val priceEgp: Int,
+    val listPriceEgp: Int?,
+    val active: Boolean,
+)
+
+/** A payment waiting for an admin, with who sent it and the transfer reference. */
+data class UiAdminPaymentRequest(
+    val id: String,
+    val userId: String,
+    val handle: String,
+    val displayName: String,
+    val planCode: String,
+    val amountEgp: Int,
+    val reference: String,
+    val status: String,
+    val createdAt: String,
+)
+
+/** A feature flag as an admin sees it. */
+data class UiAdminFeature(
+    val key: String,
+    val enabled: Boolean,
+    val percent: Int,
+    val audience: String,
+    val allowUserIds: List<String>,
+)
+
+/** A published build as an admin sees it. */
+data class UiAdminRelease(
+    val id: String,
+    val versionCode: Int,
+    val versionName: String,
+    val channel: String,
+    val enabled: Boolean,
+    val percent: Int,
+    val audience: String,
+    val downloadUrl: String,
+    val notes: String?,
+    val publishedAt: String,
+    val mandatory: Boolean = false,
+)
+
+/** A plugin on the Get plugins list, as an admin edits it. */
+data class UiAdminPlugin(
+    val id: String,
+    val name: String,
+    val version: String,
+    val downloadUrl: String,
+    val pageUrl: String?,
+    val tagline: String,
+    val description: String,
+)
+
+/** A publisher account in the control panel, with its ban and admin state. */
+data class UiAdminUser(
+    val userId: String,
+    val handle: String,
+    val displayName: String,
+    val verified: Boolean,
+    val banned: Boolean,
+    val isAdmin: Boolean,
+    val joinedAt: String,
+)
+
+/** A store item in the control panel. */
+data class UiAdminStoreItem(
+    val id: String,
+    val title: String,
+    val slug: String,
+    val kind: String,
+    val status: String,
+    val featured: Boolean,
+    val installs: Int,
+    val publisher: String,
+)
+
+/** One line of the admin action log. */
+data class UiAdminLogEntry(
+    val id: String,
+    val action: String,
+    val target: String,
+    val detail: String,
+    val at: String,
+    val actor: String,
+)
+
+/** A notice from the admins. [reads] is filled for the admin list only. */
+data class UiStoreAnnouncement(
+    val id: String,
+    val title: String,
+    val body: String,
+    /** "info", "warning" or "error". */
+    val level: String,
+    /** "all", "verified" or "user". Empty for a user's own pull. */
+    val audience: String = "",
+    /** The publisher's handle when [audience] is "user". */
+    val target: String = "",
+    val link: String = "",
+    val active: Boolean = true,
+    val createdAt: String = "",
+    val reads: Int = 0,
+)
+
+/** A build the app offers as an update. */
+data class UiAppUpdate(
+    val versionCode: Int,
+    val versionName: String,
+    val channel: String,
+    val downloadUrl: String,
+    val notes: String?,
+    val mandatory: Boolean = false,
+    val fullSha256: String? = null,
+    val fullSize: Long = 0L,
+    val delta: UiAppDelta? = null,
+)
+
+/** A patch from the installed build [baseVersionCode] to this one. See [FileActions.fetchUpdateApk]. */
+data class UiAppDelta(val url: String, val size: Long, val baseVersionCode: Int)

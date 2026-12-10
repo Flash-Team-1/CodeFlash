@@ -49,7 +49,8 @@ class SupabaseSubmissionService(
 
     override fun pack(projectRoot: String): StoreResult<PackagedProject> {
         if (!configured) return StoreResult.Unavailable("Submissions are not configured in this build")
-        return packager.pack(projectRoot)
+        // Verified publishers skip the size cap; everyone else gets the normal one.
+        return packager.pack(projectRoot, unlimited = accounts.current()?.verified == true)
     }
 
     override fun submit(
@@ -215,9 +216,18 @@ class SupabaseSubmissionService(
      * these tables and PostgREST answers HTTP 300 without the hint.
      */
     override fun myItems(): StoreResult<List<StorePublishedItem>> {
-        if (!configured) return StoreResult.Ok(emptyList())
-        val token = accounts.bearer() ?: return StoreResult.Ok(emptyList())
-        val uid = accounts.current()?.userId ?: return StoreResult.Ok(emptyList())
+        if (!configured) {
+            storeLog("StoreSubmission", "myItems: store is not configured, returning no listings")
+            return StoreResult.Ok(emptyList())
+        }
+        val token = accounts.bearer() ?: run {
+            storeLog("StoreSubmission", "myItems: no session token, returning no listings")
+            return StoreResult.Ok(emptyList())
+        }
+        val uid = accounts.current()?.userId ?: run {
+            storeLog("StoreSubmission", "myItems: no signed-in user id, returning no listings")
+            return StoreResult.Ok(emptyList())
+        }
         val path = "/rest/v1/store_items" +
             "?publisher_id=eq.$uid" +
             // The listing's own text comes back too: an update form that cannot show what the listing says
@@ -227,10 +237,19 @@ class SupabaseSubmissionService(
             "&order=updated_at.desc"
         val rows = when (val r = rest("GET", path, null, token)) {
             is StoreResult.Ok -> JsonReader.arr(JsonReader.parseOrNull(r.value))
-            is StoreResult.Unavailable -> return StoreResult.Unavailable(r.reason)
-            is StoreResult.Failed -> return StoreResult.Failed(r.message, r.status)
+            is StoreResult.Unavailable -> {
+                storeLog("StoreSubmission", "myItems: unavailable: ${r.reason}")
+                return StoreResult.Unavailable(r.reason)
+            }
+            is StoreResult.Failed -> {
+                storeLog("StoreSubmission", "myItems: failed with status ${r.status}: ${r.message}")
+                return StoreResult.Failed(r.message, r.status)
+            }
         }
-        if (rows.isEmpty()) return StoreResult.Ok(emptyList())
+        if (rows.isEmpty()) {
+            storeLog("StoreSubmission", "myItems: query returned 0 rows for this account")
+            return StoreResult.Ok(emptyList())
+        }
         // Every version this account has sent, by slug, so "the next version" clears the pending ones too.
         val sent: Map<String, List<String>> = when (val r = mine()) {
             is StoreResult.Ok -> r.value.groupBy({ it.itemSlug }, { it.version })
@@ -761,7 +780,7 @@ class SupabaseSubmissionService(
             if (r.itemSlug == null || !r.editsListing) return null
             val parts = buildList {
                 r.title.trim().takeIf { it.isNotEmpty() }?.let { add(""""title":${q(it)}""") }
-                r.summary.trim().takeIf { it.isNotEmpty() }?.let { add(""""summary":${q(it)}""") }
+                r.summary.trim().take(200).takeIf { it.isNotEmpty() }?.let { add(""""summary":${q(it)}""") }
                 r.description.trim().takeIf { it.isNotEmpty() }?.let { add(""""description":${q(it)}""") }
                 r.category.trim().takeIf { it.isNotEmpty() }?.let { add(""""category":${q(it)}""") }
                 // Sent even when empty: a publisher removing their last tag is an edit, and an absent key

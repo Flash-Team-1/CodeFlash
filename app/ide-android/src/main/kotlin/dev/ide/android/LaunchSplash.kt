@@ -83,19 +83,26 @@ private const val SLOW_LAUNCH_CAPTION_MS = 2_500L
 
 private val GlowColor = Color(0xFF8B5CF6)
 
+/** The bolt's colour under the flare: the warm yellow of the logo's own bolt. */
+private val BoltColor = Color(0xFFFFC233)
+
+/** The bolt's resting brightness between strikes. It is never fully off, so the logo never looks broken. */
+private const val BOLT_DIM = 0.35f
+
 /**
- * The launch screen while the engine boots: the app's logo with its caret blinking, as in an editor, over a
- * slow purple glow. No progress bar, because there is no progress to report; a blinking caret says "working"
- * in this app's own terms.
+ * The launch screen while the engine boots: the app's logo with its bolt flickering in a storm, over a slow
+ * purple glow that flares warm with each strike. No progress bar, because there is no progress to report; the
+ * strikes say "working" in this app's own terms.
  *
- * It starts identical to the system splash (same logo, place, size and background, caret on, no glow), then
+ * It starts identical to the system splash (same logo, place, size and background, bolt lit, no glow), then
  * animates. When [ready], it waits for the app underneath to draw its first frames (the heaviest frames of
  * the launch, which a fade running through them would stutter on), fades out while the logo grows a little,
  * and calls [onFinished]. With an [error] the logo stops and the error shows below it.
  *
- * The caret blinks by cross-fading the full logo with `splash_logo_body`, a copy with the caret painted out
- * (generated once from the launcher foreground). Both are summed with [BlendMode.Plus] on an offscreen layer,
- * which is an exact per-pixel blend, so the caret-on frame is the launcher logo pixel for pixel.
+ * The bolt flickers by cross-fading the full logo with `splash_logo_body`, a copy with the bolt painted out
+ * and the brackets left (generated once from the launcher foreground). Both are summed with [BlendMode.Plus]
+ * on an offscreen layer. The brackets are identical in both, so they stay steady, while the bolt's
+ * brightness follows the strike. At full strike the frame is the launcher logo pixel for pixel.
  */
 @Composable
 internal fun LaunchSplash(
@@ -109,19 +116,29 @@ internal fun LaunchSplash(
     var origin by remember { mutableStateOf(Offset.Zero) }
 
     val motion = rememberInfiniteTransition(label = "splash")
-    // An editor caret's rhythm: on for half a second, a quick fade, off, back.
-    val caretOn by motion.animateFloat(
-        initialValue = 1f,
-        targetValue = 1f,
+    // A storm's rhythm: the bolt sits dim, then strikes in two quick flares with a flicker between them, and a
+    // weaker third flick, then dims again. The 2.6 s loop is long enough that the flares do not read as a timer.
+    val strike by motion.animateFloat(
+        initialValue = BOLT_DIM,
+        targetValue = BOLT_DIM,
         animationSpec = infiniteRepeatable(
             keyframes {
-                durationMillis = 1_060
-                1f at 500
-                0f at 620
-                0f at 940
+                durationMillis = 2_600
+                BOLT_DIM at 0
+                1f at 70
+                0.4f at 120
+                0.95f at 165
+                0.55f at 240
+                BOLT_DIM at 300
+                BOLT_DIM at 1_400
+                0.8f at 1_440
+                BOLT_DIM at 1_490
+                0.7f at 1_560
+                BOLT_DIM at 1_620
+                BOLT_DIM at 2_600
             },
         ),
-        label = "caret",
+        label = "strike",
     )
     val breath by motion.animateFloat(
         initialValue = 0f,
@@ -130,7 +147,9 @@ internal fun LaunchSplash(
         label = "glow",
     )
     val failed = error != null
-    val caret = if (failed) 1f else caretOn
+    // With an error the bolt stays fully lit and nothing flares: the logo is a steady "stopped" state.
+    val bolt = if (failed) 1f else strike
+    val flare = if (failed) 0f else ((strike - BOLT_DIM) / (1f - BOLT_DIM)).coerceIn(0f, 1f)
     val glow = if (failed) 0f else breath
 
     val exit = remember { Animatable(0f) }
@@ -175,8 +194,21 @@ internal fun LaunchSplash(
                     center = center,
                 )
             }
+            if (flare > 0f) {
+                // The warm halo the bolt throws while it strikes, brightest on the flare itself.
+                val radius = logoPx * 0.45f * logoScale
+                drawCircle(
+                    Brush.radialGradient(
+                        listOf(BoltColor.copy(alpha = 0.35f * flare), Color.Transparent),
+                        center = center,
+                        radius = radius,
+                    ),
+                    radius = radius,
+                    center = center,
+                )
+            }
             scale(logoScale, pivot = center) {
-                drawLogo(logo, body, caret, center, logoPx)
+                drawLogo(logo, body, bolt, center, logoPx)
             }
         }
 
@@ -236,20 +268,20 @@ private const val SMOOTH_FRAMES = 3
 private const val SMOOTH_FRAME_NS = 24_000_000L
 private const val SETTLE_LIMIT_MS = 700L
 
-/** The logo centred on [center] at [sizePx], its caret at [caret] (1 = the launcher logo exactly, 0 = no caret). */
-private fun DrawScope.drawLogo(logo: ImageBitmap, body: ImageBitmap, caret: Float, center: Offset, sizePx: Float) {
+/** The logo centred on [center] at [sizePx], its bolt at [bolt] (1 = the launcher logo exactly, 0 = no bolt). */
+private fun DrawScope.drawLogo(logo: ImageBitmap, body: ImageBitmap, bolt: Float, center: Offset, sizePx: Float) {
     val side = sizePx.roundToInt()
     val topLeft = IntOffset((center.x - side / 2f).roundToInt(), (center.y - side / 2f).roundToInt())
     val dst = IntSize(side, side)
     val src = IntSize(logo.width, logo.height)
     when {
-        caret >= 1f -> drawImage(logo, srcSize = src, dstOffset = topLeft, dstSize = dst)
-        caret <= 0f -> drawImage(body, srcSize = IntSize(body.width, body.height), dstOffset = topLeft, dstSize = dst)
+        bolt >= 1f -> drawImage(logo, srcSize = src, dstOffset = topLeft, dstSize = dst)
+        bolt <= 0f -> drawImage(body, srcSize = IntSize(body.width, body.height), dstOffset = topLeft, dstSize = dst)
         else -> drawIntoCanvas { canvas ->
             // Plus needs a transparent layer of its own, or it would add onto the background.
             canvas.saveLayer(Rect(topLeft.x.toFloat(), topLeft.y.toFloat(), (topLeft.x + side).toFloat(), (topLeft.y + side).toFloat()), Paint())
-            drawImage(body, srcSize = IntSize(body.width, body.height), dstOffset = topLeft, dstSize = dst, alpha = 1f - caret, blendMode = BlendMode.Plus)
-            drawImage(logo, srcSize = src, dstOffset = topLeft, dstSize = dst, alpha = caret, blendMode = BlendMode.Plus)
+            drawImage(body, srcSize = IntSize(body.width, body.height), dstOffset = topLeft, dstSize = dst, alpha = 1f - bolt, blendMode = BlendMode.Plus)
+            drawImage(logo, srcSize = src, dstOffset = topLeft, dstSize = dst, alpha = bolt, blendMode = BlendMode.Plus)
             canvas.restore()
         }
     }

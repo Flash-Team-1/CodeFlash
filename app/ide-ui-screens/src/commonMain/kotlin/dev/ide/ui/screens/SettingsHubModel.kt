@@ -42,7 +42,7 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 /** A destination of the Settings hub that is its own screen rather than a page of generated controls. */
-enum class HubTool { Colors, CodeStyle, Symbols, LanguageServers, SdkManager, Keystore, Plugins, UseWithClaude, Storage }
+enum class HubTool { Colors, CodeStyle, Symbols, LanguageServers, SdkManager, Keystore, Plugins, UseWithClaude, Storage, CheckUpdates }
 
 /** What one hub entry opens: a settings page (built-in or plugin-contributed) by id, or a [HubTool]. */
 sealed interface HubTarget {
@@ -93,6 +93,7 @@ private val HubSlots: List<Pair<HubGroup, List<HubTarget>>> = listOf(
     HubGroup.System to listOf(
         HubTarget.Tool(HubTool.Storage),
         HubTarget.Page("privacy"),
+        HubTarget.Tool(HubTool.CheckUpdates),
     ),
 )
 
@@ -188,6 +189,15 @@ fun hubSections(pages: List<UiSettingsPage>, hiddenTools: Set<HubTool> = emptySe
 
 @Composable
 private fun toolEntry(target: HubTarget.Tool): HubEntry {
+    // The update check is an action rather than a screen, so it is a row like the others that runs the check.
+    // Its text is English until its strings resolve in every build.
+    if (target.tool == HubTool.CheckUpdates) {
+        return HubEntry(
+            target, CaIcons.refresh, "Check for updates",
+            "Download and verify the latest version inside the app",
+            scopeLabel = null, keywords = emptyList(),
+        )
+    }
     val (icon, title, subtitle) = when (target.tool) {
         HubTool.Colors -> Triple(CaIcons.eye, Res.string.settings_colors, Res.string.settings_colors_subtitle)
         HubTool.CodeStyle -> Triple(CaIcons.braces, Res.string.settings_code_style, Res.string.settings_code_style_subtitle)
@@ -198,6 +208,7 @@ private fun toolEntry(target: HubTarget.Tool): HubEntry {
         HubTool.LanguageServers -> Triple(CaIcons.code, Res.string.settings_language_servers, Res.string.settings_language_servers_subtitle)
         HubTool.Storage -> Triple(CaIcons.layers, Res.string.settings_storage, Res.string.settings_storage_subtitle)
         HubTool.UseWithClaude -> Triple(CaIcons.share, Res.string.settings_use_with_claude, Res.string.settings_use_with_claude_subtitle)
+        HubTool.CheckUpdates -> error("handled above")
     }
     return HubEntry(target, icon, stringResource(title), stringResource(subtitle), scopeLabel = null, keywords = emptyList())
 }

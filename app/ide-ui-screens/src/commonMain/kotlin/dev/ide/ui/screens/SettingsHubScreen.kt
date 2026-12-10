@@ -1,6 +1,25 @@
 package dev.ide.ui.screens
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
+import kotlin.random.Random
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,6 +54,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -87,6 +107,13 @@ fun SettingsHubScreen(
     onOpen: (HubTarget) -> Unit,
     /** The list's scroll; hoist it to keep the position across a visit to one of its destinations. */
     listScroll: ScrollState = rememberScrollState(),
+    /** Starts a manual update check. Null hides the row. */
+    onCheckUpdates: (() -> Unit)? = null,
+    checkingUpdates: Boolean = false,
+    upToDate: Boolean = false,
+    checkUpdatesText: String = "Check for updates",
+    checkingUpdatesText: String = "Checking for updates...",
+    upToDateText: String = "You have the latest version.",
 ) {
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
@@ -138,7 +165,147 @@ fun SettingsHubScreen(
                 AdPlacement.SETTINGS,
                 Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 16.dp).padding(top = 24.dp, bottom = 24.dp),
             )
+            // Copyright line at the very bottom, in a quiet grey, with lightning that drifts across it.
+            CopyrightLine("\u00A9 2026 FLASH Team. All Rights Reserved")
         }
+    }
+}
+
+/** One strike lasts this long from its first flash to dark again, in milliseconds. */
+private const val STRIKE_PERIOD_MS = 2000
+/** One crossing of the strike from one end of the line to the other, in milliseconds. Fast, and constant. */
+private const val SWEEP_MS = 1400
+/** Gap between the return strokes of one strike; they all run down the same channel, the way real lightning does. */
+private const val RETURN_GAP_MS = 220
+private const val RETURN_STROKES = 3
+/** Strikes until the bolt reaches full size. After that it stays exactly this strong. */
+private const val GROW_STRIKES = 8
+
+/** Flash brightness over the first ~300 ms of a return stroke: sharp rise, a stutter, a second brighter pulse, then dark. */
+private val FLASH_KEYS = listOf(0f to 0f, 40f to 1f, 90f to 0.25f, 130f to 0.9f, 200f to 0.3f, 300f to 0f)
+
+private fun flashEnvelope(timeMs: Float): Float {
+    if (timeMs <= 0f) return 0f
+    for (i in 1 until FLASH_KEYS.size) {
+        val (t1, v1) = FLASH_KEYS[i]
+        if (timeMs <= t1) {
+            val (t0, v0) = FLASH_KEYS[i - 1]
+            return v0 + (v1 - v0) * ((timeMs - t0) / (t1 - t0))
+        }
+    }
+    return 0f
+}
+
+/** 0 for a new bolt, 1 once it is full size. Smoothed so it grows without a visible step. */
+private fun growthFor(strike: Int): Float {
+    val x = (strike.toFloat() / GROW_STRIKES).coerceIn(0f, 1f)
+    return x * x * (3f - 2f * x)
+}
+
+/** A bolt: the main channel top to bottom, plus side branches that reach sideways toward the letters. */
+private class Bolt(val main: List<Offset>, val branches: List<List<Offset>>)
+
+private fun buildBolt(seed: Int, aimX: Float, width: Float, height: Float, growth: Float): Bolt {
+    val rnd = Random(seed)
+    val spread = width * (0.03f + 0.03f * growth)
+    val steps = 12
+    val main = ArrayList<Offset>(steps + 1)
+    var x = aimX
+    main += Offset(x, -4f)
+    for (i in 1..steps) {
+        // Pull back toward the aim point so the walk stays on the line of text.
+        x = aimX + (x - aimX) * 0.55f + (rnd.nextFloat() - 0.5f) * spread
+        main += Offset(x, height * i / steps)
+    }
+    val branches = ArrayList<List<Offset>>()
+    repeat((growth * 4f).roundToInt()) {
+        val from = main[rnd.nextInt(2, main.size - 1)]
+        val dir = if (rnd.nextBoolean()) 1f else -1f
+        val len = width * (0.03f + 0.05f * rnd.nextFloat()) * (0.5f + 0.5f * growth)
+        val pts = ArrayList<Offset>()
+        var bx = from.x
+        var by = from.y
+        pts += Offset(bx, by)
+        val segs = 4
+        for (s in 1..segs) {
+            bx += dir * len / segs + (rnd.nextFloat() - 0.5f) * spread * 0.4f
+            by = (by + height * 0.12f).coerceAtMost(height)
+            pts += Offset(bx, by)
+        }
+        branches += pts
+    }
+    return Bolt(main, branches)
+}
+
+private fun DrawScope.drawChannel(points: List<Offset>, widthPx: Float, color: Color, alpha: Float) {
+    val path = Path()
+    points.forEachIndexed { i, p -> if (i == 0) path.moveTo(p.x, p.y) else path.lineTo(p.x, p.y) }
+    drawPath(path, color, alpha = alpha, style = Stroke(widthPx, cap = StrokeCap.Round, join = StrokeJoin.Round))
+}
+
+/** One return stroke, drawn as glow, then a brighter middle, then a thin white core. Thicker as the bolt grows. */
+private fun DrawScope.drawBolt(bolt: Bolt, env: Float, growth: Float, glow: Color, core: Color) {
+    fun layer(widthDp: Float, color: Color, alpha: Float) {
+        drawChannel(bolt.main, widthDp.dp.toPx(), color, alpha)
+        bolt.branches.forEach { drawChannel(it, widthDp.dp.toPx() * 0.6f, color, alpha) }
+    }
+    layer(8f + 8f * growth, glow, 0.16f * env)
+    layer(3f + 2f * growth, glow, 0.5f * env)
+    layer(1.2f + 0.6f * growth, core, env)
+}
+
+/**
+ * The copyright line with lightning that travels left to right and back across the text. Each strike has a few
+ * return strokes that land near the same spot and grip the letters. The bolt grows over the first strikes, then
+ * stays at full strength and keeps the same speed.
+ */
+@Composable
+private fun CopyrightLine(text: String) {
+    val infinite = rememberInfiniteTransition(label = "copyright-lightning")
+    val sweep by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(SWEEP_MS, easing = LinearEasing), RepeatMode.Reverse),
+        label = "copyright-sweep",
+    )
+    // Position inside one strike, in 0..1 of STRIKE_PERIOD_MS.
+    val phase by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(STRIKE_PERIOD_MS, easing = LinearEasing)),
+        label = "copyright-phase",
+    )
+    // One new strike per period: a new seed means new branches.
+    var strike by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(STRIKE_PERIOD_MS.toLong())
+            strike++
+        }
+    }
+    val glow = Color(0xFF7FD4FF)
+    val core = Color(0xFFF4FBFF)
+    // The bolt is drawn over the text's own box, so its width is the text's width.
+    Box(
+        Modifier.padding(top = 8.dp, bottom = 24.dp).drawWithContent {
+            drawContent()
+            val growth = growthFor(strike)
+            for (k in 0 until RETURN_STROKES) {
+                val env = flashEnvelope(phase * STRIKE_PERIOD_MS - k * RETURN_GAP_MS)
+                if (env <= 0f) continue
+                // Each return stroke lands a little off the last one, so it keeps re-gripping the same letters.
+                val aim = sweep * size.width + (k - 1) * size.width * 0.02f
+                val bolt = buildBolt(strike * RETURN_STROKES + k, aim, size.width, size.height, growth)
+                drawBolt(bolt, env, growth, glow, core)
+            }
+        },
+    ) {
+        Text(
+            text,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+            style = MaterialTheme.typography.labelSmall,
+            textAlign = TextAlign.Center,
+        )
     }
 }
 

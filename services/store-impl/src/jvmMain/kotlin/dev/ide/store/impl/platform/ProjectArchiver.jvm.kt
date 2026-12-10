@@ -11,6 +11,7 @@ import java.io.File
  */
 internal actual fun defaultArchiver(): ProjectArchiver = object : ProjectArchiver {
     private val packager = ProjectPackager()
-    override fun pack(rootPath: String, intoPath: String?): StoreResult<PackagedProject> =
-        packager.pack(rootPath, intoPath?.let(::File))
+    private val unlimitedPackager = ProjectPackager(maxBytes = ProjectPackager.UNLIMITED_ARCHIVE_BYTES)
+    override fun pack(rootPath: String, intoPath: String?, unlimited: Boolean): StoreResult<PackagedProject> =
+        (if (unlimited) unlimitedPackager else packager).pack(rootPath, intoPath?.let(::File))
 }

@@ -977,6 +977,7 @@ private const val MAX_SUBMIT_SCREENSHOTS = 6
 
 /** Matches `cardinality(tags) <= 10` on `store_items`. */
 private const val MAX_SUBMIT_TAGS = 10
+/** The store's limit on a listing summary, matching store_items.summary in the database. */
 
 /** What the store accepts as a screenshot, and what narrows the host's picker to images. */
 private val SCREENSHOT_EXTENSIONS = listOf("png", "jpg", "jpeg", "webp")

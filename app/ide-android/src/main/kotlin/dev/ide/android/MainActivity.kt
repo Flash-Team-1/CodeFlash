@@ -327,6 +327,36 @@ open class MainActivity : ComponentActivity() {
 
                     override val canInstallApk: Boolean = true
                     override fun installApk(path: String) = fileOps.promptInstall(path)
+
+                    override val appVersionCode: Int = BuildConfig.VERSION_CODE
+                    override val canDownloadFile: Boolean = true
+                    override suspend fun downloadFile(url: String, fileName: String, onProgress: (Float) -> Unit): String? =
+                        UpdateDownloader.download(this@MainActivity, url, fileName, onProgress)
+                    override fun installDownloadedApk(path: String) = UpdateDownloader.install(this@MainActivity, path)
+                    override fun installedApkPath(): String? =
+                        runCatching { this@MainActivity.packageManager.getApplicationInfo(this@MainActivity.packageName, 0).sourceDir }
+                            .getOrNull()
+                    override suspend fun fetchUpdateApk(
+                        update: dev.ide.ui.backend.UiAppUpdate,
+                        fileName: String,
+                        onProgress: (Float) -> Unit,
+                    ): String? {
+                        val delta = update.delta
+                        val base = installedApkPath()
+                        val sha = update.fullSha256
+                        if (delta != null && base != null && sha != null) {
+                            val patch = UpdateDownloader.download(this@MainActivity, delta.url, "update-${update.versionCode}.delta", onProgress)
+                            if (patch != null) {
+                                val out = java.io.File(java.io.File(patch).parentFile, fileName)
+                                if (dev.ide.core.update.DeltaApplier.apply(java.io.File(base), java.io.File(patch), out, sha)) {
+                                    return out.path
+                                }
+                            }
+                        }
+                        return UpdateDownloader.download(
+                            this@MainActivity, update.downloadUrl, fileName, onProgress, update.fullSha256,
+                        )
+                    }
                 }
             }
 

@@ -365,6 +365,11 @@ object AndroidIde {
                 appContext, backend.agent,
                 kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main),
             )
+            // A Git clone or fetch outlives the Clone screen the same way; keep the process in the foreground for it.
+            CloneForeground.attach(
+                appContext, backend.vcs,
+                kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main),
+            )
         }
 
         // What the first screen reads as it is built, read here first, off the main thread: the settings (whose

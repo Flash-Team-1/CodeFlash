@@ -60,6 +60,7 @@ import dev.ide.ui.screens.NotificationBell
 import dev.ide.ui.screens.NotificationsSheet
 import dev.ide.ui.screens.PublisherProfileScreen
 import dev.ide.ui.screens.YouScreen
+import dev.ide.ui.screens.PaymentScreen
 import dev.ide.ui.screens.PublishingGuideScreen
 import dev.ide.ui.screens.ChallengeBoardScreen
 import dev.ide.ui.screens.ChallengePlayerScreen
@@ -143,6 +144,9 @@ internal fun AppNavGraph(
     BoxWithConstraints(modifier) {
         val twoPane = maxWidth >= HubTwoPaneBreakpoint
         SideEffect { app.hubTwoPane = twoPane }
+        app.manualUpdate?.let { update ->
+            dev.ide.ui.screens.AppUpdateSheet(update, fileActions) { app.manualUpdate = null }
+        }
         // On a wide window Settings and its destinations are ONE route: switching between them changes the
         // pane, not the screen, so the sidebar stays put instead of animating out and back in.
         val route = if (twoPane && app.isHubPane(app.screen)) Screen.Hub else app.screen
@@ -161,7 +165,10 @@ internal fun AppNavGraph(
                 HubPaneRoute(app, rememberHubSections(app, state), lastHubPane) { target ->
                     when (target) {
                         is HubTarget.Page -> SettingsRoute(app, state, codeFont, fileActions, target.id)
-                        is HubTarget.Tool -> AppRoute(screenOf(target.tool), app, state, fileActions, codeFont, dark, scope)
+                        // The update check opens a sheet rather than a screen, so there is no pane to draw for it.
+                        is HubTarget.Tool -> if (target.tool != HubTool.CheckUpdates) {
+                            AppRoute(screenOf(target.tool), app, state, fileActions, codeFont, dark, scope)
+                        }
                     }
                 }
             } else if (s == Screen.Projects) {
@@ -247,6 +254,8 @@ private fun screenOf(tool: HubTool): Screen = when (tool) {
     HubTool.LanguageServers -> Screen.LanguageServers
     HubTool.Storage -> Screen.Storage
     HubTool.UseWithClaude -> Screen.PluginScreen
+    // Never opened as a screen: openHubTarget runs the check instead.
+    HubTool.CheckUpdates -> Screen.Hub
 }
 
 private fun openHubTarget(app: CodeAssistAppState, target: HubTarget) {
@@ -257,6 +266,8 @@ private fun openHubTarget(app: CodeAssistAppState, target: HubTarget) {
             HubTool.Keystore -> app.openKeystoreManagerFromHub()
             // A plugin's screen: it opens over Settings, and Back returns here.
             HubTool.UseWithClaude -> app.openPluginScreen(AgentService.SCREEN_USE_WITH_CLAUDE)
+            // Checks for an update and opens the update sheet; there is no screen behind this row.
+            HubTool.CheckUpdates -> app.checkForUpdates()
             else -> app.navigateTo(screenOf(target.tool))
         }
     }
@@ -478,12 +489,18 @@ private fun AppRoute(
             } else {
                 null
             },
+            onOpenPayment = { app.openVerificationPayment() },
             // Signing out from here lands back on the store, so the only way this renders signed out is
             // a session that expired while it was open. Offering sign-in is the whole of that case.
             onSignIn = { app.navigateTo(Screen.Projects) },
             // Null in a build with no moderation transport; the screen additionally draws it only for
             // an account the profile says moderates.
             onModerate = if (backend.store.moderationAvailable()) ({ app.openModeration() }) else null,
+        )
+
+        Screen.VerificationPayment -> PaymentScreen(
+            backend = backend,
+            onBack = app::navigateBack,
         )
 
         Screen.Moderation -> ModerationScreen(
@@ -846,6 +863,9 @@ private fun AppRoute(
             onBack = { app.navigateTo(app.hubReturn) },
             onOpen = { openHubTarget(app, it) },
             listScroll = app.hubListScroll,
+            onCheckUpdates = { app.checkForUpdates() },
+            checkingUpdates = app.updateCheckState == UpdateCheckState.Checking,
+            upToDate = app.updateCheckState == UpdateCheckState.UpToDate,
         )
 
         Screen.Settings -> SettingsRoute(app, state, codeFont, fileActions, app.settingsPageId)

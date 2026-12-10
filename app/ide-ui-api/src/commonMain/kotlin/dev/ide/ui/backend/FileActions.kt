@@ -110,6 +110,28 @@ interface FileActions {
      */
     fun installApk(path: String) = Unit
 
+    /** The running build's version code, so the app can tell whether an offered update is newer. */
+    val appVersionCode: Int get() = 0
+
+    /** Whether the host can fetch a file inside the app (with progress) instead of opening a link. */
+    val canDownloadFile: Boolean get() = false
+
+    /** Downloads [url] into the app's own storage. Returns the local path, or null on failure. */
+    suspend fun downloadFile(url: String, fileName: String, onProgress: (Float) -> Unit): String? = null
+
+    /** Hands a file [downloadFile] returned to the system installer. */
+    fun installDownloadedApk(path: String) = Unit
+
+    /** Path of the APK this app runs from, or null when the host cannot tell. Needed to apply a delta. */
+    fun installedApkPath(): String? = null
+
+    /**
+     * Gets the APK for [update]. A host that can patch the installed APK does that first when the update has a
+     * delta, and falls back to the full download if the patch cannot be applied. The default downloads the full file.
+     */
+    suspend fun fetchUpdateApk(update: UiAppUpdate, fileName: String, onProgress: (Float) -> Unit): String? =
+        downloadFile(update.downloadUrl, fileName, onProgress)
+
     companion object {
         /**
          * Whether [path] is an APK the IDE's own build wrote: one under a module's `build/outputs/apk/`.

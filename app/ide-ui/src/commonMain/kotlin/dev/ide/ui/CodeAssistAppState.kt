@@ -178,7 +178,30 @@ class CodeAssistAppState(
      * instead of on the row the user had opened.
      */
     var hubListScroll: ScrollState by mutableStateOf(ScrollState(0))
+
         private set
+
+    // ---- Settings' "Check for updates" ----
+
+    /** An update the manual check found; AppNavGraph shows its sheet while this is set. */
+    var manualUpdate: dev.ide.ui.backend.UiAppUpdate? by mutableStateOf(null)
+
+    /** Where the manual check stands, shown under the Settings row. */
+    var updateCheckState: UpdateCheckState by mutableStateOf(UpdateCheckState.Idle)
+
+    fun checkForUpdates() {
+        if (updateCheckState == UpdateCheckState.Checking) return
+        updateCheckState = UpdateCheckState.Checking
+        scope.launch {
+            val latest = runCatching { backend.store.latestUpdate(fileActions.appVersionCode) }.getOrNull()
+            if (latest != null && fileActions.canInstallApk && latest.versionCode > fileActions.appVersionCode) {
+                manualUpdate = latest
+                updateCheckState = UpdateCheckState.Idle
+            } else {
+                updateCheckState = UpdateCheckState.UpToDate
+            }
+        }
+    }
 
     /**
      * The screens that open each other freely rather than in a fixed order: a listing links to its
@@ -1333,7 +1356,7 @@ class CodeAssistAppState(
     private fun navigatesAsStack(s: Screen): Boolean = when (s) {
         Screen.StoreItem, Screen.PublisherProfile, Screen.You,
         Screen.SubmitProject, Screen.PublishingGuide, Screen.Moderation,
-        Screen.PluginScreen,
+        Screen.PluginScreen, Screen.VerificationPayment,
         Screen.LearnDiscussion, Screen.LearnThread, Screen.LearnAsk, Screen.LearnSolutions -> true
 
         else -> false
@@ -1487,6 +1510,12 @@ class CodeAssistAppState(
     fun openModeration() {
         pushEntry()
         screen = Screen.Moderation
+    }
+
+    /** The Vodafone Cash payment screen for buying verification. */
+    fun openVerificationPayment() {
+        pushEntry()
+        screen = Screen.VerificationPayment
     }
 
 
@@ -1715,3 +1744,6 @@ internal fun isDarkTheme(settings: UiSettings, systemDark: Boolean): Boolean = w
 
 /** A project held back from opening ([CodeAssistAppState.pluginGate]): where it is, and what it is missing. */
 data class PluginGate(val rootPath: String, val check: dev.ide.ui.backend.UiProjectPluginCheck)
+
+/** Where a manual update check stands. */
+enum class UpdateCheckState { Idle, Checking, UpToDate }

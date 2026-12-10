@@ -51,6 +51,7 @@ import dev.ide.vcs.impl.GitProvider
 import dev.ide.vcs.impl.hostOf
 import dev.ide.vcs.impl.redactUrl
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -499,7 +500,12 @@ internal class VcsBackend(private val ctx: BackendContext) : VcsService {
         }
     }
 
-    override suspend fun cloneRepository(url: String, directoryName: String): UiVcsResult = busy(VcsMessage.ACTIVITY_CLONING) {
+    // A clone can run for minutes and must outlive the screen that started it. It runs on this backend's own scope,
+    // and the caller only waits for it: leaving the screen cancels the wait, not the clone, which then lands as a project.
+    override suspend fun cloneRepository(url: String, directoryName: String): UiVcsResult =
+        scope.async { cloneNow(url, directoryName) }.await()
+
+    private suspend fun cloneNow(url: String, directoryName: String): UiVcsResult = busy(VcsMessage.ACTIVITY_CLONING) {
         command {
             val git = provider ?: throw VcsException(VcsText.of(VcsMessage.NO_ENGINE))
             val manager = ctx.manager ?: throw VcsException(VcsText.of(VcsMessage.NO_PROJECT))

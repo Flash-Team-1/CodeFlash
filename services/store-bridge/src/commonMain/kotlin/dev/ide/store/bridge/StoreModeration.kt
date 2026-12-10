@@ -1,5 +1,8 @@
 package dev.ide.store.bridge
 
+import dev.ide.store.StoreAnnouncement
+import dev.ide.store.ManagedPublisher
+import dev.ide.store.MyVerification
 import dev.ide.store.PendingSubmission
 import dev.ide.store.StoreModerationService
 import dev.ide.store.StoreResult
@@ -7,16 +10,20 @@ import dev.ide.store.impl.platform.StoreFs
 import dev.ide.store.impl.platform.joinPath
 import dev.ide.store.impl.platform.sha256Hex
 import dev.ide.ui.backend.UiListingEdit
+import dev.ide.ui.backend.UiMyVerification
+import dev.ide.ui.backend.UiManagedPublisher
 import dev.ide.ui.backend.UiListingState
 import dev.ide.ui.backend.UiModeratedItem
 import dev.ide.ui.backend.UiModeratedReport
 import dev.ide.ui.backend.UiModeratedVersion
 import dev.ide.ui.backend.UiModerationQueue
 import dev.ide.ui.backend.UiPendingSubmission
+import dev.ide.ui.backend.UiPublisherPage
 import dev.ide.ui.backend.UiReportedContent
 import dev.ide.ui.backend.UiSubmissionFile
 import dev.ide.ui.backend.UiSubmissionListing
 import dev.ide.ui.backend.UiSubmissionSubmitter
+import dev.ide.ui.backend.UiVerificationNotice
 
 /**
  * Moderation, engine-side.
@@ -86,6 +93,355 @@ class StoreModeration(
         val submission = knownLock.withLock { known[versionId] } ?: return STALE
         return message(moderation.reject(submission, note))
     }
+
+    /** The Verify tab's publishers. Empty, with [UiPublisherPage.error] set, when they could not be read. */
+    fun publishers(query: String?): UiPublisherPage {
+        if (!available()) return UiPublisherPage(error = "Moderation is not available in this build")
+        return when (val result = moderation.managedPublishers(query)) {
+            is StoreResult.Ok -> UiPublisherPage(publishers = result.value.map { it.toPublisherUi() })
+            is StoreResult.Unavailable -> UiPublisherPage(error = result.reason)
+            is StoreResult.Failed -> UiPublisherPage(error = result.message)
+        }
+    }
+
+    /** Null when it went; otherwise the sentence to show. */
+    fun setVerified(userId: String, mode: String, days: Int?): String? =
+        when (val result = moderation.setVerified(userId, mode, days)) {
+            is StoreResult.Ok -> null
+            is StoreResult.Unavailable -> result.reason
+            is StoreResult.Failed -> result.message
+        }
+
+    /** Reminders to show. Empty when there are none, or when they could not be read: the card just stays hidden. */
+    fun notices(): List<UiVerificationNotice> = when (val r = moderation.verificationNotices()) {
+        is StoreResult.Ok -> r.value.map { UiVerificationNotice(it.id, it.body, it.dueAt, it.read, it.verifiedUntil, it.daysLeft) }
+        else -> emptyList()
+    }
+
+    /** The caller's own verified status, or null when it could not be read. */
+    fun myVerification(): UiMyVerification? = when (val r = moderation.myVerification()) {
+        is StoreResult.Ok -> r.value?.let { UiMyVerification(it.verified, it.verifiedUntil, it.daysLeft) }
+        else -> null
+    }
+
+    fun markNoticesRead(ids: List<String>) {
+        moderation.markVerificationNoticesRead(ids)
+    }
+
+    /** The plans a publisher can buy. Empty when they could not be read. */
+    fun verificationPlans(): List<dev.ide.ui.backend.UiVerificationPlan> =
+        when (val r = moderation.verificationPlans()) {
+            is StoreResult.Ok -> r.value.map {
+                dev.ide.ui.backend.UiVerificationPlan(it.code, it.days, it.priceEgp, it.listPriceEgp)
+            }
+            else -> emptyList()
+        }
+
+    /** The signed-in publisher's payments, newest first. Empty when they could not be read. */
+    fun myPaymentRequests(): List<dev.ide.ui.backend.UiPaymentRequest> =
+        when (val r = moderation.myPaymentRequests()) {
+            is StoreResult.Ok -> r.value.map {
+                dev.ide.ui.backend.UiPaymentRequest(it.id, it.planCode, it.amountEgp, it.status, it.adminNote, it.createdAt)
+            }
+            else -> emptyList()
+        }
+
+    /** Null when it went; otherwise the sentence to show. */
+    fun requestVerificationPayment(plan: String, reference: String): String? =
+        when (val r = moderation.requestVerificationPayment(plan, reference)) {
+            is StoreResult.Ok -> null
+            is StoreResult.Unavailable -> r.reason
+            is StoreResult.Failed -> r.message
+        }
+
+    /** Verification requests waiting for an admin. Empty when they could not be read. */
+    fun renewalRequests(): List<dev.ide.ui.backend.UiRenewalRequest> =
+        when (val r = moderation.renewalRequests()) {
+            is StoreResult.Ok -> r.value.map {
+                dev.ide.ui.backend.UiRenewalRequest(
+                    it.id, it.userId, it.handle, it.displayName, it.note, it.createdAt, it.verified, it.verifiedUntil,
+                )
+            }
+            else -> emptyList()
+        }
+
+    /** Null when it went; otherwise the sentence to show. */
+    fun markRenewalHandled(id: String): String? = when (val r = moderation.markRenewalHandled(id)) {
+        is StoreResult.Ok -> null
+        is StoreResult.Unavailable -> r.reason
+        is StoreResult.Failed -> r.message
+    }
+
+    /** Null when it went; otherwise the sentence to show. */
+    fun requestRenewal(note: String?): String? = when (val r = moderation.requestRenewal(note)) {
+        is StoreResult.Ok -> null
+        is StoreResult.Unavailable -> r.reason
+        is StoreResult.Failed -> r.message
+    }
+
+    /** Every payment plan, including ones switched off. Empty when they could not be read. */
+    fun adminPlans(): List<dev.ide.ui.backend.UiAdminPlan> =
+        when (val r = moderation.adminPlans()) {
+            is StoreResult.Ok -> r.value.map {
+                dev.ide.ui.backend.UiAdminPlan(it.code, it.days, it.priceEgp, it.listPriceEgp, it.active)
+            }
+            else -> emptyList()
+        }
+
+    /** Null when it went; otherwise the sentence to show. */
+    fun setPlan(code: String, priceEgp: Int, listPriceEgp: Int?, active: Boolean): String? =
+        when (val r = moderation.setPlan(code, priceEgp, listPriceEgp, active)) {
+            is StoreResult.Ok -> null
+            is StoreResult.Unavailable -> r.reason
+            is StoreResult.Failed -> r.message
+        }
+
+    /** Payments waiting for an admin. Empty when they could not be read. */
+    fun paymentRequestsForReview(): List<dev.ide.ui.backend.UiAdminPaymentRequest> =
+        when (val r = moderation.paymentRequestsForReview()) {
+            is StoreResult.Ok -> r.value.map {
+                dev.ide.ui.backend.UiAdminPaymentRequest(
+                    it.id, it.userId, it.handle, it.displayName, it.planCode, it.amountEgp, it.reference, it.status, it.createdAt,
+                )
+            }
+            else -> emptyList()
+        }
+
+    /** Null when it went; otherwise the sentence to show. */
+    fun confirmPayment(id: String): String? = when (val r = moderation.confirmPayment(id)) {
+        is StoreResult.Ok -> null
+        is StoreResult.Unavailable -> r.reason
+        is StoreResult.Failed -> r.message
+    }
+
+    /** Null when it went; otherwise the sentence to show. */
+    fun rejectPayment(id: String, note: String?): String? = when (val r = moderation.rejectPayment(id, note)) {
+        is StoreResult.Ok -> null
+        is StoreResult.Unavailable -> r.reason
+        is StoreResult.Failed -> r.message
+    }
+
+    /** Every feature with its rollout. Empty when they could not be read. */
+    fun adminFeatures(): List<dev.ide.ui.backend.UiAdminFeature> =
+        when (val r = moderation.adminFeatures()) {
+            is StoreResult.Ok -> r.value.map {
+                dev.ide.ui.backend.UiAdminFeature(it.key, it.enabled, it.percent, it.audience, it.allowUserIds)
+            }
+            else -> emptyList()
+        }
+
+    /** Null when it went; otherwise the sentence to show. */
+    fun setFeature(key: String, enabled: Boolean, percent: Int, audience: String, allowUserIds: List<String>): String? =
+        when (val r = moderation.setFeature(key, enabled, percent, audience, allowUserIds)) {
+            is StoreResult.Ok -> null
+            is StoreResult.Unavailable -> r.reason
+            is StoreResult.Failed -> r.message
+        }
+
+    /** Every plugin on the Get plugins list. Empty when they could not be read. */
+    fun adminPlugins(): List<dev.ide.ui.backend.UiAdminPlugin> =
+        when (val r = moderation.adminPlugins()) {
+            is StoreResult.Ok -> r.value.map {
+                dev.ide.ui.backend.UiAdminPlugin(it.id, it.name, it.version, it.downloadUrl, it.pageUrl, it.tagline, it.description)
+            }
+            else -> emptyList()
+        }
+
+    /** Null when it went; otherwise the sentence to show. */
+    fun upsertPlugin(
+        id: String, name: String, version: String, downloadUrl: String,
+        pageUrl: String?, tagline: String?, description: String?, publisher: String,
+    ): String? =
+        when (val r = moderation.upsertPlugin(id, name, version, downloadUrl, pageUrl, tagline, description, publisher)) {
+            is StoreResult.Ok -> null
+            is StoreResult.Unavailable -> r.reason
+            is StoreResult.Failed -> r.message
+        }
+
+    /** Null when it went; otherwise the sentence to show. */
+    fun deletePlugin(id: String): String? =
+        when (val r = moderation.deletePlugin(id)) {
+            is StoreResult.Ok -> null
+            is StoreResult.Unavailable -> r.reason
+            is StoreResult.Failed -> r.message
+        }
+
+    /** Publisher accounts for the control panel. Empty when they could not be read. */
+    fun adminUsers(query: String?): List<dev.ide.ui.backend.UiAdminUser> =
+        when (val r = moderation.adminUsers(query)) {
+            is StoreResult.Ok -> r.value.map {
+                dev.ide.ui.backend.UiAdminUser(it.userId, it.handle, it.displayName, it.verified, it.banned, it.isAdmin, it.joinedAt)
+            }
+            else -> emptyList()
+        }
+
+    /** Null when it went; otherwise the sentence to show. */
+    fun setBanned(userId: String, banned: Boolean): String? =
+        when (val r = moderation.setBanned(userId, banned)) {
+            is StoreResult.Ok -> null
+            is StoreResult.Unavailable -> r.reason
+            is StoreResult.Failed -> r.message
+        }
+
+    /** Null when it went; otherwise the sentence to show. */
+    fun setAdmin(userId: String, admin: Boolean): String? =
+        when (val r = moderation.setAdmin(userId, admin)) {
+            is StoreResult.Ok -> null
+            is StoreResult.Unavailable -> r.reason
+            is StoreResult.Failed -> r.message
+        }
+
+    /** Every store item for the control panel. Empty when they could not be read. */
+    fun adminItems(query: String?): List<dev.ide.ui.backend.UiAdminStoreItem> =
+        when (val r = moderation.adminItems(query)) {
+            is StoreResult.Ok -> r.value.map {
+                dev.ide.ui.backend.UiAdminStoreItem(it.id, it.title, it.slug, it.kind, it.status, it.featured, it.installs, it.publisher)
+            }
+            else -> emptyList()
+        }
+
+    /** Null when it went; otherwise the sentence to show. */
+    fun setItemStatus(itemId: String, status: String): String? =
+        when (val r = moderation.setItemStatus(itemId, status)) {
+            is StoreResult.Ok -> null
+            is StoreResult.Unavailable -> r.reason
+            is StoreResult.Failed -> r.message
+        }
+
+    /** Null when it went; otherwise the sentence to show. */
+    fun deleteItem(itemId: String): String? =
+        when (val r = moderation.deleteItem(itemId)) {
+            is StoreResult.Ok -> null
+            is StoreResult.Unavailable -> r.reason
+            is StoreResult.Failed -> r.message
+        }
+
+    /** The newest admin actions. Empty when they could not be read. */
+    fun actionLog(): List<dev.ide.ui.backend.UiAdminLogEntry> =
+        when (val r = moderation.actionLog()) {
+            is StoreResult.Ok -> r.value.map {
+                dev.ide.ui.backend.UiAdminLogEntry(it.id, it.action, it.target, it.detail, it.at, it.actor)
+            }
+            else -> emptyList()
+        }
+
+    /** Send a notice. Null on success, or the sentence to show. */
+    fun sendAnnouncement(
+        title: String, body: String, level: String, audience: String, handle: String?, link: String?,
+    ): String? = when (val r = moderation.sendAnnouncement(title, body, level, audience, handle, link)) {
+        is StoreResult.Ok -> null
+        is StoreResult.Unavailable -> r.reason
+        is StoreResult.Failed -> r.message
+    }
+
+    /** Every notice for the admin list. Empty when they could not be read. */
+    fun announcements(): List<dev.ide.ui.backend.UiStoreAnnouncement> = when (val r = moderation.announcements()) {
+        is StoreResult.Ok -> r.value.map { it.toUi() }
+        else -> emptyList()
+    }
+
+    /** Switch a notice on or off. Null on success, or the sentence to show. */
+    fun setAnnouncementActive(id: String, active: Boolean): String? =
+        when (val r = moderation.setAnnouncementActive(id, active)) {
+            is StoreResult.Ok -> null
+            is StoreResult.Unavailable -> r.reason
+            is StoreResult.Failed -> r.message
+        }
+
+    /** Notices for the signed-in account it has not read yet. Empty when signed out or unreadable. */
+    fun myAnnouncements(): List<dev.ide.ui.backend.UiStoreAnnouncement> = when (val r = moderation.myAnnouncements()) {
+        is StoreResult.Ok -> r.value.map { it.toUi() }
+        else -> emptyList()
+    }
+
+    /** Mark a notice read. Null on success, or the sentence to show. */
+    fun markAnnouncementRead(id: String): String? = when (val r = moderation.markAnnouncementRead(id)) {
+        is StoreResult.Ok -> null
+        is StoreResult.Unavailable -> r.reason
+        is StoreResult.Failed -> r.message
+    }
+
+    private fun StoreAnnouncement.toUi() = dev.ide.ui.backend.UiStoreAnnouncement(
+        id = id, title = title, body = body, level = level, audience = audience, target = target,
+        link = link, active = active, createdAt = createdAt, reads = reads,
+    )
+
+    /** Every published build, newest first. Empty when they could not be read. */
+    fun adminReleases(): List<dev.ide.ui.backend.UiAdminRelease> =
+        when (val r = moderation.adminReleases()) {
+            is StoreResult.Ok -> r.value.map {
+                dev.ide.ui.backend.UiAdminRelease(
+                    it.id, it.versionCode, it.versionName, it.channel, it.enabled, it.percent, it.audience,
+                    it.downloadUrl, it.notes, it.publishedAt, it.mandatory,
+                )
+            }
+            else -> emptyList()
+        }
+
+    /** Null when it went; otherwise the sentence to show. */
+    fun publishRelease(
+        versionCode: Int, versionName: String, channel: String, downloadUrl: String, notes: String?,
+        percent: Int, audience: String, mandatory: Boolean,
+    ): String? =
+        when (val r = moderation.publishRelease(versionCode, versionName, channel, downloadUrl, notes, percent, audience, mandatory)) {
+            is StoreResult.Ok -> null
+            is StoreResult.Unavailable -> r.reason
+            is StoreResult.Failed -> r.message
+        }
+
+    /** Null when it went; otherwise the sentence to show. */
+    fun setRelease(id: String, enabled: Boolean, percent: Int, audience: String, mandatory: Boolean?): String? =
+        when (val r = moderation.setRelease(id, enabled, percent, audience, mandatory)) {
+            is StoreResult.Ok -> null
+            is StoreResult.Unavailable -> r.reason
+            is StoreResult.Failed -> r.message
+        }
+
+    /** Null when it went; otherwise the sentence to show. */
+    fun deleteRelease(id: String): String? =
+        when (val r = moderation.deleteRelease(id)) {
+            is StoreResult.Ok -> null
+            is StoreResult.Unavailable -> r.reason
+            is StoreResult.Failed -> r.message
+        }
+
+    /** The features on for this caller, by key. Empty when they could not be read, so everything stays off. */
+    fun myFeatures(device: String?): Map<String, Boolean> =
+        when (val r = moderation.myFeatures(device)) {
+            is StoreResult.Ok -> r.value
+            else -> emptyMap()
+        }
+
+    /** The newest build this caller is offered, or null. */
+    fun latestUpdate(device: String?, installedVersionCode: Int?): dev.ide.ui.backend.UiAppUpdate? =
+        when (val r = moderation.latestUpdate(device, installedVersionCode)) {
+            is StoreResult.Ok -> r.value?.let {
+                dev.ide.ui.backend.UiAppUpdate(
+                    versionCode = it.versionCode,
+                    versionName = it.versionName,
+                    channel = it.channel,
+                    downloadUrl = it.downloadUrl,
+                    notes = it.notes,
+                    mandatory = it.mandatory,
+                    fullSha256 = it.fullSha256,
+                    fullSize = it.fullSize,
+                    delta = it.delta?.let { d ->
+                        dev.ide.ui.backend.UiAppDelta(url = d.url, size = d.size, baseVersionCode = d.baseVersionCode)
+                    },
+                )
+            }
+            else -> null
+        }
+
+    private fun ManagedPublisher.toPublisherUi() = UiManagedPublisher(
+        userId = userId,
+        handle = handle,
+        displayName = displayName,
+        avatarUrl = avatarUrl,
+        verified = verified,
+        verifiedUntil = verifiedUntil,
+        items = items,
+    )
 
     fun reports(): List<UiReportedContent> =
         when (val result = moderation.reports()) {

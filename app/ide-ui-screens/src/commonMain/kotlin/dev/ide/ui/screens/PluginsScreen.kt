@@ -996,7 +996,7 @@ private fun DownloadCard(d: UiPluginDownload, onOpenUrl: ((String) -> Unit)?, fo
                         d.installedVersion?.takeIf { d.updateAvailable }?.let {
                             Chip(stringResource(Res.string.plugins_get_installed_version, it), fill = c.tertiaryContainer, textColor = c.onTertiaryContainer)
                         }
-                        if (d.publisher == "CodeAssist") VerifiedChip()
+                        if (d.publisher == "CodeFlash") VerifiedChip()
                     }
                 }
             }

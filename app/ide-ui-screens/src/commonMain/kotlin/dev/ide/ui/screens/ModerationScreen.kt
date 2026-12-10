@@ -56,6 +56,42 @@ import dev.ide.ui.theme.Symbol
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
+import dev.ide.ui.generated.resources.moderation_report_publisher
+import dev.ide.ui.generated.resources.moderation_item_archived
+import dev.ide.ui.generated.resources.moderation_item_held
+import dev.ide.ui.generated.resources.moderation_item_removed
+import dev.ide.ui.generated.resources.mod_ban
+import dev.ide.ui.generated.resources.mod_unban
+import dev.ide.ui.generated.resources.mod_open_reports
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import dev.ide.ui.dialog.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.layout.ContentScale
+import dev.ide.ui.backend.UiAdminPaymentRequest
+import dev.ide.ui.backend.UiAdminPlan
+import dev.ide.ui.backend.UiAdminFeature
+import dev.ide.ui.backend.UiAdminLogEntry
+import dev.ide.ui.backend.UiAdminPlugin
+import dev.ide.ui.backend.UiAdminRelease
+import dev.ide.ui.backend.UiAdminStoreItem
+import dev.ide.ui.backend.UiAdminUser
+import dev.ide.ui.backend.UiStoreAnnouncement
+import dev.ide.ui.backend.UiListingEdit
+import dev.ide.ui.backend.UiManagedPublisher
+import dev.ide.ui.backend.UiPublisherPage
+import dev.ide.ui.backend.UiRenewalRequest
+import dev.ide.ui.generated.resources.Res
+import dev.ide.ui.generated.resources.learn_hidden_label
+import dev.ide.ui.generated.resources.learn_hide
+import dev.ide.ui.generated.resources.learn_keep
+import dev.ide.ui.generated.resources.learn_reports_n
+import dev.ide.ui.generated.resources.learn_reports_title
 
 /**
  * Reviewing what people have published to the store, from inside the IDE.
@@ -93,6 +129,17 @@ fun ModerationScreen(
     var queue by remember { mutableStateOf(UiModerationQueue(loading = true)) }
     var reports by remember { mutableStateOf<List<UiReportedContent>>(emptyList()) }
     var learnReports by remember { mutableStateOf<List<dev.ide.ui.backend.UiLearnReport>>(emptyList()) }
+    var publishers by remember { mutableStateOf(UiPublisherPage()) }
+    var renewals by remember { mutableStateOf<List<UiRenewalRequest>>(emptyList()) }
+    var payments by remember { mutableStateOf<List<UiAdminPaymentRequest>>(emptyList()) }
+    var plans by remember { mutableStateOf<List<UiAdminPlan>>(emptyList()) }
+    var features by remember { mutableStateOf<List<UiAdminFeature>>(emptyList()) }
+    var releases by remember { mutableStateOf<List<UiAdminRelease>>(emptyList()) }
+    var plugins by remember { mutableStateOf<List<UiAdminPlugin>>(emptyList()) }
+    var users by remember { mutableStateOf<List<UiAdminUser>>(emptyList()) }
+    var items by remember { mutableStateOf<List<UiAdminStoreItem>>(emptyList()) }
+    var adminLog by remember { mutableStateOf<List<UiAdminLogEntry>>(emptyList()) }
+    var announcements by remember { mutableStateOf<List<UiStoreAnnouncement>>(emptyList()) }
     // A refusal, kept as the backend wrote it: "was already approved" is what a second moderator sees, and
     // paraphrasing it would lose the only part that explains anything.
     var notice by remember { mutableStateOf<String?>(null) }
@@ -120,6 +167,18 @@ fun ModerationScreen(
         if (open != null && queue.error == null && queue.pending.none { it.versionId == open }) reviewing = null
         reports = runCatching { backend.store.openReports() }.getOrDefault(emptyList())
         learnReports = runCatching { backend.learn.reportQueue() }.getOrNull().orEmpty()
+        publishers = runCatching { backend.store.managedPublishers() }
+            .getOrElse { UiPublisherPage(error = it.message ?: "The publishers could not be read") }
+        renewals = runCatching { backend.store.renewalRequests() }.getOrDefault(emptyList())
+        payments = runCatching { backend.store.paymentRequestsForReview() }.getOrDefault(emptyList())
+        plans = runCatching { backend.store.adminPlans() }.getOrDefault(emptyList())
+        features = runCatching { backend.store.adminFeatures() }.getOrDefault(emptyList())
+        releases = runCatching { backend.store.adminReleases() }.getOrDefault(emptyList())
+        plugins = runCatching { backend.store.adminPlugins() }.getOrDefault(emptyList())
+        users = runCatching { backend.store.adminUsers() }.getOrDefault(emptyList())
+        items = runCatching { backend.store.adminItems() }.getOrDefault(emptyList())
+        adminLog = runCatching { backend.store.actionLog() }.getOrDefault(emptyList())
+        announcements = runCatching { backend.store.announcements() }.getOrDefault(emptyList())
     }
 
     /** Run an action, show a refusal if there is one, and reload either way: the queue moved regardless. */
@@ -204,7 +263,7 @@ fun ModerationScreen(
                     onWaiting = { tab = ModerationTab.Queue },
                     onReports = { tab = ModerationTab.Reports },
                 )
-                ModerationTabs(tab, pending.size, reports.size, learnReports.size) { tab = it }
+                ModerationTabs(tab, pending.size, reports.size, learnReports.size, renewals.size, payments.size) { tab = it }
                 if (queue.loading || working) LinearProgressIndicator(Modifier.fillMaxWidth())
                 (notice ?: decided?.let { decidedText(it) })?.let { text ->
                     ReviewNotice(text, onDismiss = { notice = null; decided = null }, error = notice != null)
@@ -246,6 +305,102 @@ fun ModerationScreen(
                     )
 
                     ModerationTab.History -> HistoryList(queue.recent)
+
+                    ModerationTab.Verify -> VerifyList(
+                        backend = backend,
+                        page = publishers,
+                        enabled = !working,
+                        onSet = { publisher, mode, days ->
+                            decide { backend.store.setPublisherVerified(publisher.userId, mode, days) }
+                        },
+                    )
+
+                    ModerationTab.Requests -> RenewalList(
+                        requests = renewals,
+                        enabled = !working,
+                        onOpenPublisher = onOpenPublisher,
+                        onDone = { id -> decide { backend.store.markRenewalHandled(id) } },
+                        onVerify = { req ->
+                            decide {
+                                val failure = backend.store.setPublisherVerified(req.userId, "days", 30)
+                                failure ?: backend.store.markRenewalHandled(req.id)
+                            }
+                        },
+                    )
+
+                    ModerationTab.Payments -> PaymentsList(
+                        plans = plans,
+                        payments = payments,
+                        enabled = !working,
+                        onConfirm = { id -> decide { backend.store.confirmPayment(id) } },
+                        onReject = { id, note -> decide { backend.store.rejectPayment(id, note) } },
+                        onSavePlan = { code, price, list, active ->
+                            decide { backend.store.setPlan(code, price, list, active) }
+                        },
+                    )
+
+                    ModerationTab.Features -> FeaturesList(
+                        features = features,
+                        enabled = !working,
+                        onSave = { key, on, percent, audience, ids ->
+                            decide { backend.store.setFeature(key, on, percent, audience, ids) }
+                        },
+                    )
+
+                    ModerationTab.Updates -> ReleasesList(
+                        releases = releases,
+                        enabled = !working,
+                        onPublish = { code, name, channel, url, notes, percent, audience, mandatory ->
+                            decide { backend.store.publishRelease(code, name, channel, url, notes, percent, audience, mandatory) }
+                        },
+                        onEdit = { id, on, percent, audience, mandatory ->
+                            decide { backend.store.setRelease(id, on, percent, audience, mandatory) }
+                        },
+                        onDelete = { id -> decide { backend.store.deleteRelease(id) } },
+                    )
+
+                    ModerationTab.Plugins -> PluginsList(
+                        plugins = plugins,
+                        enabled = !working,
+                        onSave = { id, name, version, url, page, tagline, description, publisher ->
+                            decide { backend.store.upsertPlugin(id, name, version, url, page, tagline, description, publisher) }
+                        },
+                        onDelete = { id -> decide { backend.store.deletePlugin(id) } },
+                    )
+
+                    ModerationTab.Users -> UsersList(
+                        users = users,
+                        enabled = !working,
+                        onBan = { user, ban -> decide { backend.store.setBanned(user.userId, ban) } },
+                        onAdmin = { user, admin -> decide { backend.store.setAdmin(user.userId, admin) } },
+                    )
+
+                    ModerationTab.Items -> ItemsList(
+                        items = items,
+                        enabled = !working,
+                        onStatus = { item, status -> decide { backend.store.setItemStatus(item.id, status) } },
+                        onDelete = { item -> decide { backend.store.deleteItem(item.id) } },
+                    )
+
+                    ModerationTab.Announcements -> AnnouncementsPanel(
+                        notices = announcements,
+                        enabled = !working,
+                        onSend = { draft ->
+                            decide {
+                                backend.store.sendAnnouncement(
+                                    title = draft.title,
+                                    body = draft.body,
+                                    level = draft.level,
+                                    audience = draft.audience,
+                                    handle = draft.handle.takeIf { draft.audience == "user" },
+                                    link = draft.link.takeIf { it.isNotBlank() },
+                                )
+                            }
+                        },
+                        onToggle = { notice -> decide { backend.store.setAnnouncementActive(notice.id, !notice.active) } },
+                    )
+
+                    ModerationTab.Log -> LogList(entries = adminLog)
                 }
             }
         }
@@ -270,7 +425,7 @@ private data class Decided(val approved: Boolean, val title: String, val version
 private fun decidedText(d: Decided): String =
     stringResource(if (d.approved) Res.string.mod_done_approved else Res.string.mod_done_rejected, d.title, d.version)
 
-private enum class ModerationTab { Queue, Reports, Learn, History }
+private enum class ModerationTab { Queue, Reports, Learn, History, Verify, Requests, Payments, Features, Updates, Plugins, Users, Items, Announcements, Log }
 
 /**
  * The three figures a moderator opens this screen for: how much is waiting, how long the oldest has waited,
@@ -305,28 +460,44 @@ private fun ModerationTabs(
     waiting: Int,
     reports: Int,
     learnReports: Int,
+    requests: Int,
+    payments: Int,
     onSelect: (ModerationTab) -> Unit,
 ) {
     LazyRow(
-        Modifier.fillMaxWidth().padding(bottom = 8.dp),
-        contentPadding = PaddingValues(horizontal = 16.dp),
+        Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp),
+        contentPadding = PaddingValues(horizontal = 20.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         itemsKeyed(ModerationTab.entries, key = { it.name }) { t ->
+            // The count is in the label rather than on a badge: a moderator opening this wants to know
+            // whether there is anything to do before deciding which tab to be on.
             val count = when (t) {
                 ModerationTab.Queue -> waiting
                 ModerationTab.Reports -> reports
                 ModerationTab.Learn -> learnReports
-                ModerationTab.History -> 0
+                ModerationTab.Requests -> requests
+                ModerationTab.Payments -> payments
+                else -> 0
             }
             val label = when (t) {
                 ModerationTab.Queue -> stringResource(Res.string.moderation_tab_queue)
                 ModerationTab.Reports -> stringResource(Res.string.moderation_tab_reports)
                 ModerationTab.Learn -> stringResource(Res.string.learn_reports_title)
                 ModerationTab.History -> stringResource(Res.string.moderation_tab_history)
+                ModerationTab.Verify -> stringResource(Res.string.moderation_tab_verify)
+                ModerationTab.Requests -> stringResource(Res.string.moderation_tab_requests)
+                ModerationTab.Payments -> stringResource(Res.string.moderation_tab_payments)
+                ModerationTab.Features -> stringResource(Res.string.moderation_tab_features)
+                ModerationTab.Updates -> stringResource(Res.string.moderation_tab_updates)
+                ModerationTab.Plugins -> stringResource(Res.string.moderation_tab_plugins)
+                ModerationTab.Users -> stringResource(Res.string.ctl_tab_users)
+                ModerationTab.Items -> stringResource(Res.string.ctl_tab_items)
+                ModerationTab.Announcements -> stringResource(Res.string.ann_tab)
+                ModerationTab.Log -> stringResource(Res.string.ctl_tab_log)
             }
             PillChip(
-                label = if (count > 0) "$label · $count" else label,
+                label = if (count > 0) "$label ($count)" else label,
                 selected = t == selected,
                 onClick = { onSelect(t) },
                 height = 38.dp,
@@ -704,4 +875,1473 @@ private fun LearnReportList(
             }
         }
     } }
+}
+
+/** The publishers in the store, with a Verify button that asks for how long. */
+@Composable
+private fun VerifyList(
+    backend: IdeBackend,
+    page: UiPublisherPage,
+    enabled: Boolean,
+    onSet: (UiManagedPublisher, String, Int?) -> Unit,
+) {
+    val c = MaterialTheme.colorScheme
+    var choosing by remember { mutableStateOf<UiManagedPublisher?>(null) }
+    val failure = page.error
+    if (failure != null) {
+        Text(
+            failure,
+            style = MaterialTheme.typography.bodyMedium,
+            color = c.error,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+        )
+        return
+    }
+    if (page.publishers.isEmpty()) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 44.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Symbol(CaSymbols.checkCircle, contentDescription = null, size = 34.dp, tint = c.onSurfaceVariant)
+            Text(
+                stringResource(Res.string.verify_empty),
+                style = MaterialTheme.typography.bodyMedium,
+                color = c.onSurfaceVariant,
+            )
+        }
+        return
+    }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
+        itemsKeyed(page.publishers, key = { it.userId }) { publisher ->
+            val name = publisher.displayName.ifBlank { publisher.handle }
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = c.surfaceContainerLow,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
+            ) {
+                Row(
+                    Modifier.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    ProfileAvatar(backend = backend, name = name, avatarUrl = publisher.avatarUrl, size = 44.dp)
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            name,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = c.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            "@${publisher.handle}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = c.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        VerifyStatus(publisher)
+                    }
+                    OutlinedButton(onClick = { choosing = publisher }, enabled = enabled) {
+                        Text(
+                            stringResource(
+                                if (publisher.verified) Res.string.verify_change else Res.string.verify_button,
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    choosing?.let { target ->
+        VerifyDialog(
+            publisher = target,
+            onDismiss = { choosing = null },
+            onPick = { mode, days ->
+                choosing = null
+                onSet(target, mode, days)
+            },
+        )
+    }
+}
+
+/** Verified forever, verified until a date, or not verified. */
+@Composable
+private fun VerifyStatus(publisher: UiManagedPublisher) {
+    val c = MaterialTheme.colorScheme
+    val until = publisher.verifiedUntil
+    val label = when {
+        !publisher.verified -> stringResource(Res.string.verify_none)
+        until == null -> stringResource(Res.string.verify_forever)
+        else -> stringResource(Res.string.verify_until, until.take(10))
+    }
+    Chip(
+        label,
+        fill = if (publisher.verified) c.primaryContainer else c.surfaceContainerHigh,
+        textColor = if (publisher.verified) c.onPrimaryContainer else c.onSurfaceVariant,
+    )
+}
+
+/**
+ * How long to verify for. Presets cover the usual cases; the field covers the rest, between 1 and 3650 days,
+ * which is the same range the backend accepts.
+ */
+@Composable
+private fun VerifyDialog(
+    publisher: UiManagedPublisher,
+    onDismiss: () -> Unit,
+    onPick: (String, Int?) -> Unit,
+) {
+    var custom by remember { mutableStateOf("") }
+    val customDays = custom.toIntOrNull()?.takeIf { it in 1..3650 }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                stringResource(
+                    Res.string.verify_dialog_title,
+                    publisher.displayName.ifBlank { publisher.handle },
+                ),
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { onPick("days", 30) }, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(Res.string.verify_one_month))
+                }
+                OutlinedButton(onClick = { onPick("days", 60) }, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(Res.string.verify_two_months))
+                }
+                OutlinedButton(onClick = { onPick("forever", null) }, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(Res.string.verify_forever_button))
+                }
+                if (publisher.verified) {
+                    TextButton(onClick = { onPick("off", null) }) {
+                        Text(stringResource(Res.string.verify_remove))
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+                OutlinedTextField(
+                    value = custom,
+                    onValueChange = { typed -> custom = typed.filter { it.isDigit() }.take(4) },
+                    label = { Text(stringResource(Res.string.verify_custom_label)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { customDays?.let { onPick("days", it) } },
+                enabled = customDays != null,
+            ) { Text(stringResource(Res.string.verify_custom_button)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(Res.string.verify_cancel)) }
+        },
+    )
+}
+
+/** Case-insensitive match of [query] against any of [fields]. A blank query matches everything. */
+private fun matches(query: String, vararg fields: String): Boolean {
+    val q = query.trim()
+    return q.isEmpty() || fields.any { it.contains(q, ignoreCase = true) }
+}
+
+/** The control panel's search box, shared by the Users and Items tabs. Filters what is already loaded. */
+@Composable
+private fun ControlSearch(query: String, onChange: (String) -> Unit) {
+    OutlinedTextField(
+        value = query,
+        onValueChange = onChange,
+        singleLine = true,
+        label = { Text(stringResource(Res.string.ctl_search)) },
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
+    )
+}
+
+/** A yes/no question before a change that is hard to see the effect of. Used for bans and admin access. */
+@Composable
+private fun ConfirmDialog(
+    title: String,
+    body: String,
+    confirm: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { Text(body) },
+        confirmButton = { TextButton(onClick = onConfirm) { Text(confirm) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.ctl_cancel)) } },
+    )
+}
+
+/**
+ * Publisher accounts, with ban and admin access. Verification is set from the Verify tab, which already
+ * has the duration choices, so this list does not repeat them.
+ */
+@Composable
+private fun UsersList(
+    users: List<UiAdminUser>,
+    enabled: Boolean,
+    onBan: (UiAdminUser, Boolean) -> Unit,
+    onAdmin: (UiAdminUser, Boolean) -> Unit,
+) {
+    val c = MaterialTheme.colorScheme
+    var query by remember { mutableStateOf("") }
+    var banTarget by remember { mutableStateOf<UiAdminUser?>(null) }
+    var adminTarget by remember { mutableStateOf<UiAdminUser?>(null) }
+    val shown = users.filter { matches(query, it.handle, it.displayName) }
+
+    ControlSearch(query) { query = it }
+    if (shown.isEmpty()) {
+        ControlEmpty(stringResource(Res.string.ctl_users_empty))
+    } else {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
+            itemsKeyed(shown, key = { it.userId }) { user ->
+                val name = user.displayName.ifBlank { user.handle }
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = c.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
+                ) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            name,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = c.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            "@${user.handle}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = c.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            if (user.verified) Chip(stringResource(Res.string.ctl_badge_verified), fill = c.primaryContainer, textColor = c.onPrimaryContainer)
+                            if (user.isAdmin) Chip(stringResource(Res.string.ctl_badge_admin), fill = c.secondaryContainer, textColor = c.onSecondaryContainer)
+                            if (user.banned) Chip(stringResource(Res.string.ctl_badge_banned), fill = c.errorContainer, textColor = c.onErrorContainer)
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = { banTarget = user }, enabled = enabled) {
+                                Text(stringResource(if (user.banned) Res.string.ctl_unban else Res.string.ctl_ban))
+                            }
+                            OutlinedButton(onClick = { adminTarget = user }, enabled = enabled) {
+                                Text(stringResource(if (user.isAdmin) Res.string.ctl_remove_admin else Res.string.ctl_make_admin))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    banTarget?.let { target ->
+        val label = target.displayName.ifBlank { target.handle }
+        ConfirmDialog(
+            title = stringResource(if (target.banned) Res.string.ctl_unban_title else Res.string.ctl_ban_title, label),
+            body = stringResource(if (target.banned) Res.string.ctl_unban_body else Res.string.ctl_ban_body),
+            confirm = stringResource(if (target.banned) Res.string.ctl_unban else Res.string.ctl_ban),
+            onConfirm = {
+                banTarget = null
+                onBan(target, !target.banned)
+            },
+            onDismiss = { banTarget = null },
+        )
+    }
+    adminTarget?.let { target ->
+        val label = target.displayName.ifBlank { target.handle }
+        ConfirmDialog(
+            title = stringResource(if (target.isAdmin) Res.string.ctl_remove_admin_title else Res.string.ctl_make_admin_title, label),
+            body = stringResource(if (target.isAdmin) Res.string.ctl_remove_admin_body else Res.string.ctl_make_admin_body),
+            confirm = stringResource(if (target.isAdmin) Res.string.ctl_remove_admin else Res.string.ctl_make_admin),
+            onConfirm = {
+                adminTarget = null
+                onAdmin(target, !target.isAdmin)
+            },
+            onDismiss = { adminTarget = null },
+        )
+    }
+}
+
+/** Store items with their status, and the buttons that move them between statuses. Delete asks first. */
+@Composable
+private fun ItemsList(
+    items: List<UiAdminStoreItem>,
+    enabled: Boolean,
+    onStatus: (UiAdminStoreItem, String) -> Unit,
+    onDelete: (UiAdminStoreItem) -> Unit,
+) {
+    val c = MaterialTheme.colorScheme
+    var query by remember { mutableStateOf("") }
+    var deleting by remember { mutableStateOf<UiAdminStoreItem?>(null) }
+    val shown = items.filter { matches(query, it.title, it.slug, it.publisher) }
+
+    ControlSearch(query) { query = it }
+    if (shown.isEmpty()) {
+        ControlEmpty(stringResource(Res.string.ctl_items_empty))
+    } else {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
+            itemsKeyed(shown, key = { it.id }) { item ->
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = c.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
+                ) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            item.title.ifBlank { item.slug },
+                            style = MaterialTheme.typography.titleSmall,
+                            color = c.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            stringResource(Res.string.ctl_item_meta, item.slug, item.publisher.ifBlank { "—" }, item.installs),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = c.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Chip(itemStatusLabel(item.status), fill = c.surfaceContainerHigh, textColor = c.onSurfaceVariant)
+                            if (item.featured) Chip(stringResource(Res.string.ctl_badge_featured), fill = c.primaryContainer, textColor = c.onPrimaryContainer)
+                        }
+                        // Only the moves that make sense from the current status are offered.
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (item.status != "approved") {
+                                OutlinedButton(onClick = { onStatus(item, "approved") }, enabled = enabled) {
+                                    Text(stringResource(Res.string.ctl_item_approve))
+                                }
+                            }
+                            if (item.status == "approved") {
+                                OutlinedButton(onClick = { onStatus(item, "unpublished") }, enabled = enabled) {
+                                    Text(stringResource(Res.string.ctl_item_unpublish))
+                                }
+                            }
+                            if (item.status != "rejected") {
+                                OutlinedButton(onClick = { onStatus(item, "rejected") }, enabled = enabled) {
+                                    Text(stringResource(Res.string.ctl_item_reject))
+                                }
+                            }
+                            TextButton(onClick = { deleting = item }, enabled = enabled) {
+                                Text(stringResource(Res.string.ctl_item_delete))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    deleting?.let { target ->
+        ConfirmDialog(
+            title = stringResource(Res.string.ctl_item_delete_title, target.title.ifBlank { target.slug }),
+            body = stringResource(Res.string.ctl_item_delete_body),
+            confirm = stringResource(Res.string.ctl_item_delete),
+            onConfirm = {
+                deleting = null
+                onDelete(target)
+            },
+            onDismiss = { deleting = null },
+        )
+    }
+}
+
+@Composable
+private fun itemStatusLabel(status: String): String = when (status) {
+    "approved" -> stringResource(Res.string.ctl_status_approved)
+    "unpublished" -> stringResource(Res.string.ctl_status_unpublished)
+    "rejected" -> stringResource(Res.string.ctl_status_rejected)
+    else -> stringResource(Res.string.ctl_status_pending)
+}
+
+/** The admin action log, newest first. Unknown action names are shown as they were written. */
+@Composable
+private fun LogList(entries: List<UiAdminLogEntry>) {
+    val c = MaterialTheme.colorScheme
+    if (entries.isEmpty()) {
+        ControlEmpty(stringResource(Res.string.ctl_log_empty))
+        return
+    }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 8.dp)) {
+        itemsKeyed(entries, key = { it.id }) { entry ->
+            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
+                Text(
+                    logActionLabel(entry.action),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = c.onSurface,
+                )
+                Text(
+                    stringResource(Res.string.ctl_log_meta, entry.actor.ifBlank { "—" }, entry.at.take(16).replace('T', ' ')),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = c.onSurfaceVariant,
+                )
+                if (entry.target.isNotBlank()) {
+                    Text(
+                        entry.target,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = c.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun logActionLabel(action: String): String = when (action) {
+    "ban" -> stringResource(Res.string.ctl_log_ban)
+    "unban" -> stringResource(Res.string.ctl_log_unban)
+    "admin_grant" -> stringResource(Res.string.ctl_log_admin_grant)
+    "admin_revoke" -> stringResource(Res.string.ctl_log_admin_revoke)
+    "item_approved" -> stringResource(Res.string.ctl_log_item_approved)
+    "item_unpublished" -> stringResource(Res.string.ctl_log_item_unpublished)
+    "item_rejected" -> stringResource(Res.string.ctl_log_item_rejected)
+    "item_delete" -> stringResource(Res.string.ctl_log_item_delete)
+    "announcement_send" -> stringResource(Res.string.ctl_log_announcement_send)
+    "announcement_on" -> stringResource(Res.string.ctl_log_announcement_on)
+    "announcement_off" -> stringResource(Res.string.ctl_log_announcement_off)
+    else -> action
+}
+
+/** What a moderator typed for a new notice. The handle is only read when the audience is one publisher. */
+private data class AnnouncementDraft(
+    val title: String,
+    val body: String,
+    val level: String,
+    val audience: String,
+    val handle: String,
+    val link: String,
+)
+
+/**
+ * Announcements: compose a notice, see how it will look, and send it to everyone, to verified publishers,
+ * or to one publisher. Below it, what was sent, how many people have read each notice, and an on/off switch
+ * that stops a notice from reaching anyone without deleting it.
+ */
+@Composable
+private fun AnnouncementsPanel(
+    notices: List<UiStoreAnnouncement>,
+    enabled: Boolean,
+    onSend: (AnnouncementDraft) -> Unit,
+    onToggle: (UiStoreAnnouncement) -> Unit,
+) {
+    val c = MaterialTheme.colorScheme
+    var title by remember { mutableStateOf("") }
+    var message by remember { mutableStateOf("") }
+    var level by remember { mutableStateOf("info") }
+    var audience by remember { mutableStateOf("all") }
+    var handle by remember { mutableStateOf("") }
+    var link by remember { mutableStateOf("") }
+
+    val titleOk = title.isNotBlank()
+    val messageOk = message.isNotBlank()
+    val handleOk = audience != "user" || handle.isNotBlank()
+    val linkOk = link.isBlank() || link.trim().startsWith("https://")
+    val canSend = enabled && titleOk && messageOk && handleOk && linkOk
+
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
+        item {
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    stringResource(Res.string.ann_compose),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = c.onSurface,
+                )
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it.take(120) },
+                    singleLine = true,
+                    label = { Text(stringResource(Res.string.ann_title_label)) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = message,
+                    onValueChange = { message = it.take(1000) },
+                    minLines = 3,
+                    label = { Text(stringResource(Res.string.ann_body_label)) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                Text(stringResource(Res.string.ann_level_label), style = MaterialTheme.typography.labelLarge, color = c.onSurfaceVariant)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    PillChip(stringResource(Res.string.ann_level_info), selected = level == "info", onClick = { level = "info" }, height = 38.dp)
+                    PillChip(stringResource(Res.string.ann_level_warning), selected = level == "warning", onClick = { level = "warning" }, height = 38.dp)
+                    PillChip(stringResource(Res.string.ann_level_error), selected = level == "error", onClick = { level = "error" }, height = 38.dp)
+                }
+
+                Text(stringResource(Res.string.ann_audience_label), style = MaterialTheme.typography.labelLarge, color = c.onSurfaceVariant)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    PillChip(stringResource(Res.string.ann_audience_all), selected = audience == "all", onClick = { audience = "all" }, height = 38.dp)
+                    PillChip(stringResource(Res.string.ann_audience_verified), selected = audience == "verified", onClick = { audience = "verified" }, height = 38.dp)
+                    PillChip(stringResource(Res.string.ann_audience_user), selected = audience == "user", onClick = { audience = "user" }, height = 38.dp)
+                }
+                if (audience == "user") {
+                    OutlinedTextField(
+                        value = handle,
+                        onValueChange = { handle = it.trim().take(40) },
+                        singleLine = true,
+                        label = { Text(stringResource(Res.string.ann_handle_label)) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                OutlinedTextField(
+                    value = link,
+                    onValueChange = { link = it.take(300) },
+                    singleLine = true,
+                    isError = !linkOk,
+                    label = { Text(stringResource(Res.string.ann_link_label)) },
+                    supportingText = { if (!linkOk) Text(stringResource(Res.string.ann_link_hint)) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                // What a publisher will see. Drawn from the same fields that are sent, so it cannot drift.
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = c.surfaceContainerHigh,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(stringResource(Res.string.ann_preview), style = MaterialTheme.typography.labelSmall, color = c.onSurfaceVariant)
+                        Text(
+                            title.trim().ifBlank { "—" },
+                            style = MaterialTheme.typography.titleSmall,
+                            color = c.onSurface,
+                        )
+                        if (message.isNotBlank()) {
+                            Text(message.trim(), style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
+                        }
+                    }
+                }
+
+                Button(
+                    onClick = {
+                        onSend(
+                            AnnouncementDraft(
+                                title = title.trim(),
+                                body = message.trim(),
+                                level = level,
+                                audience = audience,
+                                handle = handle.trim(),
+                                link = link.trim(),
+                            ),
+                        )
+                        // Cleared on send. The notice list reloads either way, and a refusal shows above it.
+                        title = ""
+                        message = ""
+                        link = ""
+                    },
+                    enabled = canSend,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text(stringResource(Res.string.ann_send)) }
+
+                Text(
+                    stringResource(Res.string.ann_history),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = c.onSurface,
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+            }
+        }
+        if (notices.isEmpty()) {
+            item { ControlEmpty(stringResource(Res.string.ann_empty)) }
+        } else {
+            itemsKeyed(notices, key = { it.id }) { notice ->
+                AnnouncementCard(notice, enabled, onToggle)
+            }
+        }
+    }
+}
+
+/** One sent notice: what it said, who got it, how many read it, and the switch to turn it off. */
+@Composable
+private fun AnnouncementCard(notice: UiStoreAnnouncement, enabled: Boolean, onToggle: (UiStoreAnnouncement) -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val audienceLabel = when (notice.audience) {
+        "verified" -> stringResource(Res.string.ann_audience_verified)
+        "user" -> stringResource(Res.string.ann_audience_user_named, notice.target)
+        else -> stringResource(Res.string.ann_audience_all)
+    }
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = c.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
+    ) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                notice.title,
+                style = MaterialTheme.typography.titleSmall,
+                color = c.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                notice.body,
+                style = MaterialTheme.typography.bodyMedium,
+                color = c.onSurfaceVariant,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Chip(audienceLabel, fill = c.secondaryContainer, textColor = c.onSecondaryContainer)
+                Chip(stringResource(Res.string.ann_reads, notice.reads), fill = c.surfaceContainerHighest, textColor = c.onSurface)
+                if (notice.active) {
+                    Chip(stringResource(Res.string.ann_active), fill = c.primaryContainer, textColor = c.onPrimaryContainer)
+                } else {
+                    Chip(stringResource(Res.string.ann_paused), fill = c.errorContainer, textColor = c.onErrorContainer)
+                }
+            }
+            Text(
+                notice.createdAt.take(16).replace('T', ' '),
+                style = MaterialTheme.typography.bodySmall,
+                color = c.onSurfaceVariant,
+            )
+            OutlinedButton(onClick = { onToggle(notice) }, enabled = enabled) {
+                Text(stringResource(if (notice.active) Res.string.ann_pause else Res.string.ann_resume))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ControlEmpty(text: String) {
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 44.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** The Get plugins list, as an admin edits it: add a plugin, tap one to change or remove it. */
+@Composable
+private fun PluginsList(
+    plugins: List<UiAdminPlugin>,
+    enabled: Boolean,
+    onSave: (String, String, String, String, String?, String?, String?, String) -> Unit,
+    onDelete: (String) -> Unit,
+) {
+    val c = MaterialTheme.colorScheme
+    // Null when no dialog is open; a plugin when editing it; adding is its own flag.
+    var editing by remember { mutableStateOf<UiAdminPlugin?>(null) }
+    var adding by remember { mutableStateOf(false) }
+    LazyColumn(
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        item(key = "add") {
+            OutlinedButton(enabled = enabled, onClick = { adding = true }) {
+                Text(stringResource(Res.string.plugin_admin_add))
+            }
+        }
+        if (plugins.isEmpty()) {
+            item(key = "empty") {
+                Text(stringResource(Res.string.plugin_admin_empty), style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
+            }
+        }
+        items(plugins, key = { it.id }) { p ->
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = c.surfaceContainerLow,
+                modifier = Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = { editing = p }),
+            ) {
+                Column(Modifier.padding(16.dp)) {
+                    Text("${p.name} ${p.version}", style = MaterialTheme.typography.titleSmall, color = c.onSurface)
+                    Spacer(Modifier.height(4.dp))
+                    Text(p.id, style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
+                }
+            }
+        }
+    }
+
+    if (adding || editing != null) {
+        val current = editing
+        PluginDialog(
+            plugin = current,
+            onDismiss = { adding = false; editing = null },
+            onSave = { id, name, version, url, page, tagline, description, publisher ->
+                adding = false
+                editing = null
+                onSave(id, name, version, url, page, tagline, description, publisher)
+            },
+            onDelete = { id ->
+                adding = false
+                editing = null
+                onDelete(id)
+            },
+        )
+    }
+}
+
+@Composable
+private fun PluginDialog(
+    plugin: UiAdminPlugin?,
+    onDismiss: () -> Unit,
+    onSave: (String, String, String, String, String?, String?, String?, String) -> Unit,
+    onDelete: (String) -> Unit,
+) {
+    var id by remember { mutableStateOf(plugin?.id.orEmpty()) }
+    var name by remember { mutableStateOf(plugin?.name.orEmpty()) }
+    var publisher by remember { mutableStateOf("CodeFlash") }
+    var version by remember { mutableStateOf(plugin?.version.orEmpty()) }
+    var url by remember { mutableStateOf(plugin?.downloadUrl.orEmpty()) }
+    var page by remember { mutableStateOf(plugin?.pageUrl.orEmpty()) }
+    var tagline by remember { mutableStateOf(plugin?.tagline.orEmpty()) }
+    var description by remember { mutableStateOf(plugin?.description.orEmpty()) }
+    // The link has to be https: the app opens it in the browser, and the store refuses anything else.
+    val ready = id.isNotBlank() && name.isNotBlank() && version.isNotBlank() && url.startsWith("https://")
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(if (plugin == null) Res.string.plugin_admin_add else Res.string.plugin_admin_edit)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = id, onValueChange = { id = it }, singleLine = true, enabled = plugin == null,
+                    label = { Text(stringResource(Res.string.plugin_admin_id)) }, modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = name, onValueChange = { name = it }, singleLine = true,
+                    label = { Text(stringResource(Res.string.plugin_admin_name)) }, modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = publisher, onValueChange = { publisher = it }, singleLine = true,
+                    label = { Text(stringResource(Res.string.plugin_admin_publisher)) }, modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = version, onValueChange = { version = it }, singleLine = true,
+                    label = { Text(stringResource(Res.string.plugin_admin_version)) }, modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = url, onValueChange = { url = it }, singleLine = true,
+                    label = { Text(stringResource(Res.string.plugin_admin_download)) }, modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = page, onValueChange = { page = it }, singleLine = true,
+                    label = { Text(stringResource(Res.string.plugin_admin_page)) }, modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = tagline, onValueChange = { tagline = it }, singleLine = true,
+                    label = { Text(stringResource(Res.string.plugin_admin_tagline)) }, modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = description, onValueChange = { description = it }, minLines = 3,
+                    label = { Text(stringResource(Res.string.plugin_admin_description)) }, modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = ready,
+                onClick = {
+                    onSave(id.trim(), name.trim(), version.trim(), url.trim(), page.trim().ifBlank { null },
+                        tagline.trim().ifBlank { null }, description.trim().ifBlank { null }, publisher.trim().ifBlank { "CodeFlash" })
+                },
+            ) { Text(stringResource(Res.string.plugin_admin_save)) }
+        },
+        dismissButton = {
+            Row {
+                if (plugin != null) {
+                    TextButton(onClick = { onDelete(plugin.id) }) { Text(stringResource(Res.string.plugin_admin_delete)) }
+                }
+                TextButton(onClick = onDismiss) { Text(stringResource(Res.string.plugin_admin_cancel)) }
+            }
+        },
+    )
+}
+
+/**
+ * Verification requests from publishers who asked for one. Tap a row for their details, then open their
+ * profile, verify them for 30 days, or mark the request done without verifying.
+ */
+@Composable
+private fun RenewalList(
+    requests: List<UiRenewalRequest>,
+    enabled: Boolean,
+    onOpenPublisher: (String) -> Unit,
+    onDone: (String) -> Unit,
+    onVerify: (UiRenewalRequest) -> Unit,
+) {
+    val c = MaterialTheme.colorScheme
+    var open by remember { mutableStateOf<UiRenewalRequest?>(null) }
+    if (requests.isEmpty()) {
+        Text(
+            stringResource(Res.string.requests_empty),
+            style = MaterialTheme.typography.bodyMedium,
+            color = c.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+        )
+        return
+    }
+    LazyColumn(
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        items(requests, key = { it.id }) { r ->
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = c.surfaceContainerLow,
+                modifier = Modifier.fillMaxWidth().clickable { open = r },
+            ) {
+                Column(Modifier.padding(16.dp)) {
+                    Text(
+                        "${r.displayName.ifBlank { r.handle }}  @${r.handle}",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = c.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        r.note?.takeIf { it.isNotBlank() } ?: stringResource(Res.string.requests_no_note),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = c.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+
+    open?.let { r ->
+        val status = when {
+            !r.verified -> stringResource(Res.string.requests_status_unverified)
+            r.verifiedUntil == null -> stringResource(Res.string.requests_status_forever)
+            else -> stringResource(Res.string.requests_status_verified_until, r.verifiedUntil.orEmpty().take(10))
+        }
+        AlertDialog(
+            onDismissRequest = { open = null },
+            title = { Text(r.displayName.ifBlank { r.handle }) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("@${r.handle}", style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
+                    Text(status, style = MaterialTheme.typography.bodyMedium, color = c.onSurface)
+                    Text(
+                        stringResource(Res.string.requests_sent_at, r.createdAt.take(10)),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = c.onSurfaceVariant,
+                    )
+                    Text(
+                        r.note?.takeIf { it.isNotBlank() } ?: stringResource(Res.string.requests_no_note),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = c.onSurface,
+                    )
+                }
+            },
+            confirmButton = {
+                Row {
+                    TextButton(enabled = enabled, onClick = { open = null; onVerify(r) }) {
+                        Text(stringResource(Res.string.requests_verify_month))
+                    }
+                    TextButton(enabled = enabled, onClick = { open = null; onDone(r.id) }) {
+                        Text(stringResource(Res.string.requests_done))
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { open = null; onOpenPublisher(r.handle) }) {
+                    Text(stringResource(Res.string.requests_open_profile))
+                }
+            },
+        )
+    }
+}
+
+/** A plan's name as the buyer sees it. */
+@Composable
+private fun planName(code: String): String = when (code) {
+    "1m" -> stringResource(Res.string.payment_plan_month)
+    "2m" -> stringResource(Res.string.payment_plan_two_months)
+    else -> stringResource(Res.string.payment_plan_forever)
+}
+
+/**
+ * The Payments tab: the plans and their offers on top (tap one to change its price or switch it off), then the
+ * payments waiting for a decision. Confirming extends the buyer's verification; rejecting asks for a reason they will see.
+ */
+@Composable
+private fun PaymentsList(
+    plans: List<UiAdminPlan>,
+    payments: List<UiAdminPaymentRequest>,
+    enabled: Boolean,
+    onConfirm: (String) -> Unit,
+    onReject: (String, String?) -> Unit,
+    onSavePlan: (String, Int, Int?, Boolean) -> Unit,
+) {
+    val c = MaterialTheme.colorScheme
+    var editing by remember { mutableStateOf<UiAdminPlan?>(null) }
+    var rejecting by remember { mutableStateOf<UiAdminPaymentRequest?>(null) }
+    LazyColumn(
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        item(key = "plans-title") {
+            Text(
+                stringResource(Res.string.payments_plan_prices_title),
+                style = MaterialTheme.typography.titleMedium,
+                color = c.onSurface,
+            )
+        }
+        items(plans, key = { it.code }) { p ->
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = c.surfaceContainerLow,
+                modifier = Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = { editing = p }),
+            ) {
+                Column(Modifier.padding(16.dp)) {
+                    Text(planName(p.code), style = MaterialTheme.typography.titleSmall, color = c.onSurface)
+                    Spacer(Modifier.height(4.dp))
+                    val offer = p.listPriceEgp?.let { " · ${stringResource(Res.string.payment_offer_tag)} ($it)" }.orEmpty()
+                    val state = if (p.active) stringResource(Res.string.payments_plan_on) else stringResource(Res.string.payments_plan_off)
+                    Text(
+                        "${p.priceEgp} ${stringResource(Res.string.payment_currency)}$offer · $state",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = c.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+        item(key = "payments-title") {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                stringResource(Res.string.moderation_tab_payments),
+                style = MaterialTheme.typography.titleMedium,
+                color = c.onSurface,
+            )
+        }
+        if (payments.isEmpty()) {
+            item(key = "payments-empty") {
+                Text(
+                    stringResource(Res.string.payments_empty),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = c.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 8.dp),
+                )
+            }
+        }
+        items(payments, key = { it.id }) { r ->
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = c.surfaceContainerLow,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(Modifier.padding(16.dp)) {
+                    Text(
+                        "${r.displayName.ifBlank { r.handle }}  @${r.handle}",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = c.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "${planName(r.planCode)} · ${r.amountEgp} ${stringResource(Res.string.payment_currency)}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = c.onSurface,
+                    )
+                    Text(
+                        stringResource(Res.string.payments_ref, r.reference),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = c.onSurfaceVariant,
+                    )
+                    Text(
+                        stringResource(Res.string.requests_sent_at, r.createdAt.take(10)),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = c.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row {
+                        TextButton(enabled = enabled, onClick = { onConfirm(r.id) }) {
+                            Text(stringResource(Res.string.payments_confirm))
+                        }
+                        TextButton(enabled = enabled, onClick = { rejecting = r }) {
+                            Text(stringResource(Res.string.payments_reject))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    editing?.let { p ->
+        PlanDialog(
+            plan = p,
+            onDismiss = { editing = null },
+            onSave = { price, list, active ->
+                editing = null
+                onSavePlan(p.code, price, list, active)
+            },
+        )
+    }
+    rejecting?.let { r ->
+        RejectPaymentDialog(
+            request = r,
+            onDismiss = { rejecting = null },
+            onReject = { note ->
+                rejecting = null
+                onReject(r.id, note)
+            },
+        )
+    }
+}
+
+/** Change one plan's price, or set an offer (a normal price above the offer; leave it empty for no offer), or switch it off. */
+@Composable
+private fun PlanDialog(
+    plan: UiAdminPlan,
+    onDismiss: () -> Unit,
+    onSave: (Int, Int?, Boolean) -> Unit,
+) {
+    val c = MaterialTheme.colorScheme
+    var price by remember(plan.code) { mutableStateOf(plan.priceEgp.toString()) }
+    var list by remember(plan.code) { mutableStateOf(plan.listPriceEgp?.toString().orEmpty()) }
+    var active by remember(plan.code) { mutableStateOf(plan.active) }
+    val priceValue = price.toIntOrNull()?.takeIf { it in 0..100_000 }
+    val listValue = list.toIntOrNull()
+    val listOk = list.isBlank() || (listValue != null && priceValue != null && listValue > priceValue)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(planName(plan.code)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = price,
+                    onValueChange = { price = it.filter { ch -> ch.isDigit() }.take(6) },
+                    label = { Text(stringResource(Res.string.payments_price_label)) },
+                    singleLine = true,
+                )
+                OutlinedTextField(
+                    value = list,
+                    onValueChange = { list = it.filter { ch -> ch.isDigit() }.take(6) },
+                    label = { Text(stringResource(Res.string.payments_list_label)) },
+                    singleLine = true,
+                )
+                TextButton(onClick = { active = !active }) {
+                    Text(
+                        if (active) stringResource(Res.string.payments_turn_off)
+                        else stringResource(Res.string.payments_turn_on),
+                    )
+                }
+                Text(
+                    if (active) stringResource(Res.string.payments_plan_on) else stringResource(Res.string.payments_plan_off),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = c.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = priceValue != null && listOk,
+                onClick = { priceValue?.let { onSave(it, listValue, active) } },
+            ) { Text(stringResource(Res.string.payments_save)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(Res.string.payments_cancel)) }
+        },
+    )
+}
+
+/** The note a rejected buyer reads. Optional, but a reason is what tells them what to fix. */
+@Composable
+private fun RejectPaymentDialog(
+    request: UiAdminPaymentRequest,
+    onDismiss: () -> Unit,
+    onReject: (String?) -> Unit,
+) {
+    var note by remember(request.id) { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(Res.string.payments_reject_title)) },
+        text = {
+            OutlinedTextField(
+                value = note,
+                onValueChange = { note = it.take(300) },
+                label = { Text(stringResource(Res.string.payments_reject_note_label)) },
+                minLines = 2,
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = { onReject(note.trim().takeIf { it.isNotEmpty() }) }) {
+                Text(stringResource(Res.string.payments_reject))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(Res.string.payments_cancel)) }
+        },
+    )
+}
+
+private val featureKeyPattern = Regex("[a-z0-9-]{2,40}")
+
+@Composable
+private fun featureSummary(f: UiAdminFeature): String {
+    val state = if (f.enabled) stringResource(Res.string.rollout_on) else stringResource(Res.string.rollout_off)
+    val who = audienceLabel(f.audience)
+    return "$state · ${f.percent}% · $who"
+}
+
+@Composable
+private fun audienceLabel(audience: String): String =
+    when (audience) {
+        "verified" -> stringResource(Res.string.rollout_audience_verified)
+        "admin" -> stringResource(Res.string.rollout_audience_admin)
+        else -> stringResource(Res.string.rollout_audience_all)
+    }
+
+/** Features with their rollout. Tap one to change it, or add a new one with its key. */
+@Composable
+private fun FeaturesList(
+    features: List<UiAdminFeature>,
+    enabled: Boolean,
+    onSave: (String, Boolean, Int, String, List<String>) -> Unit,
+) {
+    val c = MaterialTheme.colorScheme
+    var editing by remember { mutableStateOf<UiAdminFeature?>(null) }
+    var creating by remember { mutableStateOf(false) }
+    LazyColumn(
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        item(key = "add") {
+            OutlinedButton(enabled = enabled, onClick = { creating = true }) {
+                Text(stringResource(Res.string.rollout_add_feature))
+            }
+        }
+        if (features.isEmpty()) {
+            item(key = "empty") {
+                Text(stringResource(Res.string.rollout_empty), style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
+            }
+        }
+        items(features, key = { it.key }) { f ->
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = c.surfaceContainerLow,
+                modifier = Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = { editing = f }),
+            ) {
+                Column(Modifier.padding(16.dp)) {
+                    Text(f.key, style = MaterialTheme.typography.titleSmall, color = c.onSurface)
+                    Spacer(Modifier.height(4.dp))
+                    Text(featureSummary(f), style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
+                }
+            }
+        }
+    }
+
+    if (creating) {
+        FeatureDialog(
+            feature = null,
+            onDismiss = { creating = false },
+            onSave = { key, on, percent, audience, ids ->
+                creating = false
+                onSave(key, on, percent, audience, ids)
+            },
+        )
+    }
+    editing?.let { f ->
+        FeatureDialog(
+            feature = f,
+            onDismiss = { editing = null },
+            onSave = { key, on, percent, audience, ids ->
+                editing = null
+                onSave(key, on, percent, audience, ids)
+            },
+        )
+    }
+}
+
+@Composable
+private fun FeatureDialog(
+    feature: UiAdminFeature?,
+    onDismiss: () -> Unit,
+    onSave: (String, Boolean, Int, String, List<String>) -> Unit,
+) {
+    val c = MaterialTheme.colorScheme
+    var key by remember(feature?.key) { mutableStateOf(feature?.key.orEmpty()) }
+    var on by remember(feature?.key) { mutableStateOf(feature?.enabled ?: true) }
+    var percent by remember(feature?.key) { mutableStateOf((feature?.percent ?: 100).toString()) }
+    var audience by remember(feature?.key) { mutableStateOf(feature?.audience ?: "all") }
+    val percentValue = percent.toIntOrNull()?.takeIf { it in 0..100 }
+    val keyOk = feature != null || featureKeyPattern.matches(key)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(feature?.key ?: stringResource(Res.string.rollout_add_feature)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (feature == null) {
+                    OutlinedTextField(
+                        value = key,
+                        onValueChange = { raw ->
+                            key = raw.lowercase().filter { ch -> ch in 'a'..'z' || ch in '0'..'9' || ch == '-' }.take(40)
+                        },
+                        label = { Text(stringResource(Res.string.rollout_key_label)) },
+                        singleLine = true,
+                    )
+                    if (key.isNotEmpty() && !keyOk) {
+                        Text(
+                            stringResource(Res.string.rollout_key_invalid),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = c.error,
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = percent,
+                    onValueChange = { percent = it.filter { ch -> ch.isDigit() }.take(3) },
+                    label = { Text(stringResource(Res.string.rollout_percent_label)) },
+                    singleLine = true,
+                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf(1, 5, 25, 50, 100).forEach { preset ->
+                        TextButton(onClick = { percent = preset.toString() }) { Text("$preset%") }
+                    }
+                }
+                TextButton(onClick = { on = !on }) {
+                    Text(if (on) stringResource(Res.string.rollout_turn_off) else stringResource(Res.string.rollout_turn_on))
+                }
+                TextButton(onClick = { audience = if (audience == "all") "verified" else "all" }) {
+                    Text(audienceLabel(audience))
+                }
+                if (feature != null) {
+                    Text(
+                        stringResource(Res.string.rollout_allowlist, feature.allowUserIds.size),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = c.onSurfaceVariant,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = keyOk && percentValue != null,
+                onClick = {
+                    val p = percentValue ?: return@TextButton
+                    onSave(feature?.key ?: key, on, p, audience, feature?.allowUserIds.orEmpty())
+                },
+            ) { Text(stringResource(Res.string.rollout_save)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(Res.string.rollout_cancel)) }
+        },
+    )
+}
+
+/** Builds you publish for the in-app update, with their channel, rollout and audience. */
+@Composable
+private fun ReleasesList(
+    releases: List<UiAdminRelease>,
+    enabled: Boolean,
+    onPublish: (Int, String, String, String, String?, Int, String, Boolean) -> Unit,
+    onEdit: (String, Boolean, Int, String, Boolean) -> Unit,
+    onDelete: (String) -> Unit,
+) {
+    val c = MaterialTheme.colorScheme
+    var publishing by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<UiAdminRelease?>(null) }
+    LazyColumn(
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        item(key = "publish") {
+            OutlinedButton(enabled = enabled, onClick = { publishing = true }) {
+                Text(stringResource(Res.string.release_publish))
+            }
+        }
+        if (releases.isEmpty()) {
+            item(key = "empty") {
+                Text(stringResource(Res.string.release_empty), style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
+            }
+        }
+        items(releases, key = { it.id }) { r ->
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = c.surfaceContainerLow,
+                modifier = Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = { editing = r }),
+            ) {
+                Column(Modifier.padding(16.dp)) {
+                    Text(
+                        stringResource(Res.string.release_card, r.versionName, r.versionCode),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = c.onSurface,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    val state = if (r.enabled) stringResource(Res.string.rollout_on) else stringResource(Res.string.rollout_off)
+                    val required = if (r.mandatory) " · " + stringResource(Res.string.release_required_badge) else ""
+                    Text(
+                        "${channelLabel(r.channel)} · $state · ${r.percent}% · ${audienceLabel(r.audience)}$required",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = c.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+
+    if (publishing) {
+        ReleaseDialog(
+            release = null,
+            onDismiss = { publishing = false },
+            onPublish = { code, name, channel, url, notes, percent, audience, mandatory ->
+                publishing = false
+                onPublish(code, name, channel, url, notes, percent, audience, mandatory)
+            },
+            onEdit = { _, _, _, _, _ -> },
+            onDelete = {},
+        )
+    }
+    editing?.let { r ->
+        ReleaseDialog(
+            release = r,
+            onDismiss = { editing = null },
+            onPublish = { _, _, _, _, _, _, _, _ -> },
+            onEdit = { id, on, percent, audience, mandatory ->
+                editing = null
+                onEdit(id, on, percent, audience, mandatory)
+            },
+            onDelete = { id ->
+                editing = null
+                onDelete(id)
+            },
+        )
+    }
+}
+
+@Composable
+private fun channelLabel(channel: String): String =
+    if (channel == "beta") stringResource(Res.string.release_channel_beta)
+    else stringResource(Res.string.release_channel_stable)
+
+@Composable
+private fun ReleaseDialog(
+    release: UiAdminRelease?,
+    onDismiss: () -> Unit,
+    onPublish: (Int, String, String, String, String?, Int, String, Boolean) -> Unit,
+    onEdit: (String, Boolean, Int, String, Boolean) -> Unit,
+    onDelete: (String) -> Unit,
+) {
+    val c = MaterialTheme.colorScheme
+    var code by remember(release?.id) { mutableStateOf("") }
+    var name by remember(release?.id) { mutableStateOf("") }
+    var url by remember(release?.id) { mutableStateOf("") }
+    var notes by remember(release?.id) { mutableStateOf("") }
+    var channel by remember(release?.id) { mutableStateOf("stable") }
+    var on by remember(release?.id) { mutableStateOf(release?.enabled ?: true) }
+    var mandatory by remember(release?.id) { mutableStateOf(release?.mandatory ?: false) }
+    var armedDelete by remember(release?.id) { mutableStateOf(false) }
+    var percent by remember(release?.id) { mutableStateOf((release?.percent ?: 100).toString()) }
+    var audience by remember(release?.id) { mutableStateOf(release?.audience ?: "all") }
+    val percentValue = percent.toIntOrNull()?.takeIf { it in 0..100 }
+    val codeValue = code.toIntOrNull()?.takeIf { it > 0 }
+    val publishOk = codeValue != null && name.isNotBlank() && url.trim().startsWith("https://")
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                if (release == null) stringResource(Res.string.release_publish)
+                else stringResource(Res.string.release_card, release.versionName, release.versionCode),
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (release == null) {
+                    OutlinedTextField(
+                        value = code,
+                        onValueChange = { code = it.filter { ch -> ch.isDigit() }.take(9) },
+                        label = { Text(stringResource(Res.string.release_version_code)) },
+                        singleLine = true,
+                    )
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it.take(40) },
+                        label = { Text(stringResource(Res.string.release_version_name)) },
+                        singleLine = true,
+                    )
+                    OutlinedTextField(
+                        value = url,
+                        onValueChange = { url = it.trim() },
+                        label = { Text(stringResource(Res.string.release_url)) },
+                        singleLine = true,
+                    )
+                    OutlinedTextField(
+                        value = notes,
+                        onValueChange = { notes = it },
+                        label = { Text(stringResource(Res.string.release_notes)) },
+                        minLines = 2,
+                    )
+                    TextButton(onClick = { channel = if (channel == "stable") "beta" else "stable" }) {
+                        Text("${stringResource(Res.string.release_channel_label)}: ${channelLabel(channel)}")
+                    }
+                } else {
+                    TextButton(onClick = { on = !on }) {
+                        Text(if (on) stringResource(Res.string.rollout_turn_off) else stringResource(Res.string.rollout_turn_on))
+                    }
+                }
+                TextButton(onClick = { mandatory = !mandatory }) {
+                    Text(if (mandatory) stringResource(Res.string.release_mandatory_on) else stringResource(Res.string.release_mandatory_off))
+                }
+                OutlinedTextField(
+                    value = percent,
+                    onValueChange = { percent = it.filter { ch -> ch.isDigit() }.take(3) },
+                    label = { Text(stringResource(Res.string.rollout_percent_label)) },
+                    singleLine = true,
+                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf(1, 5, 25, 50, 100).forEach { preset ->
+                        TextButton(onClick = { percent = preset.toString() }) { Text("$preset%") }
+                    }
+                }
+                TextButton(
+                    onClick = {
+                        // Cycles Everyone -> Verified only -> Admins only -> Everyone.
+                        audience = when (audience) { "all" -> "verified"; "verified" -> "admin"; else -> "all" }
+                    },
+                ) {
+                    Text(audienceLabel(audience))
+                }
+                if (release != null) {
+                    TextButton(
+                        onClick = {
+                            // Two taps: the first arms it, the second removes the build.
+                            if (armedDelete) onDelete(release.id) else armedDelete = true
+                        },
+                    ) {
+                        Text(
+                            if (armedDelete) stringResource(Res.string.release_delete_confirm) else stringResource(Res.string.release_delete),
+                            color = c.error,
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = percentValue != null && (release != null || publishOk),
+                onClick = {
+                    val p = percentValue ?: return@TextButton
+                    if (release == null) {
+                        val version = codeValue ?: return@TextButton
+                        onPublish(version, name.trim(), channel, url.trim(), notes.trim().takeIf { it.isNotEmpty() }, p, audience, mandatory)
+                    } else {
+                        onEdit(release.id, on, p, audience, mandatory)
+                    }
+                },
+            ) { Text(stringResource(Res.string.rollout_save)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(Res.string.rollout_cancel)) }
+        },
+    )
 }
