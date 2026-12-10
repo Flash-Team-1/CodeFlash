@@ -1,0 +1,64 @@
+name: Import uploaded feature ZIP
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "features-merged-only.zip"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract feature files
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="features-merged-only.zip"
+          test -f "$archive"
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import PurePosixPath, Path
+
+          archive = "features-merged-only.zip"
+          with zipfile.ZipFile(archive) as z:
+              for item in z.infolist():
+                  path = PurePosixPath(item.filename)
+                  if path.is_absolute() or ".." in path.parts:
+                      raise SystemExit(f"Unsafe ZIP path: {item.filename}")
+              for item in z.infolist():
+                  path = PurePosixPath(item.filename)
+                  # Do not replace GitHub Actions workflows: the connected
+                  # GitHub App token may not have the separate "workflows" permission.
+                  if path.parts[:2] == (".github", "workflows"):
+                      print(f"Skipping protected workflow file: {item.filename}")
+                      continue
+                  if item.is_dir():
+                      continue
+                  target = Path(*path.parts)
+                  target.parent.mkdir(parents=True, exist_ok=True)
+                  target.write_bytes(z.read(item))
+          PY
+          rm "$archive"
+
+      - name: Commit extracted files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No extracted changes to commit."
+            exit 0
+          fi
+          git commit -m "Import merged feature files"
+          git push origin HEAD:main
