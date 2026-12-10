@@ -3643,7 +3643,10 @@
     <string name="verified_status_expired_title">انتهى التوثيق</string>
     <string name="verified_status_expired_until">انتهى توثيقك في %1$s. جدّده لاستعادة الشارة.</string>
     <string name="profile_verified_mark">ناشر موثّق</string>
-    <string name="verify_expired_notice_title">Your verification has ended</string>
-    <string name="verify_expired_notice_body">Your verification was valid until %1$s. Renew to get the badge back.</string>
-    <string name="verified_status_days_unavailable">Days left will show once your verification loads.</string>
+    <string name="verify_expired_notice_title">انتهى التوثيق الخاص بك</string>
+    <string name="verify_expired_notice_body">كان توثيقك ساريًا حتى %1$s. جدّده لاستعادة العلامة.</string>
+    <string name="verified_status_days_unavailable">هتظهر الأيام المتبقية بعد تحميل التوثيق.</string>
+    <string name="verified_status_permanent_title">توثيق دائم</string>
+    <string name="verified_status_permanent_body">توثيقك ليس له تاريخ انتهاء.</string>
+    <string name="verified_status_permanent_pill">مدى الحياة</string>
 </resources>
