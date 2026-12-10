@@ -24,7 +24,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          archive="features-merged-only.zip"
+          archive="CodeAssist-3.54-with-my-changes.zip"
           test -f "$archive"
           python3 - <<'PY'
           import zipfile
