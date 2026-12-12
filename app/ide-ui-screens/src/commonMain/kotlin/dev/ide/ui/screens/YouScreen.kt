@@ -1280,7 +1280,7 @@ private fun PublisherStudioPanel(backend: IdeBackend, isModerator: Boolean) {
                                                 busy = false
                                             }
                                         }) { Text("اعتماد الاستيراد") }
-                                    } else if (snapshot.approvalStatus == "approved") {
+                                    } else if (snapshot.approvalStatus == "approved" && snapshot.preparedVersionId == null) {
                                         TextButton(enabled = !busy && githubStoreItemSlug.isNotBlank() && githubAssetName.endsWith(".zip", ignoreCase = true), onClick = {
                                             scope.launch {
                                                 busy = true
@@ -1289,6 +1289,8 @@ private fun PublisherStudioPanel(backend: IdeBackend, isModerator: Boolean) {
                                                 busy = false
                                             }
                                         }) { Text("إرسال إصدار ZIP لمراجعة المتجر") }
+                                    } else if (snapshot.preparedVersionId != null) {
+                                        Text("تم إرسال الإصدار للمراجعة · " + snapshot.preparedVersionId.take(8), color = c.primary, style = MaterialTheme.typography.labelSmall)
                                     }
                                 }
                             }

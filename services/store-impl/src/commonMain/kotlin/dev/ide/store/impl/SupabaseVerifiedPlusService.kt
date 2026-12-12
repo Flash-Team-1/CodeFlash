@@ -807,6 +807,7 @@ class SupabaseVerifiedPlusService(
                 releaseName = JsonReader.str(row,"release_name") ?: "",
                 htmlUrl = JsonReader.str(row,"html_url") ?: "",
                 approvalStatus = JsonReader.str(row,"approval_status") ?: "pending",
+                preparedVersionId = JsonReader.str(row,"store_item_version_id"),
             )
         })
         is StoreResult.Unavailable -> StoreResult.Unavailable(result.reason)

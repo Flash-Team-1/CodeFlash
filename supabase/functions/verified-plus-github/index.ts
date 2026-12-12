@@ -57,9 +57,10 @@ Deno.serve(async (req) => {
     const { data: authData, error: authError } = await userClient.auth.getUser(token);
     if (authError || !authData.user) return fail("invalid_session", 401);
     const userId = authData.user.id;
-    if (!(await hasEntitlement(userId, "github_sync"))) return fail("github_sync_entitlement_required", 403);
     const body = req.method === "POST" ? await req.json().catch(() => ({})) : {};
     const action = String(body.action ?? requestUrl.searchParams.get("action") ?? "");
+    // Revocation must remain available after an entitlement expires.
+    if (action !== "revoke" && !(await hasEntitlement(userId, "github_sync"))) return fail("github_sync_entitlement_required", 403);
 
     if (action === "start") {
       const stateBytes = crypto.getRandomValues(new Uint8Array(32));
@@ -154,13 +155,13 @@ Deno.serve(async (req) => {
       if (!releaseResponse.ok) return fail("github_release_unavailable", 502);
       const release = await releaseResponse.json();
       const asset = (release.assets ?? []).find((candidate: any) => candidate.name === assetName);
-      if (!asset || Number(asset.size) <= 0 || Number(asset.size) > 100 * 1024 * 1024) return fail("zip_asset_missing_or_too_large", 422);
+      if (!asset || Number(asset.size) <= 0 || Number(asset.size) > 50 * 1024 * 1024) return fail("zip_asset_missing_or_too_large", 422);
       const assetResponse = await fetch(`https://api.github.com/repos/${connection.repository_full_name}/releases/assets/${asset.id}`, {
         headers: { Accept: "application/octet-stream", Authorization: `Bearer ${githubToken}`, "X-GitHub-Api-Version": "2022-11-28" },
       });
       if (!assetResponse.ok) return fail("github_asset_download_failed", 502);
       const archive = new Uint8Array(await assetResponse.arrayBuffer());
-      if (archive.byteLength !== Number(asset.size) || archive.byteLength > 100 * 1024 * 1024) return fail("github_asset_size_mismatch", 422);
+      if (archive.byteLength !== Number(asset.size) || archive.byteLength > 50 * 1024 * 1024) return fail("github_asset_size_mismatch", 422);
       let zip: JSZip;
       try { zip = await JSZip.loadAsync(archive, { checkCRC32: true }); }
       catch { return fail("invalid_zip_archive", 422); }
@@ -180,7 +181,7 @@ Deno.serve(async (req) => {
           return fail("archive_contains_signing_or_secret_material", 422);
         const contents = await entry.async("uint8array");
         expandedBytes += contents.byteLength;
-        if (expandedBytes > 250 * 1024 * 1024) return fail("expanded_archive_too_large", 422);
+        if (expandedBytes > 100 * 1024 * 1024) return fail("expanded_archive_too_large", 422);
         manifest.push({ path, size: contents.byteLength });
         if (manifest.length > 10000) return fail("archive_contains_too_many_files", 422);
       }
@@ -191,9 +192,9 @@ Deno.serve(async (req) => {
       const digest = await crypto.subtle.digest("SHA-256", archive);
       const sha256 = Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, "0")).join("");
       const storagePath = `${userId}/${item.slug}/${version}.zip`;
-      const { error: uploadError } = await admin.storage.from("store-uploads").upload(storagePath, archive, { contentType: "application/zip", upsert: false });
+      const { error: uploadError } = await userClient.storage.from("store-uploads").upload(storagePath, archive, { contentType: "application/zip", upsert: false });
       if (uploadError) return fail("store_payload_upload_failed", 503);
-      const { data: inserted, error: insertError } = await admin.from("store_item_versions").insert({
+      const { data: inserted, error: insertError } = await userClient.from("store_item_versions").insert({
         item_id: item.id, version, version_code: versionCode, storage_path: storagePath,
         size_bytes: archive.byteLength, sha256, file_count: manifest.length, screenshot_paths: [],
         file_manifest: JSON.stringify(manifest), status: "pending", submitter_id: userId,
@@ -237,7 +238,7 @@ Deno.serve(async (req) => {
       const ids = (connections ?? []).map((c: any) => c.id);
       if (ids.length === 0) return json({ connections: [], snapshots: [] });
       const { data: snapshots, error: snapshotError } = await admin.from("cf_github_release_snapshots")
-        .select("id,connection_id,github_release_id,tag_name,release_name,html_url,approval_status")
+        .select("id,connection_id,github_release_id,tag_name,release_name,html_url,approval_status,store_item_version_id")
         .in("connection_id", ids).order("imported_at", { ascending: false }).limit(200);
       if (snapshotError) return fail("github_snapshots_unavailable", 503);
       return json({ connections, snapshots });

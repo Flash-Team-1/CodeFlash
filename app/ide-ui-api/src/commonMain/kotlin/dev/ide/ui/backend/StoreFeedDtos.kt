@@ -497,7 +497,7 @@ data class UiPublisherTeamAuditEntry(val id: String, val actorId: String?, val t
 data class UiVerifiedCollectionItem(val projectId: String, val position: Int)
 data class UiGitHubRepository(val id: Long, val fullName: String, val isPrivate: Boolean, val htmlUrl: String, val defaultBranch: String)
 data class UiGitHubConnection(val id: String, val repositoryFullName: String, val status: String, val lastSyncedAt: String?)
-data class UiGitHubReleaseSnapshot(val id: String, val connectionId: String, val githubReleaseId: Long, val tagName: String, val releaseName: String, val htmlUrl: String, val approvalStatus: String)
+data class UiGitHubReleaseSnapshot(val id: String, val connectionId: String, val githubReleaseId: Long, val tagName: String, val releaseName: String, val htmlUrl: String, val approvalStatus: String, val preparedVersionId: String? = null)
 
 data class UiProjectOwnershipClaim(
     val id: String, val projectId: String, val status: String,

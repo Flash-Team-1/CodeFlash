@@ -149,7 +149,7 @@ data class PublisherTeamAuditEntry(val id: String, val actorId: String?, val tar
 data class VerifiedCollectionItem(val projectId: String, val position: Int)
 data class GitHubRepository(val id: Long, val fullName: String, val isPrivate: Boolean, val htmlUrl: String, val defaultBranch: String)
 data class GitHubConnection(val id: String, val repositoryFullName: String, val status: String, val lastSyncedAt: String?)
-data class GitHubReleaseSnapshot(val id: String, val connectionId: String, val githubReleaseId: Long, val tagName: String, val releaseName: String, val htmlUrl: String, val approvalStatus: String)
+data class GitHubReleaseSnapshot(val id: String, val connectionId: String, val githubReleaseId: Long, val tagName: String, val releaseName: String, val htmlUrl: String, val approvalStatus: String, val preparedVersionId: String? = null)
 
 /** A project ownership claim and its review status. */
 data class ProjectOwnershipClaim(

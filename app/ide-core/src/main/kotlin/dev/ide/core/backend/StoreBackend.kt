@@ -956,7 +956,7 @@ internal class StoreBackend(
     }
     override suspend fun githubReleaseSnapshots(connectionId: String): List<dev.ide.ui.backend.UiGitHubReleaseSnapshot> = withContext(storeIo) {
         when (val r = verifiedPlusService.githubReleaseSnapshots(connectionId)) {
-            is dev.ide.store.StoreResult.Ok -> r.value.map { dev.ide.ui.backend.UiGitHubReleaseSnapshot(it.id,it.connectionId,it.githubReleaseId,it.tagName,it.releaseName,it.htmlUrl,it.approvalStatus) }
+            is dev.ide.store.StoreResult.Ok -> r.value.map { dev.ide.ui.backend.UiGitHubReleaseSnapshot(it.id,it.connectionId,it.githubReleaseId,it.tagName,it.releaseName,it.htmlUrl,it.approvalStatus,it.preparedVersionId) }
             else -> emptyList()
         }
     }
