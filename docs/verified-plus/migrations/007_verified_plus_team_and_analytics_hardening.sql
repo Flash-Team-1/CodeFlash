@@ -68,8 +68,9 @@ create or replace function public.cf_respond_team_invitation(p_invitation_id uui
 returns boolean language plpgsql security definer
 set search_path = public, pg_temp
 as $team_invitation_response$
-declare v_invite public.cf_publisher_team_invitations%rowtype;
-declare v_owner uuid;
+declare
+    v_invite public.cf_publisher_team_invitations%rowtype;
+    v_owner uuid;
 begin
     if auth.uid() is null then raise exception 'authentication_required' using errcode = '42501'; end if;
     select * into v_invite from public.cf_publisher_team_invitations
