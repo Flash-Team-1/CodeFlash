@@ -17,7 +17,7 @@ jobs:
         with:
           version: latest
       - name: Initialize local Supabase config
-        run: supabase init
+        run: supabase init --force
       - name: Prepare isolated migration chain
         run: python3 scripts/prepare_verified_plus_local_db.py
       - name: Start local Supabase
