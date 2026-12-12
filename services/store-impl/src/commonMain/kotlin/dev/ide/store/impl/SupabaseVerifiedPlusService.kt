@@ -5,6 +5,7 @@ import dev.ide.store.PublisherAnalytics
 import dev.ide.store.PublisherExclusivePost
 import dev.ide.store.ProjectOwnershipClaim
 import dev.ide.store.PublisherTeam
+import dev.ide.store.PublisherTeamInvitation
 import dev.ide.store.VerifiedCollection
 import dev.ide.store.PublisherAnnouncement
 import dev.ide.store.PublisherFeaturedItem
@@ -441,6 +442,83 @@ class SupabaseVerifiedPlusService(
                     name = JsonReader.str(row, "name") ?: "",
                     slug = JsonReader.str(row, "slug") ?: "",
                     role = "owner",
+                )
+            })
+            is StoreResult.Unavailable -> StoreResult.Unavailable(result.reason)
+            is StoreResult.Failed -> StoreResult.Failed(result.message, result.status)
+        }
+    }
+
+
+    override fun createPublisherTeam(name: String, slug: String): StoreResult<String> {
+        val cleanName = name.trim()
+        val cleanSlug = slug.trim().lowercase()
+        if (cleanName.length !in 2..80 || !cleanSlug.matches(Regex("^[a-z0-9][a-z0-9-]{1,48}[a-z0-9]$")))
+            return StoreResult.Failed("Team name or slug is invalid")
+        val userId = session.current()?.userId ?: return StoreResult.Failed("Sign in to create a team", 401)
+        val token = session.bearer() ?: return StoreResult.Failed("Your session has expired", 401)
+        val body = "{\"name\":" + SupabaseStoreSource.jsonStr(cleanName) +
+            ",\"slug\":" + SupabaseStoreSource.jsonStr(cleanSlug) +
+            ",\"owner_id\":" + SupabaseStoreSource.jsonStr(userId) + "}"
+        return when (val result = request("POST", "/rest/v1/cf_publisher_teams?select=id", body, token,
+            headers = mapOf("Prefer" to "return=representation"))) {
+            is StoreResult.Ok -> JsonReader.str(JsonReader.arr(JsonReader.parseOrNull(result.value)).firstOrNull(), "id")
+                ?.let { StoreResult.Ok(it) } ?: StoreResult.Failed("Team was created but no id was returned")
+            is StoreResult.Unavailable -> StoreResult.Unavailable(result.reason)
+            is StoreResult.Failed -> StoreResult.Failed(result.message, result.status)
+        }
+    }
+
+    override fun teamInvitations(): StoreResult<List<PublisherTeamInvitation>> {
+        val token = session.bearer() ?: return StoreResult.Failed("Sign in to view team invitations", 401)
+        return when (val result = request("GET",
+            "/rest/v1/cf_publisher_team_invitations?select=id,team_id,invited_user_id,role,status,created_at&order=created_at.desc",
+            null, token)) {
+            is StoreResult.Ok -> StoreResult.Ok(JsonReader.arr(JsonReader.parseOrNull(result.value)).mapNotNull { row ->
+                PublisherTeamInvitation(
+                    id = JsonReader.str(row, "id") ?: return@mapNotNull null,
+                    teamId = JsonReader.str(row, "team_id") ?: return@mapNotNull null,
+                    invitedUserId = JsonReader.str(row, "invited_user_id") ?: return@mapNotNull null,
+                    role = JsonReader.str(row, "role") ?: "developer",
+                    status = JsonReader.str(row, "status") ?: "pending",
+                    createdAt = JsonReader.str(row, "created_at") ?: "",
+                )
+            })
+            is StoreResult.Unavailable -> StoreResult.Unavailable(result.reason)
+            is StoreResult.Failed -> StoreResult.Failed(result.message, result.status)
+        }
+    }
+
+    override fun addVerifiedCollectionItem(collectionId: String, projectId: String, position: Int): StoreResult<Unit> {
+        if (projectId.isBlank() || projectId.length > 160 || position !in 0..100)
+            return StoreResult.Failed("Invalid collection item")
+        val token = session.bearer() ?: return StoreResult.Failed("Sign in to edit collections", 401)
+        val body = "{\"collection_id\":" + SupabaseStoreSource.jsonStr(collectionId) +
+            ",\"project_id\":" + SupabaseStoreSource.jsonStr(projectId.trim()) +
+            ",\"position\":" + position + "}"
+        return unit(request("POST", "/rest/v1/cf_verified_collection_items", body, token,
+            headers = mapOf("Prefer" to "resolution=merge-duplicates,return=minimal")))
+    }
+
+    override fun removeVerifiedCollectionItem(collectionId: String, projectId: String): StoreResult<Unit> {
+        val token = session.bearer() ?: return StoreResult.Failed("Sign in to edit collections", 401)
+        return unit(request("DELETE", "/rest/v1/cf_verified_collection_items?collection_id=eq.$collectionId&project_id=eq.$projectId",
+            null, token, headers = mapOf("Prefer" to "return=minimal")))
+    }
+
+    override fun adminOwnershipClaims(): StoreResult<List<ProjectOwnershipClaim>> {
+        val token = session.bearer() ?: return StoreResult.Failed("Sign in to review ownership claims", 401)
+        return when (val result = request("GET",
+            "/rest/v1/cf_project_ownership_claims?select=id,project_id,evidence,status,created_at,reviewer_note&status=eq.pending&order=created_at.asc&limit=100",
+            null, token)) {
+            is StoreResult.Ok -> StoreResult.Ok(JsonReader.arr(JsonReader.parseOrNull(result.value)).mapNotNull { row ->
+                ProjectOwnershipClaim(
+                    id = JsonReader.str(row, "id") ?: return@mapNotNull null,
+                    projectId = JsonReader.str(row, "project_id") ?: "",
+                    status = JsonReader.str(row, "status") ?: "pending",
+                    createdAt = JsonReader.str(row, "created_at") ?: "",
+                    reviewerNote = JsonReader.str(row, "reviewer_note"),
+                    evidence = JsonReader.arr(JsonReader.obj(row)?.get("evidence")).mapNotNull { it as? String },
                 )
             })
             is StoreResult.Unavailable -> StoreResult.Unavailable(result.reason)
