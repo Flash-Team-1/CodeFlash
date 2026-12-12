@@ -60,7 +60,7 @@ require("/functions/v1/verified-plus-github" in kotlin and "githubApproveRelease
 studio = (ROOT / "app/ide-ui-screens/src/commonMain/kotlin/dev/ide/ui/screens/YouScreen.kt").read_text(encoding="utf-8")
 require("أعضاء الفريق" in studio and "سجل نشاط الفريق" in studio, "Publisher Studio must expose team roster and audit history")
 require("عناصر المجموعة المحددة" in studio and "reorderVerifiedCollectionItems" in studio, "Publisher Studio must expose collection item ordering")
-require("GitHub Integration" in studio and "مزامنة Releases" in studio and "موافقة" in studio, "Publisher Studio must expose GitHub release sync and review")
+require("GitHub Integration" in studio and "مزامنة Releases" in studio and "اعتماد الاستيراد" in studio and "إرسال إصدار ZIP لمراجعة المتجر" in studio, "Publisher Studio must expose GitHub release sync, approval and Store handoff")
 github_fn = (ROOT / "supabase/functions/verified-plus-github/index.ts").read_text(encoding="utf-8")
 require('action === "snapshots"' in github_fn, "GitHub function must return connections and release snapshots")
 require((ROOT / ".github/workflows/verified-plus-local-db.yml").exists(), "Local PostgreSQL/RLS workflow missing")
