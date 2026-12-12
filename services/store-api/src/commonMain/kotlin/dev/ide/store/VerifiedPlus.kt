@@ -143,6 +143,13 @@ data class PublisherTeam(val id: String, val name: String, val slug: String, val
 data class ProjectOwnershipClaim(
     val id: String, val projectId: String, val status: String,
     val createdAt: String, val reviewerNote: String? = null,
+    val evidence: List<String> = emptyList(),
+)
+
+data class PublisherExclusivePost(
+    val id: String, val title: String, val body: String, val audience: String,
+    val requiredFeature: String? = null, val teamId: String? = null,
+    val publishedAt: String? = null,
 )
 
 interface VerifiedPlusService {
@@ -191,17 +198,67 @@ interface VerifiedPlusService {
     fun featuredItems(): StoreResult<List<PublisherFeaturedItem>> =
         StoreResult.Unavailable("Featured content is not available in this build")
 
+    fun addFeaturedItem(itemType: String, itemId: String, position: Int): StoreResult<Unit> =
+        StoreResult.Unavailable("Featured content is not available in this build")
+
+    fun removeFeaturedItem(id: String): StoreResult<Unit> =
+        StoreResult.Unavailable("Featured content is not available in this build")
+
     fun publisherAnnouncements(): StoreResult<List<PublisherAnnouncement>> =
+        StoreResult.Unavailable("Publisher announcements are not available in this build")
+
+    fun savePublisherAnnouncement(
+        id: String?, title: String, body: String, linkUrl: String?, scheduledAt: String?,
+    ): StoreResult<Unit> =
+        StoreResult.Unavailable("Publisher announcements are not available in this build")
+
+    fun setPublisherAnnouncementActive(id: String, active: Boolean): StoreResult<Unit> =
         StoreResult.Unavailable("Publisher announcements are not available in this build")
 
     fun verifiedCollections(): StoreResult<List<VerifiedCollection>> =
         StoreResult.Unavailable("Verified collections are not available in this build")
 
+    fun createVerifiedCollection(title: String, description: String, visibility: String): StoreResult<String> =
+        StoreResult.Unavailable("Verified collections are not available in this build")
+
+    fun deleteVerifiedCollection(id: String): StoreResult<Unit> =
+        StoreResult.Unavailable("Verified collections are not available in this build")
+
     fun publisherTeams(): StoreResult<List<PublisherTeam>> =
         StoreResult.Unavailable("Team management is not available in this build")
 
+    fun inviteTeamMember(teamId: String, userId: String, role: String): StoreResult<String> =
+        StoreResult.Unavailable("Team management is not available in this build")
+
+    fun respondTeamInvitation(invitationId: String, accept: Boolean): StoreResult<Boolean> =
+        StoreResult.Unavailable("Team invitations are not available in this build")
+
+    fun removeTeamMember(teamId: String, userId: String): StoreResult<Boolean> =
+        StoreResult.Unavailable("Team management is not available in this build")
+
+    fun setTeamProject(teamId: String, projectId: String, permission: String): StoreResult<Unit> =
+        StoreResult.Unavailable("Team project management is not available in this build")
+
     fun ownershipClaims(): StoreResult<List<ProjectOwnershipClaim>> =
         StoreResult.Unavailable("Ownership claims are not available in this build")
+
+    fun submitOwnershipClaim(projectId: String, evidence: List<String>): StoreResult<String> =
+        StoreResult.Unavailable("Ownership claims are not available in this build")
+
+    fun reviewOwnershipClaim(id: String, approved: Boolean, note: String? = null): StoreResult<Unit> =
+        StoreResult.Unavailable("Ownership claim review is not available in this build")
+
+    fun exclusivePosts(): StoreResult<List<PublisherExclusivePost>> =
+        StoreResult.Unavailable("Exclusive posts are not available in this build")
+
+    fun saveExclusivePost(
+        id: String?, title: String, body: String, audience: String,
+        requiredFeature: String? = null, teamId: String? = null,
+    ): StoreResult<Unit> =
+        StoreResult.Unavailable("Exclusive posts are not available in this build")
+
+    fun deleteExclusivePost(id: String): StoreResult<Unit> =
+        StoreResult.Unavailable("Exclusive posts are not available in this build")
 
     companion object {
         val Unsupported: VerifiedPlusService = object : VerifiedPlusService {}
