@@ -484,6 +484,11 @@ data class UiVerifiedCollection(
     val id: String, val title: String, val description: String, val visibility: String,
 )
 
+data class UiPublisherTeamInvitation(
+    val id: String, val teamId: String, val invitedUserId: String,
+    val role: String, val status: String, val createdAt: String,
+)
+
 data class UiPublisherTeam(
     val id: String, val name: String, val slug: String, val role: String,
 )
