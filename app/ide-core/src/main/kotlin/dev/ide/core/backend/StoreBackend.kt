@@ -962,7 +962,7 @@ internal class StoreBackend(
     }
     override suspend fun syncGitHubReleases(connectionId: String): String? = withContext(storeIo) {
         when (val r = verifiedPlusService.githubSyncReleases(connectionId)) {
-            is dev.ide.store.StoreResult.Ok -> "Imported " + r.value + " release snapshots; publisher approval is still required."
+            is dev.ide.store.StoreResult.Ok -> null
             is dev.ide.store.StoreResult.Unavailable -> r.reason
             is dev.ide.store.StoreResult.Failed -> r.message
         }
@@ -976,7 +976,7 @@ internal class StoreBackend(
     }
     override suspend fun prepareGitHubStoreSubmission(connectionId: String, releaseId: Long, itemSlug: String, assetName: String): String? = withContext(storeIo) {
         when (val r = verifiedPlusService.githubPrepareStoreSubmission(connectionId,releaseId,itemSlug,assetName)) {
-            is dev.ide.store.StoreResult.Ok -> "تم إنشاء إصدار " + itemSlug + " " + assetName + " وإرساله إلى قائمة مراجعة المتجر."
+            is dev.ide.store.StoreResult.Ok -> null
             is dev.ide.store.StoreResult.Unavailable -> r.reason
             is dev.ide.store.StoreResult.Failed -> r.message
         }

@@ -1258,6 +1258,7 @@ private fun PublisherStudioPanel(backend: IdeBackend, isModerator: Boolean) {
                                     error = backend.store.syncGitHubReleases(connection.id)
                                     githubSnapshots = backend.store.githubReleaseSnapshots(connection.id)
                                     githubConnectionId = connection.id
+                                    if (error == null) notice = "تم استيراد الإصدارات كمسودات تنتظر مراجعتك."
                                     busy = false
                                 }
                             }) { Text("مزامنة Releases") }
@@ -1286,6 +1287,7 @@ private fun PublisherStudioPanel(backend: IdeBackend, isModerator: Boolean) {
                                                 busy = true
                                                 error = backend.store.prepareGitHubStoreSubmission(connection.id, snapshot.githubReleaseId, githubStoreItemSlug, githubAssetName)
                                                 githubSnapshots = backend.store.githubReleaseSnapshots(connection.id)
+                                                if (error == null) notice = "تم إرسال الإصدار إلى قائمة مراجعة المتجر."
                                                 busy = false
                                             }
                                         }) { Text("إرسال إصدار ZIP لمراجعة المتجر") }
