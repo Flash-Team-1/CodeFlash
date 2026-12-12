@@ -470,9 +470,10 @@ class SupabaseVerifiedPlusService(
     }
 
     override fun teamInvitations(): StoreResult<List<PublisherTeamInvitation>> {
-        val token = session.bearer() ?: return StoreResult.Failed("Sign in to view team invitations", 401)
+        val userId = session.current()?.userId ?: return StoreResult.Failed("Sign in to view team invitations", 401)
+        val token = session.bearer() ?: return StoreResult.Failed("Your session has expired", 401)
         return when (val result = request("GET",
-            "/rest/v1/cf_publisher_team_invitations?select=id,team_id,invited_user_id,role,status,created_at&order=created_at.desc",
+            "/rest/v1/cf_publisher_team_invitations?select=id,team_id,invited_user_id,role,status,created_at&invited_user_id=eq.$userId&order=created_at.desc",
             null, token)) {
             is StoreResult.Ok -> StoreResult.Ok(JsonReader.arr(JsonReader.parseOrNull(result.value)).mapNotNull { row ->
                 PublisherTeamInvitation(
