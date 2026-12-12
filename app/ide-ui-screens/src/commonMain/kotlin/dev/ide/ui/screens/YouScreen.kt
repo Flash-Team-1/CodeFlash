@@ -925,6 +925,7 @@ private fun PublisherStudioPanel(backend: IdeBackend, isModerator: Boolean) {
     var itemType by rememberSaveable { mutableStateOf("project") }
     var itemId by rememberSaveable { mutableStateOf("") }
     var itemPosition by rememberSaveable { mutableStateOf("1") }
+    var editingAnnouncementId by rememberSaveable { mutableStateOf<String?>(null) }
     var announcementTitle by rememberSaveable { mutableStateOf("") }
     var announcementBody by rememberSaveable { mutableStateOf("") }
     var announcementLink by rememberSaveable { mutableStateOf("") }
@@ -934,6 +935,8 @@ private fun PublisherStudioPanel(backend: IdeBackend, isModerator: Boolean) {
     var teamId by rememberSaveable { mutableStateOf("") }
     var inviteUserId by rememberSaveable { mutableStateOf("") }
     var inviteRole by rememberSaveable { mutableStateOf("developer") }
+    var teamProjectId by rememberSaveable { mutableStateOf("") }
+    var teamPermission by rememberSaveable { mutableStateOf("read") }
     var claimProjectId by rememberSaveable { mutableStateOf("") }
     var claimEvidence by rememberSaveable { mutableStateOf("") }
     var postTitle by rememberSaveable { mutableStateOf("") }
@@ -1050,9 +1053,9 @@ private fun PublisherStudioPanel(backend: IdeBackend, isModerator: Boolean) {
                 Button(enabled = !busy && announcementTitle.isNotBlank() && announcementBody.isNotBlank(), onClick = {
                     busy = true
                     scope.launch {
-                        error = backend.store.savePublisherAnnouncement(null,announcementTitle,announcementBody,announcementLink.ifBlank { null },null)
+                        error = backend.store.savePublisherAnnouncement(editingAnnouncementId,announcementTitle,announcementBody,announcementLink.ifBlank { null },null)
                         busy = false; announcements = backend.store.publisherAnnouncements()
-                        if (error == null) { notice = "تم حفظ الإعلان كمسودة."; announcementTitle = ""; announcementBody = ""; announcementLink = "" }
+                        if (error == null) { notice = "تم حفظ الإعلان كمسودة."; editingAnnouncementId = null; announcementTitle = ""; announcementBody = ""; announcementLink = "" }
                     }
                 }, modifier = Modifier.fillMaxWidth()) { Text("حفظ إعلان") }
                 announcements.forEach { a ->
@@ -1061,6 +1064,13 @@ private fun PublisherStudioPanel(backend: IdeBackend, isModerator: Boolean) {
                             Text(a.title, color = c.onSurface)
                             Text(if (a.publishedAt != null && a.disabledAt == null) "منشور" else "مسودة/متوقف", color = c.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
                         }
+                        TextButton(onClick = {
+                            editingAnnouncementId = a.id
+                            announcementTitle = a.title
+                            announcementBody = a.body
+                            announcementLink = a.linkUrl.orEmpty()
+                            notice = "تعديل الإعلان المحدد."
+                        }) { Text("تعديل") }
                         TextButton(onClick = { scope.launch {
                             error = backend.store.setPublisherAnnouncementActive(a.id, a.publishedAt == null || a.disabledAt != null)
                             announcements = backend.store.publisherAnnouncements()
@@ -1112,7 +1122,7 @@ private fun PublisherStudioPanel(backend: IdeBackend, isModerator: Boolean) {
                     scope.launch {
                         error = backend.store.createPublisherTeam(teamName,teamSlug)
                         busy = false; teams = backend.store.publisherTeams()
-                        if (error == null) { notice = "تم إنشاء الفريق."; teamName = ""; teamSlug = "" }
+                        if (error == null) { notice = "تم إنشاء الفريق."; teamName = ""; teamSlug = ""; teamId = teams.firstOrNull()?.id.orEmpty() }
                     }
                 }, modifier = Modifier.fillMaxWidth()) { Text("إنشاء فريق") }
                 OutlinedTextField(teamId, { teamId = it }, Modifier.fillMaxWidth(), label = { Text("Team UUID") }, singleLine = true)
@@ -1125,6 +1135,18 @@ private fun PublisherStudioPanel(backend: IdeBackend, isModerator: Boolean) {
                     busy = true
                     scope.launch { error = backend.store.invitePublisherTeamMember(teamId,inviteUserId,inviteRole); busy = false; if (error == null) notice = "تم إرسال الدعوة." }
                 }, modifier = Modifier.fillMaxWidth()) { Text("دعوة عضو") }
+                OutlinedTextField(teamProjectId, { teamProjectId = it }, Modifier.fillMaxWidth(), label = { Text("Project ID للفريق") }, singleLine = true)
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf("read","release","manage").forEach { p -> OutlinedButton(onClick = { teamPermission = p }) { Text(if (teamPermission == p) "✓ " + p else p) } }
+                }
+                Button(enabled = !busy && teamId.isNotBlank() && teamProjectId.isNotBlank(), onClick = {
+                    busy = true
+                    scope.launch {
+                        error = backend.store.setPublisherTeamProject(teamId,teamProjectId,teamPermission)
+                        busy = false
+                        if (error == null) { notice = "تم تحديث صلاحية المشروع."; teamProjectId = "" }
+                    }
+                }, modifier = Modifier.fillMaxWidth()) { Text("ربط مشروع بالفريق") }
                 teamInvitations.filter { it.status == "pending" }.forEach { invitation ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("دعوة فريق: " + invitation.teamId + " · " + invitation.role, Modifier.weight(1f), color = c.onSurface, style = MaterialTheme.typography.bodySmall)
