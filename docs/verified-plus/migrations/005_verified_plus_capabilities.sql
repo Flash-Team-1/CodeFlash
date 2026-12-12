@@ -2,6 +2,9 @@
 -- Apply after migrations 001-004 in STAGING. Review existing auth/store schema first.
 begin;
 
+create schema if not exists extensions;
+create extension if not exists pgcrypto with schema extensions;
+
 -- Follow relationships are explicit and private; this avoids guessing at the app's existing
 -- social-follow schema while giving exclusive-post audience checks a safe source.
 create table if not exists public.cf_publisher_followers (
@@ -82,9 +85,9 @@ begin
        (p_expires_at <= now() or p_expires_at > now() + interval '1 year') then
         raise exception 'invalid_api_key_expiry' using errcode = '22023';
     end if;
-    v_secret := 'cfp_' || encode(gen_random_bytes(32), 'hex');
+    v_secret := 'cfp_' || encode(extensions.gen_random_bytes(32), 'hex');
     insert into public.cf_publisher_api_keys(user_id, name, key_hash, scopes, expires_at)
-    values (v_user, trim(p_name), encode(digest(v_secret, 'sha256'), 'hex'), v_scopes, p_expires_at)
+    values (v_user, trim(p_name), encode(extensions.digest(v_secret, 'sha256'), 'hex'), v_scopes, p_expires_at)
     returning cf_publisher_api_keys.id into v_id;
     return query select v_id, v_secret, trim(p_name), v_scopes, p_expires_at;
 end;
@@ -260,7 +263,7 @@ begin
         publisher_id,event_key,event_type,project_id,actor_hash
     ) values (
         p_publisher_id,p_event_key,p_event_type,p_project_id,
-        encode(digest(p_install_fingerprint,'sha256'),'hex')
+        encode(extensions.digest(p_install_fingerprint,'sha256'),'hex')
     ) on conflict (publisher_id,event_key) do nothing;
     return found;
 end;
