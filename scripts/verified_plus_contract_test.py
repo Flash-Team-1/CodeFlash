@@ -43,6 +43,10 @@ for fn in ["verified-plus-analytics/index.ts", "verified-plus-api/index.ts", "ve
         source = path.read_text(encoding="utf-8")
         require("SUPABASE_SERVICE_ROLE_KEY" in source, f"{fn} must use server-side service role")
         require("Deno.serve" in source, f"{fn} does not register an HTTP handler")
+        if fn == "verified-plus-github/index.ts":
+            require("oauthConfigured()" in source and "github_oauth_not_configured" in source, "GitHub OAuth must fail closed with a clear configuration response")
+        if fn == "verified-plus-maintenance/index.ts":
+            require("maintenance_not_configured" in source, "Maintenance must fail closed when its secret is missing")
         require('npm:@supabase/supabase-js@2.120.0' in source, f"{fn} must pin supabase-js to an exact version")
 
 github = (ROOT / "supabase/functions/verified-plus-github/index.ts").read_text(encoding="utf-8")

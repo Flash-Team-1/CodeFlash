@@ -6,8 +6,11 @@ const url = env("SUPABASE_URL");
 const anonKey = env("SUPABASE_ANON_KEY");
 const serviceKey = env("SUPABASE_SERVICE_ROLE_KEY");
 const admin = createClient(url, serviceKey, { auth: { persistSession: false } });
-const redirectUri = env("GITHUB_REDIRECT_URI");
-const appReturnUrl = env("CODEFLASH_GITHUB_RETURN_URL");
+const redirectUri = Deno.env.get("GITHUB_REDIRECT_URI") ?? "";
+const appReturnUrl = Deno.env.get("CODEFLASH_GITHUB_RETURN_URL") ?? "";
+function oauthConfigured(): boolean {
+  return Boolean(redirectUri && appReturnUrl && Deno.env.get("GITHUB_CLIENT_ID") && Deno.env.get("GITHUB_CLIENT_SECRET"));
+}
 
 async function hasEntitlement(userId: string, featureKey: string): Promise<boolean> {
   const { data, error } = await admin.from("cf_publisher_entitlements")
@@ -33,6 +36,7 @@ Deno.serve(async (req) => {
     const requestUrl = new URL(req.url);
     // GitHub redirects here with code/state. The one-time state is consumed atomically.
     if (req.method === "GET" && requestUrl.searchParams.has("code")) {
+      if (!oauthConfigured()) return fail("github_oauth_not_configured", 503);
       const code = requestUrl.searchParams.get("code") ?? "";
       const state = requestUrl.searchParams.get("state") ?? "";
       if (!code || !state || state.length > 256) return Response.redirect(`${appReturnUrl}?github=error&reason=invalid_callback`, 303);
@@ -63,6 +67,7 @@ Deno.serve(async (req) => {
     if (action !== "revoke" && !(await hasEntitlement(userId, "github_sync"))) return fail("github_sync_entitlement_required", 403);
 
     if (action === "start") {
+      if (!oauthConfigured()) return fail("github_oauth_not_configured", 503);
       const stateBytes = crypto.getRandomValues(new Uint8Array(32));
       const state = btoa(String.fromCharCode(...stateBytes)).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
       const { error } = await admin.from("cf_github_oauth_states").insert({ state_hash: await sha256(state), user_id: userId, expires_at: new Date(Date.now() + 10 * 60_000).toISOString() });

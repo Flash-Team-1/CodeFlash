@@ -2,7 +2,7 @@ import { createClient } from "npm:@supabase/supabase-js@2.120.0";
 import { env, fail, json } from "../_shared/http.ts";
 
 const admin = createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"), { auth: { persistSession: false } });
-const cronSecret = env("VERIFIED_PLUS_MAINTENANCE_SECRET");
+const cronSecret = Deno.env.get("VERIFIED_PLUS_MAINTENANCE_SECRET") ?? "";
 
 Deno.serve(async (req) => {
   if (req.method !== "POST") return fail("method_not_allowed", 405);
