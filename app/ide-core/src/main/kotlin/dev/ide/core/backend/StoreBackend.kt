@@ -732,6 +732,167 @@ internal class StoreBackend(
             }
         }
 
+
+    override suspend fun publisherApiKeys(): List<dev.ide.ui.backend.UiPublisherApiKey> = withContext(storeIo) {
+        when (val r = verifiedPlusService.publisherApiKeys()) {
+            is dev.ide.store.StoreResult.Ok -> r.value.map { dev.ide.ui.backend.UiPublisherApiKey(it.id,it.name,it.scopes,it.lastUsedAt,it.expiresAt,it.revokedAt,it.createdAt) }
+            else -> emptyList()
+        }
+    }
+    override suspend fun createPublisherApiKey(name: String, scopes: List<String>, expiresAt: String?): dev.ide.ui.backend.UiCreatedPublisherApiKey? = withContext(storeIo) {
+        when (val r = verifiedPlusService.createPublisherApiKey(name,scopes,expiresAt)) {
+            is dev.ide.store.StoreResult.Ok -> r.value.let { dev.ide.ui.backend.UiCreatedPublisherApiKey(it.id,it.secret,it.name,it.scopes,it.expiresAt) }
+            else -> null
+        }
+    }
+    override suspend fun revokePublisherApiKey(id: String): String? = withContext(storeIo) {
+        when (val r = verifiedPlusService.revokePublisherApiKey(id)) {
+            is dev.ide.store.StoreResult.Ok -> if (r.value) null else "API key was not active"
+            is dev.ide.store.StoreResult.Unavailable -> r.reason
+            is dev.ide.store.StoreResult.Failed -> r.message
+        }
+    }
+
+    override suspend fun publisherFeaturedItems(): List<dev.ide.ui.backend.UiPublisherFeaturedItem> = withContext(storeIo) {
+        when (val r = verifiedPlusService.featuredItems()) {
+            is dev.ide.store.StoreResult.Ok -> r.value.map { dev.ide.ui.backend.UiPublisherFeaturedItem(it.id,it.itemType,it.itemId,it.position) }
+            else -> emptyList()
+        }
+    }
+    override suspend fun addPublisherFeaturedItem(itemType: String, itemId: String, position: Int): String? = withContext(storeIo) {
+        when (val r = verifiedPlusService.addFeaturedItem(itemType,itemId,position)) {
+            is dev.ide.store.StoreResult.Ok -> null
+            is dev.ide.store.StoreResult.Unavailable -> r.reason
+            is dev.ide.store.StoreResult.Failed -> r.message
+        }
+    }
+    override suspend fun removePublisherFeaturedItem(id: String): String? = withContext(storeIo) {
+        when (val r = verifiedPlusService.removeFeaturedItem(id)) {
+            is dev.ide.store.StoreResult.Ok -> null
+            is dev.ide.store.StoreResult.Unavailable -> r.reason
+            is dev.ide.store.StoreResult.Failed -> r.message
+        }
+    }
+
+    override suspend fun publisherAnnouncements(): List<dev.ide.ui.backend.UiPublisherAnnouncement> = withContext(storeIo) {
+        when (val r = verifiedPlusService.publisherAnnouncements()) {
+            is dev.ide.store.StoreResult.Ok -> r.value.map { dev.ide.ui.backend.UiPublisherAnnouncement(it.id,it.title,it.body,it.linkUrl,it.scheduledAt,it.publishedAt,it.disabledAt) }
+            else -> emptyList()
+        }
+    }
+    override suspend fun savePublisherAnnouncement(id: String?, title: String, body: String, linkUrl: String?, scheduledAt: String?): String? = withContext(storeIo) {
+        when (val r = verifiedPlusService.savePublisherAnnouncement(id,title,body,linkUrl,scheduledAt)) {
+            is dev.ide.store.StoreResult.Ok -> null
+            is dev.ide.store.StoreResult.Unavailable -> r.reason
+            is dev.ide.store.StoreResult.Failed -> r.message
+        }
+    }
+    override suspend fun setPublisherAnnouncementActive(id: String, active: Boolean): String? = withContext(storeIo) {
+        when (val r = verifiedPlusService.setPublisherAnnouncementActive(id,active)) {
+            is dev.ide.store.StoreResult.Ok -> null
+            is dev.ide.store.StoreResult.Unavailable -> r.reason
+            is dev.ide.store.StoreResult.Failed -> r.message
+        }
+    }
+
+    override suspend fun verifiedCollections(): List<dev.ide.ui.backend.UiVerifiedCollection> = withContext(storeIo) {
+        when (val r = verifiedPlusService.verifiedCollections()) {
+            is dev.ide.store.StoreResult.Ok -> r.value.map { dev.ide.ui.backend.UiVerifiedCollection(it.id,it.title,it.description,it.visibility) }
+            else -> emptyList()
+        }
+    }
+    override suspend fun createVerifiedCollection(title: String, description: String, visibility: String): String? = withContext(storeIo) {
+        when (val r = verifiedPlusService.createVerifiedCollection(title,description,visibility)) {
+            is dev.ide.store.StoreResult.Ok -> null
+            is dev.ide.store.StoreResult.Unavailable -> r.reason
+            is dev.ide.store.StoreResult.Failed -> r.message
+        }
+    }
+    override suspend fun deleteVerifiedCollection(id: String): String? = withContext(storeIo) {
+        when (val r = verifiedPlusService.deleteVerifiedCollection(id)) {
+            is dev.ide.store.StoreResult.Ok -> null
+            is dev.ide.store.StoreResult.Unavailable -> r.reason
+            is dev.ide.store.StoreResult.Failed -> r.message
+        }
+    }
+
+    override suspend fun publisherTeams(): List<dev.ide.ui.backend.UiPublisherTeam> = withContext(storeIo) {
+        when (val r = verifiedPlusService.publisherTeams()) {
+            is dev.ide.store.StoreResult.Ok -> r.value.map { dev.ide.ui.backend.UiPublisherTeam(it.id,it.name,it.slug,it.role) }
+            else -> emptyList()
+        }
+    }
+    override suspend fun invitePublisherTeamMember(teamId: String, userId: String, role: String): String? = withContext(storeIo) {
+        when (val r = verifiedPlusService.inviteTeamMember(teamId,userId,role)) {
+            is dev.ide.store.StoreResult.Ok -> null
+            is dev.ide.store.StoreResult.Unavailable -> r.reason
+            is dev.ide.store.StoreResult.Failed -> r.message
+        }
+    }
+    override suspend fun respondPublisherTeamInvitation(invitationId: String, accept: Boolean): String? = withContext(storeIo) {
+        when (val r = verifiedPlusService.respondTeamInvitation(invitationId,accept)) {
+            is dev.ide.store.StoreResult.Ok -> if (r.value) null else "Invitation was not updated"
+            is dev.ide.store.StoreResult.Unavailable -> r.reason
+            is dev.ide.store.StoreResult.Failed -> r.message
+        }
+    }
+    override suspend fun removePublisherTeamMember(teamId: String, userId: String): String? = withContext(storeIo) {
+        when (val r = verifiedPlusService.removeTeamMember(teamId,userId)) {
+            is dev.ide.store.StoreResult.Ok -> if (r.value) null else "Team member was not removed"
+            is dev.ide.store.StoreResult.Unavailable -> r.reason
+            is dev.ide.store.StoreResult.Failed -> r.message
+        }
+    }
+    override suspend fun setPublisherTeamProject(teamId: String, projectId: String, permission: String): String? = withContext(storeIo) {
+        when (val r = verifiedPlusService.setTeamProject(teamId,projectId,permission)) {
+            is dev.ide.store.StoreResult.Ok -> null
+            is dev.ide.store.StoreResult.Unavailable -> r.reason
+            is dev.ide.store.StoreResult.Failed -> r.message
+        }
+    }
+
+    override suspend fun publisherOwnershipClaims(): List<dev.ide.ui.backend.UiProjectOwnershipClaim> = withContext(storeIo) {
+        when (val r = verifiedPlusService.ownershipClaims()) {
+            is dev.ide.store.StoreResult.Ok -> r.value.map { dev.ide.ui.backend.UiProjectOwnershipClaim(it.id,it.projectId,it.status,it.createdAt,it.reviewerNote,it.evidence) }
+            else -> emptyList()
+        }
+    }
+    override suspend fun submitPublisherOwnershipClaim(projectId: String, evidence: List<String>): String? = withContext(storeIo) {
+        when (val r = verifiedPlusService.submitOwnershipClaim(projectId,evidence)) {
+            is dev.ide.store.StoreResult.Ok -> null
+            is dev.ide.store.StoreResult.Unavailable -> r.reason
+            is dev.ide.store.StoreResult.Failed -> r.message
+        }
+    }
+    override suspend fun reviewPublisherOwnershipClaim(id: String, approved: Boolean, note: String?): String? = withContext(storeIo) {
+        when (val r = verifiedPlusService.reviewOwnershipClaim(id,approved,note)) {
+            is dev.ide.store.StoreResult.Ok -> null
+            is dev.ide.store.StoreResult.Unavailable -> r.reason
+            is dev.ide.store.StoreResult.Failed -> r.message
+        }
+    }
+
+    override suspend fun publisherExclusivePosts(): List<dev.ide.ui.backend.UiPublisherExclusivePost> = withContext(storeIo) {
+        when (val r = verifiedPlusService.exclusivePosts()) {
+            is dev.ide.store.StoreResult.Ok -> r.value.map { dev.ide.ui.backend.UiPublisherExclusivePost(it.id,it.title,it.body,it.audience,it.requiredFeature,it.teamId,it.publishedAt) }
+            else -> emptyList()
+        }
+    }
+    override suspend fun savePublisherExclusivePost(id: String?, title: String, body: String, audience: String, requiredFeature: String?, teamId: String?): String? = withContext(storeIo) {
+        when (val r = verifiedPlusService.saveExclusivePost(id,title,body,audience,requiredFeature,teamId)) {
+            is dev.ide.store.StoreResult.Ok -> null
+            is dev.ide.store.StoreResult.Unavailable -> r.reason
+            is dev.ide.store.StoreResult.Failed -> r.message
+        }
+    }
+    override suspend fun deletePublisherExclusivePost(id: String): String? = withContext(storeIo) {
+        when (val r = verifiedPlusService.deleteExclusivePost(id)) {
+            is dev.ide.store.StoreResult.Ok -> null
+            is dev.ide.store.StoreResult.Unavailable -> r.reason
+            is dev.ide.store.StoreResult.Failed -> r.message
+        }
+    }
+
     // ---- your own profile ----
 
     override suspend fun myProfile(): dev.ide.ui.backend.UiMyProfile? = withContext(storeIo) {
