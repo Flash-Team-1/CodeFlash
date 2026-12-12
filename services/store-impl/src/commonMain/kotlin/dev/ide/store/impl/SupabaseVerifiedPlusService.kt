@@ -9,6 +9,9 @@ import dev.ide.store.PublisherTeamInvitation
 import dev.ide.store.PublisherTeamMember
 import dev.ide.store.PublisherTeamAuditEntry
 import dev.ide.store.VerifiedCollectionItem
+import dev.ide.store.GitHubRepository
+import dev.ide.store.GitHubConnection
+import dev.ide.store.GitHubReleaseSnapshot
 import dev.ide.store.PublisherTeamMember
 import dev.ide.store.PublisherTeamAuditEntry
 import dev.ide.store.VerifiedCollectionItem
@@ -734,6 +737,100 @@ class SupabaseVerifiedPlusService(
             is StoreResult.Unavailable -> StoreResult.Unavailable(result.reason)
             is StoreResult.Failed -> StoreResult.Failed(result.message, result.status)
         }
+    }
+
+    private fun githubAction(action: String, fields: String = ""): StoreResult<String> {
+        val token = session.bearer() ?: return StoreResult.Failed("Sign in to connect GitHub", 401)
+        val body = "{\"action\":" + SupabaseStoreSource.jsonStr(action) + fields + "}"
+        return request("POST", "/functions/v1/verified-plus-github", body, token)
+    }
+
+    override fun githubStartAuthorization(): StoreResult<String> = when (val result = githubAction("start")) {
+        is StoreResult.Ok -> JsonReader.str(JsonReader.parseOrNull(result.value), "authorization_url")
+            ?.let { StoreResult.Ok(it) } ?: StoreResult.Failed("GitHub authorization URL was not returned")
+        is StoreResult.Unavailable -> StoreResult.Unavailable(result.reason)
+        is StoreResult.Failed -> StoreResult.Failed(result.message, result.status)
+    }
+
+    override fun githubRepositories(): StoreResult<List<GitHubRepository>> = when (val result = githubAction("repositories")) {
+        is StoreResult.Ok -> StoreResult.Ok(JsonReader.arr(JsonReader.obj(JsonReader.parseOrNull(result.value))?.get("repositories")).mapNotNull { row ->
+            val obj = JsonReader.obj(row) ?: return@mapNotNull null
+            GitHubRepository(
+                id = (obj["id"] as? Number)?.toLong() ?: return@mapNotNull null,
+                fullName = JsonReader.str(row, "full_name") ?: return@mapNotNull null,
+                isPrivate = obj["private"] as? Boolean ?: false,
+                htmlUrl = JsonReader.str(row, "html_url") ?: "",
+                defaultBranch = JsonReader.str(row, "default_branch") ?: "main",
+            )
+        })
+        is StoreResult.Unavailable -> StoreResult.Unavailable(result.reason)
+        is StoreResult.Failed -> StoreResult.Failed(result.message, result.status)
+    }
+
+    override fun githubConnectRepository(repositoryId: Long, fullName: String): StoreResult<GitHubConnection> {
+        if (repositoryId <= 0 || !fullName.matches(Regex("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")))
+            return StoreResult.Failed("Invalid GitHub repository")
+        val fields = ",\"repository_id\":" + repositoryId + ",\"repository_full_name\":" + SupabaseStoreSource.jsonStr(fullName)
+        return when (val result = githubAction("connect", fields)) {
+            is StoreResult.Ok -> {
+                val row = JsonReader.obj(JsonReader.obj(JsonReader.parseOrNull(result.value))?.get("connection"))
+                val id = JsonReader.str(row, "id")
+                if (id == null) StoreResult.Failed("Repository connected but no connection id was returned")
+                else StoreResult.Ok(GitHubConnection(id, JsonReader.str(row,"repository_full_name") ?: fullName, JsonReader.str(row,"status") ?: "active", null))
+            }
+            is StoreResult.Unavailable -> StoreResult.Unavailable(result.reason)
+            is StoreResult.Failed -> StoreResult.Failed(result.message, result.status)
+        }
+    }
+
+    override fun githubConnections(): StoreResult<List<GitHubConnection>> = when (val result = githubAction("snapshots")) {
+        is StoreResult.Ok -> StoreResult.Ok(JsonReader.arr(JsonReader.obj(JsonReader.parseOrNull(result.value))?.get("connections")).mapNotNull { row ->
+            GitHubConnection(
+                id = JsonReader.str(row,"id") ?: return@mapNotNull null,
+                repositoryFullName = JsonReader.str(row,"repository_full_name") ?: "",
+                status = JsonReader.str(row,"status") ?: "active",
+                lastSyncedAt = JsonReader.str(row,"last_synced_at"),
+            )
+        })
+        is StoreResult.Unavailable -> StoreResult.Unavailable(result.reason)
+        is StoreResult.Failed -> StoreResult.Failed(result.message, result.status)
+    }
+
+    override fun githubReleaseSnapshots(connectionId: String): StoreResult<List<GitHubReleaseSnapshot>> = when (val result = githubAction("snapshots")) {
+        is StoreResult.Ok -> StoreResult.Ok(JsonReader.arr(JsonReader.obj(JsonReader.parseOrNull(result.value))?.get("snapshots")).mapNotNull { row ->
+            if (JsonReader.str(row,"connection_id") != connectionId) return@mapNotNull null
+            GitHubReleaseSnapshot(
+                id = JsonReader.str(row,"id") ?: return@mapNotNull null,
+                connectionId = connectionId,
+                githubReleaseId = (JsonReader.obj(row)?.get("github_release_id") as? Number)?.toLong() ?: return@mapNotNull null,
+                tagName = JsonReader.str(row,"tag_name") ?: "",
+                releaseName = JsonReader.str(row,"release_name") ?: "",
+                htmlUrl = JsonReader.str(row,"html_url") ?: "",
+                approvalStatus = JsonReader.str(row,"approval_status") ?: "pending",
+            )
+        })
+        is StoreResult.Unavailable -> StoreResult.Unavailable(result.reason)
+        is StoreResult.Failed -> StoreResult.Failed(result.message, result.status)
+    }
+
+    override fun githubSyncReleases(connectionId: String): StoreResult<Int> {
+        val fields = ",\"connection_id\":" + SupabaseStoreSource.jsonStr(connectionId)
+        return when (val result = githubAction("sync", fields)) {
+            is StoreResult.Ok -> StoreResult.Ok((JsonReader.obj(JsonReader.parseOrNull(result.value))?.get("imported") as? Number)?.toInt() ?: 0)
+            is StoreResult.Unavailable -> StoreResult.Unavailable(result.reason)
+            is StoreResult.Failed -> StoreResult.Failed(result.message, result.status)
+        }
+    }
+
+    override fun githubApproveRelease(connectionId: String, releaseId: Long): StoreResult<Unit> {
+        val fields = ",\"connection_id\":" + SupabaseStoreSource.jsonStr(connectionId) + ",\"release_id\":" + releaseId
+        return unit(githubAction("approve_release", fields))
+    }
+
+    override fun githubRevoke(): StoreResult<Boolean> = when (val result = githubAction("revoke")) {
+        is StoreResult.Ok -> StoreResult.Ok(JsonReader.obj(JsonReader.parseOrNull(result.value))?.get("revoked") as? Boolean ?: false)
+        is StoreResult.Unavailable -> StoreResult.Unavailable(result.reason)
+        is StoreResult.Failed -> StoreResult.Failed(result.message, result.status)
     }
 
     override fun ownershipClaims(): StoreResult<List<ProjectOwnershipClaim>> {

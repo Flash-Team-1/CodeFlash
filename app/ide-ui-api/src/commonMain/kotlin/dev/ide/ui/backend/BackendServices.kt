@@ -1457,6 +1457,14 @@ interface StoreService {
     suspend fun publisherTeamAudit(teamId: String): List<UiPublisherTeamAuditEntry> = emptyList()
     suspend fun verifiedCollectionItems(collectionId: String): List<UiVerifiedCollectionItem> = emptyList()
     suspend fun reorderVerifiedCollectionItems(collectionId: String, projectIds: List<String>): String? = "Collection ordering is not available"
+    suspend fun startGitHubAuthorization(): String? = null
+    suspend fun githubRepositories(): List<UiGitHubRepository> = emptyList()
+    suspend fun connectGitHubRepository(repositoryId: Long, fullName: String): String? = "GitHub integration is not available"
+    suspend fun githubConnections(): List<UiGitHubConnection> = emptyList()
+    suspend fun githubReleaseSnapshots(connectionId: String): List<UiGitHubReleaseSnapshot> = emptyList()
+    suspend fun syncGitHubReleases(connectionId: String): String? = "GitHub release sync is not available"
+    suspend fun approveGitHubRelease(connectionId: String, releaseId: Long): String? = "GitHub release approval is not available"
+    suspend fun revokeGitHub(): String? = "GitHub integration is not available"
 
     suspend fun publisherOwnershipClaims(): List<UiProjectOwnershipClaim> = emptyList()
     suspend fun adminPublisherOwnershipClaims(): List<UiProjectOwnershipClaim> = emptyList()

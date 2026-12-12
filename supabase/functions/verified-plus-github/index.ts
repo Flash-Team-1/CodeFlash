@@ -127,6 +127,19 @@ Deno.serve(async (req) => {
       return json({ approved: true, snapshot });
     }
 
+    if (action === "snapshots") {
+      const { data: connections, error: listError } = await admin.from("cf_github_connections")
+        .select("id,repository_full_name,status,last_synced_at").eq("user_id", userId).order("created_at", { ascending: false });
+      if (listError) return fail("github_connections_unavailable", 503);
+      const ids = (connections ?? []).map((c: any) => c.id);
+      if (ids.length === 0) return json({ connections: [], snapshots: [] });
+      const { data: snapshots, error: snapshotError } = await admin.from("cf_github_release_snapshots")
+        .select("id,connection_id,github_release_id,tag_name,release_name,html_url,approval_status")
+        .in("connection_id", ids).order("imported_at", { ascending: false }).limit(200);
+      if (snapshotError) return fail("github_snapshots_unavailable", 503);
+      return json({ connections, snapshots });
+    }
+
     if (action === "revoke") {
       const { error } = await admin.rpc("cf_revoke_github_oauth", { p_user_id: userId });
       if (error) return fail("github_revoke_failed", 503);

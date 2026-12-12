@@ -147,6 +147,9 @@ data class PublisherTeamInvitation(
 data class PublisherTeamMember(val userId: String, val role: String, val invitedBy: String?, val joinedAt: String?)
 data class PublisherTeamAuditEntry(val id: String, val actorId: String?, val targetUserId: String?, val action: String, val details: String, val createdAt: String)
 data class VerifiedCollectionItem(val projectId: String, val position: Int)
+data class GitHubRepository(val id: Long, val fullName: String, val isPrivate: Boolean, val htmlUrl: String, val defaultBranch: String)
+data class GitHubConnection(val id: String, val repositoryFullName: String, val status: String, val lastSyncedAt: String?)
+data class GitHubReleaseSnapshot(val id: String, val connectionId: String, val githubReleaseId: Long, val tagName: String, val releaseName: String, val htmlUrl: String, val approvalStatus: String)
 
 /** A project ownership claim and its review status. */
 data class ProjectOwnershipClaim(
@@ -264,6 +267,14 @@ interface VerifiedPlusService {
     fun teamAudit(teamId: String, limit: Int = 50): StoreResult<List<PublisherTeamAuditEntry>> = StoreResult.Unavailable("Team audit history is not available")
     fun verifiedCollectionItems(collectionId: String): StoreResult<List<VerifiedCollectionItem>> = StoreResult.Unavailable("Collection item listing is not available")
     fun reorderVerifiedCollectionItems(collectionId: String, projectIds: List<String>): StoreResult<Boolean> = StoreResult.Unavailable("Collection ordering is not available")
+    fun githubStartAuthorization(): StoreResult<String> = StoreResult.Unavailable("GitHub integration is not available")
+    fun githubRepositories(): StoreResult<List<GitHubRepository>> = StoreResult.Unavailable("GitHub repositories are not available")
+    fun githubConnectRepository(repositoryId: Long, fullName: String): StoreResult<GitHubConnection> = StoreResult.Unavailable("GitHub repository connection is not available")
+    fun githubConnections(): StoreResult<List<GitHubConnection>> = StoreResult.Unavailable("GitHub connections are not available")
+    fun githubReleaseSnapshots(connectionId: String): StoreResult<List<GitHubReleaseSnapshot>> = StoreResult.Unavailable("GitHub release snapshots are not available")
+    fun githubSyncReleases(connectionId: String): StoreResult<Int> = StoreResult.Unavailable("GitHub release sync is not available")
+    fun githubApproveRelease(connectionId: String, releaseId: Long): StoreResult<Unit> = StoreResult.Unavailable("GitHub release approval is not available")
+    fun githubRevoke(): StoreResult<Boolean> = StoreResult.Unavailable("GitHub disconnect is not available")
 
     fun ownershipClaims(): StoreResult<List<ProjectOwnershipClaim>> =
         StoreResult.Unavailable("Ownership claims are not available in this build")

@@ -928,6 +928,60 @@ internal class StoreBackend(
         }
     }
 
+    override suspend fun startGitHubAuthorization(): String? = withContext(storeIo) {
+        when (val r = verifiedPlusService.githubStartAuthorization()) {
+            is dev.ide.store.StoreResult.Ok -> r.value
+            is dev.ide.store.StoreResult.Unavailable -> null
+            is dev.ide.store.StoreResult.Failed -> r.message
+        }
+    }
+    override suspend fun githubRepositories(): List<dev.ide.ui.backend.UiGitHubRepository> = withContext(storeIo) {
+        when (val r = verifiedPlusService.githubRepositories()) {
+            is dev.ide.store.StoreResult.Ok -> r.value.map { dev.ide.ui.backend.UiGitHubRepository(it.id,it.fullName,it.isPrivate,it.htmlUrl,it.defaultBranch) }
+            else -> emptyList()
+        }
+    }
+    override suspend fun connectGitHubRepository(repositoryId: Long, fullName: String): String? = withContext(storeIo) {
+        when (val r = verifiedPlusService.githubConnectRepository(repositoryId,fullName)) {
+            is dev.ide.store.StoreResult.Ok -> null
+            is dev.ide.store.StoreResult.Unavailable -> r.reason
+            is dev.ide.store.StoreResult.Failed -> r.message
+        }
+    }
+    override suspend fun githubConnections(): List<dev.ide.ui.backend.UiGitHubConnection> = withContext(storeIo) {
+        when (val r = verifiedPlusService.githubConnections()) {
+            is dev.ide.store.StoreResult.Ok -> r.value.map { dev.ide.ui.backend.UiGitHubConnection(it.id,it.repositoryFullName,it.status,it.lastSyncedAt) }
+            else -> emptyList()
+        }
+    }
+    override suspend fun githubReleaseSnapshots(connectionId: String): List<dev.ide.ui.backend.UiGitHubReleaseSnapshot> = withContext(storeIo) {
+        when (val r = verifiedPlusService.githubReleaseSnapshots(connectionId)) {
+            is dev.ide.store.StoreResult.Ok -> r.value.map { dev.ide.ui.backend.UiGitHubReleaseSnapshot(it.id,it.connectionId,it.githubReleaseId,it.tagName,it.releaseName,it.htmlUrl,it.approvalStatus) }
+            else -> emptyList()
+        }
+    }
+    override suspend fun syncGitHubReleases(connectionId: String): String? = withContext(storeIo) {
+        when (val r = verifiedPlusService.githubSyncReleases(connectionId)) {
+            is dev.ide.store.StoreResult.Ok -> "Imported " + r.value + " release snapshots; publisher approval is still required."
+            is dev.ide.store.StoreResult.Unavailable -> r.reason
+            is dev.ide.store.StoreResult.Failed -> r.message
+        }
+    }
+    override suspend fun approveGitHubRelease(connectionId: String, releaseId: Long): String? = withContext(storeIo) {
+        when (val r = verifiedPlusService.githubApproveRelease(connectionId,releaseId)) {
+            is dev.ide.store.StoreResult.Ok -> null
+            is dev.ide.store.StoreResult.Unavailable -> r.reason
+            is dev.ide.store.StoreResult.Failed -> r.message
+        }
+    }
+    override suspend fun revokeGitHub(): String? = withContext(storeIo) {
+        when (val r = verifiedPlusService.githubRevoke()) {
+            is dev.ide.store.StoreResult.Ok -> if (r.value) null else "No GitHub connection was active"
+            is dev.ide.store.StoreResult.Unavailable -> r.reason
+            is dev.ide.store.StoreResult.Failed -> r.message
+        }
+    }
+
     override suspend fun publisherOwnershipClaims(): List<dev.ide.ui.backend.UiProjectOwnershipClaim> = withContext(storeIo) {
         when (val r = verifiedPlusService.ownershipClaims()) {
             is dev.ide.store.StoreResult.Ok -> r.value.map { dev.ide.ui.backend.UiProjectOwnershipClaim(it.id,it.projectId,it.status,it.createdAt,it.reviewerNote,it.evidence) }
