@@ -453,6 +453,11 @@ data class UiMyProfile(
 
 
 /** Safe publisher API key metadata; the one-time secret is never included in list DTOs. */
+data class UiPublisherAnalytics(
+    val profileViews: Long = 0, val projectViews: Long = 0,
+    val downloads: Long = 0, val uniqueDownloads: Long? = null,
+)
+
 data class UiPublisherApiKey(
     val id: String, val name: String, val scopes: List<String>,
     val lastUsedAt: String? = null, val expiresAt: String? = null,
