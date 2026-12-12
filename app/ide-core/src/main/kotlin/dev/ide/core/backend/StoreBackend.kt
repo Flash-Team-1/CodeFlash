@@ -733,6 +733,15 @@ internal class StoreBackend(
         }
 
 
+    override suspend fun publisherAnalytics(): dev.ide.ui.backend.UiPublisherAnalytics? = withContext(storeIo) {
+        when (val r = verifiedPlusService.publisherAnalytics("")) {
+            is dev.ide.store.StoreResult.Ok -> r.value.let {
+                dev.ide.ui.backend.UiPublisherAnalytics(it.profileViews,it.projectViews,it.downloads,it.uniqueDownloads)
+            }
+            else -> null
+        }
+    }
+
     override suspend fun publisherApiKeys(): List<dev.ide.ui.backend.UiPublisherApiKey> = withContext(storeIo) {
         when (val r = verifiedPlusService.publisherApiKeys()) {
             is dev.ide.store.StoreResult.Ok -> r.value.map { dev.ide.ui.backend.UiPublisherApiKey(it.id,it.name,it.scopes,it.lastUsedAt,it.expiresAt,it.revokedAt,it.createdAt) }
