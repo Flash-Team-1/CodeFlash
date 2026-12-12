@@ -1411,6 +1411,54 @@ interface StoreService {
     suspend fun adminRevokeVerifiedPlus(id: String, note: String? = null): String? =
         "Entitlement management is not available in this build"
 
+
+    // Publisher Studio tools. Every operation delegates to the authenticated, RLS-protected store service.
+    suspend fun publisherApiKeys(): List<UiPublisherApiKey> = emptyList()
+    suspend fun createPublisherApiKey(name: String, scopes: List<String>, expiresAt: String? = null): UiCreatedPublisherApiKey? = null
+    suspend fun revokePublisherApiKey(id: String): String? = "API key management is not available in this build"
+
+    suspend fun publisherFeaturedItems(): List<UiPublisherFeaturedItem> = emptyList()
+    suspend fun addPublisherFeaturedItem(itemType: String, itemId: String, position: Int): String? =
+        "Featured content is not available in this build"
+    suspend fun removePublisherFeaturedItem(id: String): String? =
+        "Featured content is not available in this build"
+
+    suspend fun publisherAnnouncements(): List<UiPublisherAnnouncement> = emptyList()
+    suspend fun savePublisherAnnouncement(id: String?, title: String, body: String, linkUrl: String?, scheduledAt: String?): String? =
+        "Publisher announcements are not available in this build"
+    suspend fun setPublisherAnnouncementActive(id: String, active: Boolean): String? =
+        "Publisher announcements are not available in this build"
+
+    suspend fun verifiedCollections(): List<UiVerifiedCollection> = emptyList()
+    suspend fun createVerifiedCollection(title: String, description: String, visibility: String): String? =
+        "Verified collections are not available in this build"
+    suspend fun deleteVerifiedCollection(id: String): String? =
+        "Verified collections are not available in this build"
+
+    suspend fun publisherTeams(): List<UiPublisherTeam> = emptyList()
+    suspend fun invitePublisherTeamMember(teamId: String, userId: String, role: String): String? =
+        "Team management is not available in this build"
+    suspend fun respondPublisherTeamInvitation(invitationId: String, accept: Boolean): String? =
+        "Team invitations are not available in this build"
+    suspend fun removePublisherTeamMember(teamId: String, userId: String): String? =
+        "Team management is not available in this build"
+    suspend fun setPublisherTeamProject(teamId: String, projectId: String, permission: String): String? =
+        "Team project management is not available in this build"
+
+    suspend fun publisherOwnershipClaims(): List<UiProjectOwnershipClaim> = emptyList()
+    suspend fun submitPublisherOwnershipClaim(projectId: String, evidence: List<String>): String? =
+        "Ownership claims are not available in this build"
+    suspend fun reviewPublisherOwnershipClaim(id: String, approved: Boolean, note: String? = null): String? =
+        "Ownership claim review is not available in this build"
+
+    suspend fun publisherExclusivePosts(): List<UiPublisherExclusivePost> = emptyList()
+    suspend fun savePublisherExclusivePost(
+        id: String?, title: String, body: String, audience: String,
+        requiredFeature: String? = null, teamId: String? = null,
+    ): String? = "Exclusive posts are not available in this build"
+    suspend fun deletePublisherExclusivePost(id: String): String? =
+        "Exclusive posts are not available in this build"
+
     // ---- ratings and reviews ----
 
     // ---- launch notification ----
