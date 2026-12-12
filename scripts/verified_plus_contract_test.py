@@ -29,7 +29,7 @@ require("cf_set_team_member_role" in sql and "cf_get_team_audit" in sql, "Team r
 require("cf_reorder_verified_collection_items" in sql, "Collection reorder RPC missing")
 require("cf_project_ownership_transfers" in sql, "Canonical ownership transfer history missing")
 require("update public.store_items set publisher_id" in sql and "update public.collab_projects set owner_id" in sql, "Ownership approval must update canonical project ownership")
-require("cf_publisher_analytics_ingest_limits" in sql and "event_count > 600" in sql, "Analytics ingestion must be rate-limited")
+require("cf_publisher_analytics_ingest_limits" in sql and "v_count > 600" in sql, "Analytics ingestion must be rate-limited")
 
 for fn in ["verified-plus-analytics/index.ts", "verified-plus-api/index.ts", "verified-plus-github/index.ts", "verified-plus-maintenance/index.ts"]:
     path = ROOT / "supabase/functions" / fn
