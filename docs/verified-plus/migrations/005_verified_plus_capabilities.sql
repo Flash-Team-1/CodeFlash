@@ -39,7 +39,7 @@ begin
       from public.cf_publisher_featured_items f
      where f.user_id = new.user_id and f.item_type = new.item_type
        and (tg_op = 'INSERT' or f.id <> new.id);
-    if v_count >= case when new.item_type = 'post' then 3 else 5 end then
+    if v_count >= (case when new.item_type = 'post' then 3 else 5 end) then
         raise exception 'featured_item_limit_reached' using errcode = '23514';
     end if;
     return new;
