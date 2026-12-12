@@ -1,4 +1,4 @@
-import { createClient } from "npm:@supabase/supabase-js@2";
+import { createClient } from "npm:@supabase/supabase-js@2.120.0";
 import { bearer, env, fail, json } from "../_shared/http.ts";
 
 const url = env("SUPABASE_URL");

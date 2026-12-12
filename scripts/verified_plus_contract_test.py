@@ -38,6 +38,7 @@ for fn in ["verified-plus-analytics/index.ts", "verified-plus-api/index.ts", "ve
         source = path.read_text(encoding="utf-8")
         require("SUPABASE_SERVICE_ROLE_KEY" in source, f"{fn} must use server-side service role")
         require("Deno.serve" in source, f"{fn} does not register an HTTP handler")
+        require('npm:@supabase/supabase-js@2.120.0' in source, f"{fn} must pin supabase-js to an exact version")
 
 github = (ROOT / "supabase/functions/verified-plus-github/index.ts").read_text(encoding="utf-8")
 require("cf_consume_github_oauth_state" in github, "OAuth callback must consume one-time state")
