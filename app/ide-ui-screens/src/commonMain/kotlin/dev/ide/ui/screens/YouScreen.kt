@@ -544,6 +544,7 @@ private fun YouPage(
         }
         item("verified-plus") {
             VerifiedPlusCard(backend, isModerator = profile.isModerator)
+            PublisherStudioPanel(backend)
         }
         item("verified-status") {
             VerifiedStatusCard(backend, profileVerified = profile.verified)
@@ -888,6 +889,248 @@ private fun VerifiedPlusCard(backend: IdeBackend, isModerator: Boolean) {
                 style = MaterialTheme.typography.labelSmall,
                 color = c.onSurfaceVariant,
             )
+        }
+    }
+}
+
+
+@Composable
+private fun PublisherStudioPanel(backend: IdeBackend) {
+    if (!backend.store.verifiedPlusAvailable()) return
+    val c = MaterialTheme.colorScheme
+    val scope = rememberCoroutineScope()
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var notice by remember { mutableStateOf<String?>(null) }
+    var analytics by remember { mutableStateOf<dev.ide.ui.backend.UiPublisherAnalytics?>(null) }
+    var keys by remember { mutableStateOf<List<dev.ide.ui.backend.UiPublisherApiKey>>(emptyList()) }
+    var featured by remember { mutableStateOf<List<dev.ide.ui.backend.UiPublisherFeaturedItem>>(emptyList()) }
+    var announcements by remember { mutableStateOf<List<dev.ide.ui.backend.UiPublisherAnnouncement>>(emptyList()) }
+    var collections by remember { mutableStateOf<List<dev.ide.ui.backend.UiVerifiedCollection>>(emptyList()) }
+    var teams by remember { mutableStateOf<List<dev.ide.ui.backend.UiPublisherTeam>>(emptyList()) }
+    var claims by remember { mutableStateOf<List<dev.ide.ui.backend.UiProjectOwnershipClaim>>(emptyList()) }
+    var posts by remember { mutableStateOf<List<dev.ide.ui.backend.UiPublisherExclusivePost>>(emptyList()) }
+    var secret by remember { mutableStateOf<String?>(null) }
+    var keyName by rememberSaveable { mutableStateOf("CodeFlash integration") }
+    var keyScopes by rememberSaveable { mutableStateOf("projects:read") }
+    var itemType by rememberSaveable { mutableStateOf("project") }
+    var itemId by rememberSaveable { mutableStateOf("") }
+    var itemPosition by rememberSaveable { mutableStateOf("1") }
+    var announcementTitle by rememberSaveable { mutableStateOf("") }
+    var announcementBody by rememberSaveable { mutableStateOf("") }
+    var announcementLink by rememberSaveable { mutableStateOf("") }
+    var collectionTitle by rememberSaveable { mutableStateOf("") }
+    var collectionDescription by rememberSaveable { mutableStateOf("") }
+    var visibility by rememberSaveable { mutableStateOf("public") }
+    var teamId by rememberSaveable { mutableStateOf("") }
+    var inviteUserId by rememberSaveable { mutableStateOf("") }
+    var inviteRole by rememberSaveable { mutableStateOf("developer") }
+    var claimProjectId by rememberSaveable { mutableStateOf("") }
+    var claimEvidence by rememberSaveable { mutableStateOf("") }
+    var postTitle by rememberSaveable { mutableStateOf("") }
+    var postBody by rememberSaveable { mutableStateOf("") }
+    var audience by rememberSaveable { mutableStateOf("followers") }
+    var requiredFeature by rememberSaveable { mutableStateOf("") }
+    var audienceTeamId by rememberSaveable { mutableStateOf("") }
+
+    fun refresh() {
+        scope.launch {
+            loading = true
+            error = null
+            try {
+                analytics = backend.store.publisherAnalytics()
+                keys = backend.store.publisherApiKeys()
+                featured = backend.store.publisherFeaturedItems()
+                announcements = backend.store.publisherAnnouncements()
+                collections = backend.store.verifiedCollections()
+                teams = backend.store.publisherTeams()
+                claims = backend.store.publisherOwnershipClaims()
+                posts = backend.store.publisherExclusivePosts()
+            } catch (t: Throwable) {
+                error = t.message ?: "تعذر تحميل بيانات Publisher Studio."
+            } finally { loading = false }
+        }
+    }
+    Surface(
+        shape = RoundedCornerShape(24.dp), color = c.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+    ) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Publisher Studio", style = MaterialTheme.typography.titleLarge, color = c.onSurface)
+                    Text("إدارة أدوات الناشر والمحتوى والتكاملات", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+                }
+                OutlinedButton(onClick = { expanded = !expanded; if (expanded) refresh() }) {
+                    Text(if (expanded) "إغلاق" else "فتح")
+                }
+            }
+            if (expanded) {
+                if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                error?.let { Text(it, color = c.error, style = MaterialTheme.typography.bodySmall) }
+                notice?.let { Text(it, color = c.primary, style = MaterialTheme.typography.bodySmall) }
+                analytics?.let {
+                    Text("Analytics", style = MaterialTheme.typography.titleMedium, color = c.onSurface)
+                    Text("Profile views: " + it.profileViews + " · Project views: " + it.projectViews +
+                        " · Downloads: " + it.downloads + " · Unique downloads: " + (it.uniqueDownloads ?: 0),
+                        color = c.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                }
+
+                androidx.compose.material3.HorizontalDivider()
+                Text("Developer API Keys", style = MaterialTheme.typography.titleMedium, color = c.onSurface)
+                OutlinedTextField(keyName, { keyName = it }, Modifier.fillMaxWidth(), label = { Text("اسم المفتاح") }, singleLine = true)
+                OutlinedTextField(keyScopes, { keyScopes = it }, Modifier.fillMaxWidth(),
+                    label = { Text("Scopes مفصولة بفواصل") }, singleLine = true)
+                Button(enabled = !busy && keyName.isNotBlank(), onClick = {
+                    busy = true; secret = null; error = null
+                    scope.launch {
+                        val result = backend.store.createPublisherApiKey(keyName, keyScopes.split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct())
+                        busy = false
+                        if (result == null) error = "تعذر إنشاء المفتاح. تأكد من ميزة developer_api."
+                        else { secret = result.secret; notice = "انسخ السر الآن؛ لن يظهر مرة أخرى."; keys = backend.store.publisherApiKeys() }
+                    }
+                }, modifier = Modifier.fillMaxWidth()) { Text("إنشاء API Key") }
+                secret?.let { Text("Secret (مرة واحدة): " + it, color = c.error, style = MaterialTheme.typography.bodySmall) }
+                keys.forEach { key ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(key.name, color = c.onSurface)
+                            Text(key.scopes.joinToString(), color = c.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+                        }
+                        TextButton(enabled = !busy && key.revokedAt == null, onClick = {
+                            scope.launch { error = backend.store.revokePublisherApiKey(key.id); keys = backend.store.publisherApiKeys() }
+                        }) { Text(if (key.revokedAt == null) "إلغاء" else "ملغى") }
+                    }
+                }
+
+                androidx.compose.material3.HorizontalDivider()
+                Text("Featured Content", style = MaterialTheme.typography.titleMedium, color = c.onSurface)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedButton(onClick = { itemType = "project" }) { Text(if (itemType == "project") "✓ Project" else "Project") }
+                    OutlinedButton(onClick = { itemType = "post" }) { Text(if (itemType == "post") "✓ Post" else "Post") }
+                }
+                OutlinedTextField(itemId, { itemId = it }, Modifier.fillMaxWidth(), label = { Text("Project/Post ID") }, singleLine = true)
+                OutlinedTextField(itemPosition, { itemPosition = it.filter(Char::isDigit) }, Modifier.fillMaxWidth(), label = { Text("Position 1–5") }, singleLine = true)
+                Button(enabled = !busy && itemId.isNotBlank() && (itemPosition.toIntOrNull()?.let { it in 1..5 } == true), onClick = {
+                    busy = true
+                    scope.launch {
+                        error = backend.store.addPublisherFeaturedItem(itemType,itemId.trim(),itemPosition.toInt())
+                        busy = false; featured = backend.store.publisherFeaturedItems()
+                        if (error == null) { notice = "تمت إضافة العنصر."; itemId = "" }
+                    }
+                }, modifier = Modifier.fillMaxWidth()) { Text("إضافة عنصر مميز") }
+                featured.forEach { item ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(item.itemType + ": " + item.itemId + " · #" + item.position, Modifier.weight(1f), color = c.onSurface, style = MaterialTheme.typography.bodySmall)
+                        TextButton(onClick = { scope.launch { error = backend.store.removePublisherFeaturedItem(item.id); featured = backend.store.publisherFeaturedItems() } }) { Text("إزالة") }
+                    }
+                }
+
+                androidx.compose.material3.HorizontalDivider()
+                Text("Publisher Announcements", style = MaterialTheme.typography.titleMedium, color = c.onSurface)
+                OutlinedTextField(announcementTitle, { announcementTitle = it }, Modifier.fillMaxWidth(), label = { Text("عنوان الإعلان") }, singleLine = true)
+                OutlinedTextField(announcementBody, { announcementBody = it }, Modifier.fillMaxWidth(), label = { Text("نص الإعلان") }, minLines = 2)
+                OutlinedTextField(announcementLink, { announcementLink = it }, Modifier.fillMaxWidth(), label = { Text("رابط HTTPS اختياري") }, singleLine = true)
+                Button(enabled = !busy && announcementTitle.isNotBlank() && announcementBody.isNotBlank(), onClick = {
+                    busy = true
+                    scope.launch {
+                        error = backend.store.savePublisherAnnouncement(null,announcementTitle,announcementBody,announcementLink.ifBlank { null },null)
+                        busy = false; announcements = backend.store.publisherAnnouncements()
+                        if (error == null) { notice = "تم حفظ الإعلان كمسودة."; announcementTitle = ""; announcementBody = ""; announcementLink = "" }
+                    }
+                }, modifier = Modifier.fillMaxWidth()) { Text("حفظ إعلان") }
+                announcements.forEach { a ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(a.title, color = c.onSurface)
+                            Text(if (a.publishedAt != null && a.disabledAt == null) "منشور" else "مسودة/متوقف", color = c.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+                        }
+                        TextButton(onClick = { scope.launch {
+                            error = backend.store.setPublisherAnnouncementActive(a.id, a.publishedAt == null || a.disabledAt != null)
+                            announcements = backend.store.publisherAnnouncements()
+                        } }) { Text(if (a.publishedAt != null && a.disabledAt == null) "إيقاف" else "نشر") }
+                    }
+                }
+
+                androidx.compose.material3.HorizontalDivider()
+                Text("Verified Collections", style = MaterialTheme.typography.titleMedium, color = c.onSurface)
+                OutlinedTextField(collectionTitle, { collectionTitle = it }, Modifier.fillMaxWidth(), label = { Text("اسم المجموعة") }, singleLine = true)
+                OutlinedTextField(collectionDescription, { collectionDescription = it }, Modifier.fillMaxWidth(), label = { Text("الوصف") }, minLines = 2)
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf("public","unlisted","private").forEach { v -> OutlinedButton(onClick = { visibility = v }) { Text(if (visibility == v) "✓ " + v else v) } }
+                }
+                Button(enabled = !busy && collectionTitle.trim().length >= 2, onClick = {
+                    busy = true
+                    scope.launch {
+                        error = backend.store.createVerifiedCollection(collectionTitle,collectionDescription,visibility)
+                        busy = false; collections = backend.store.verifiedCollections()
+                        if (error == null) { notice = "تم إنشاء المجموعة."; collectionTitle = ""; collectionDescription = "" }
+                    }
+                }, modifier = Modifier.fillMaxWidth()) { Text("إنشاء مجموعة") }
+                collections.forEach { item ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(item.title + " · " + item.visibility, Modifier.weight(1f), color = c.onSurface, style = MaterialTheme.typography.bodySmall)
+                        TextButton(onClick = { scope.launch { error = backend.store.deleteVerifiedCollection(item.id); collections = backend.store.verifiedCollections() } }) { Text("حذف") }
+                    }
+                }
+
+                androidx.compose.material3.HorizontalDivider()
+                Text("Team Management", style = MaterialTheme.typography.titleMedium, color = c.onSurface)
+                teams.forEach { team -> Text(team.name + " · " + team.slug + " · " + team.role, color = c.onSurface, style = MaterialTheme.typography.bodySmall) }
+                OutlinedTextField(teamId, { teamId = it }, Modifier.fillMaxWidth(), label = { Text("Team UUID") }, singleLine = true)
+                OutlinedTextField(inviteUserId, { inviteUserId = it }, Modifier.fillMaxWidth(), label = { Text("User UUID") }, singleLine = true)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedButton(onClick = { inviteRole = "developer" }) { Text(if (inviteRole == "developer") "✓ Developer" else "Developer") }
+                    OutlinedButton(onClick = { inviteRole = "admin" }) { Text(if (inviteRole == "admin") "✓ Admin" else "Admin") }
+                }
+                Button(enabled = !busy && teamId.isNotBlank() && inviteUserId.isNotBlank(), onClick = {
+                    busy = true
+                    scope.launch { error = backend.store.invitePublisherTeamMember(teamId,inviteUserId,inviteRole); busy = false; if (error == null) notice = "تم إرسال الدعوة." }
+                }, modifier = Modifier.fillMaxWidth()) { Text("دعوة عضو") }
+
+                androidx.compose.material3.HorizontalDivider()
+                Text("Ownership Protection", style = MaterialTheme.typography.titleMedium, color = c.onSurface)
+                OutlinedTextField(claimProjectId, { claimProjectId = it }, Modifier.fillMaxWidth(), label = { Text("Project ID") }, singleLine = true)
+                OutlinedTextField(claimEvidence, { claimEvidence = it }, Modifier.fillMaxWidth(), label = { Text("أدلة الملكية، رابط بكل سطر") }, minLines = 2)
+                Button(enabled = !busy && claimProjectId.isNotBlank() && claimEvidence.isNotBlank(), onClick = {
+                    busy = true
+                    scope.launch {
+                        error = backend.store.submitPublisherOwnershipClaim(claimProjectId,claimEvidence.lines().map { it.trim() }.filter { it.isNotEmpty() }.distinct())
+                        busy = false; claims = backend.store.publisherOwnershipClaims()
+                        if (error == null) { notice = "تم إرسال المطالبة."; claimProjectId = ""; claimEvidence = "" }
+                    }
+                }, modifier = Modifier.fillMaxWidth()) { Text("إرسال مطالبة ملكية") }
+                claims.forEach { claim -> Text(claim.projectId + " · " + claim.status, color = c.onSurface, style = MaterialTheme.typography.bodySmall) }
+
+                androidx.compose.material3.HorizontalDivider()
+                Text("Exclusive Posts", style = MaterialTheme.typography.titleMedium, color = c.onSurface)
+                OutlinedTextField(postTitle, { postTitle = it }, Modifier.fillMaxWidth(), label = { Text("العنوان") }, singleLine = true)
+                OutlinedTextField(postBody, { postBody = it }, Modifier.fillMaxWidth(), label = { Text("المحتوى") }, minLines = 2)
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf("followers","team","entitled").forEach { v -> OutlinedButton(onClick = { audience = v }) { Text(if (audience == v) "✓ " + v else v) } }
+                }
+                if (audience == "team") OutlinedTextField(audienceTeamId,{ audienceTeamId = it },Modifier.fillMaxWidth(),label={Text("Team UUID")},singleLine=true)
+                if (audience == "entitled") OutlinedTextField(requiredFeature,{ requiredFeature = it },Modifier.fillMaxWidth(),label={Text("Feature key")},singleLine=true)
+                Button(enabled = !busy && postTitle.isNotBlank() && postBody.isNotBlank(), onClick = {
+                    busy = true
+                    scope.launch {
+                        error = backend.store.savePublisherExclusivePost(null,postTitle,postBody,audience,
+                            requiredFeature.takeIf { audience == "entitled" && it.isNotBlank() },
+                            audienceTeamId.takeIf { audience == "team" && it.isNotBlank() })
+                        busy = false; posts = backend.store.publisherExclusivePosts()
+                        if (error == null) { notice = "تم حفظ المنشور الحصري."; postTitle = ""; postBody = "" }
+                    }
+                }, modifier = Modifier.fillMaxWidth()) { Text("حفظ منشور حصري") }
+                posts.forEach { post ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(post.title + " · " + post.audience, Modifier.weight(1f), color = c.onSurface, style = MaterialTheme.typography.bodySmall)
+                        TextButton(onClick = { scope.launch { error = backend.store.deletePublisherExclusivePost(post.id); posts = backend.store.publisherExclusivePosts() } }) { Text("حذف") }
+                    }
+                }
+                OutlinedButton(onClick = ::refresh, enabled = !loading && !busy, modifier = Modifier.fillMaxWidth()) { Text("تحديث البيانات") }
+            }
         }
     }
 }
