@@ -17,11 +17,9 @@ This workflow does not require a paid Supabase branch. Migrations 001–015 (inc
 
 ## Required Edge Function secrets
 
-Set these in Supabase Edge Function secrets before deploying:
+Supabase injects its project URL and server keys into Edge Functions. Configure only the external integration secrets below before enabling OAuth/maintenance:
 
-- `SUPABASE_URL`
-- `SUPABASE_ANON_KEY`
-- `SUPABASE_SERVICE_ROLE_KEY` (server-side only; never add to Android, Desktop, GitHub repository files, or build artifacts)
+- The built-in `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` must remain server-side; never copy the service-role key into Android, Desktop, GitHub repository files, or build artifacts.
 - `GITHUB_CLIENT_ID`
 - `GITHUB_CLIENT_SECRET`
 - `GITHUB_REDIRECT_URI` (exact callback URL for `verified-plus-github`)
@@ -39,14 +37,14 @@ Run:
 python3 scripts/verified_plus_contract_test.py
 ```
 
-For a reproducible local run, the Verified+ local database workflow creates a local-only compatibility fixture for the existing Store ownership and version tables and applies migrations 001–014 to a disposable Supabase CLI stack. It does not use or modify the connected production project. The fixture's store_is_admin() always returns false and must never be deployed.
+For a reproducible local run, the Verified+ local database workflow creates a local-only compatibility fixture for the existing Store ownership and version tables and applies all 16 SQL migration files to a disposable Supabase CLI stack. It does not use or modify the connected production project. The fixture's store_is_admin() always returns false and must never be deployed.
 
 ## Deployment order
 
-1. Review and apply migrations 001–014 to a disposable local Supabase database.
+1. Review and apply all 16 SQL migration files to a disposable local Supabase database.
 2. Set Edge Function secrets in the local environment.
-3. Deploy `verified-plus-analytics`, `verified-plus-api`, and `verified-plus-github` to a non-production project.
-4. Test OAuth state replay/expiry, private repository access, release sync idempotency, API key scope denial, 120/minute rate limiting, analytics deduplication, and token revocation.
+3. Deploy the four already-created Edge Functions to a disposable/non-production project when reproducing this setup.
+4. Test OAuth state replay/expiry, denial of private repositories under the public-only scope, release sync idempotency, API key scope denial, 120/minute rate limiting, analytics deduplication, and token revocation.
 5. Only after those tests, configure production secrets and deploy through a reviewed release process.
 
 ## Current hard limits
