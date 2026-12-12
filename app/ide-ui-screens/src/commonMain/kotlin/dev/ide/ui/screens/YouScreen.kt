@@ -544,7 +544,7 @@ private fun YouPage(
         }
         item("verified-plus") {
             VerifiedPlusCard(backend, isModerator = profile.isModerator)
-            PublisherStudioPanel(backend)
+            PublisherStudioPanel(backend, isModerator = profile.isModerator)
         }
         item("verified-status") {
             VerifiedStatusCard(backend, profileVerified = profile.verified)
@@ -895,7 +895,7 @@ private fun VerifiedPlusCard(backend: IdeBackend, isModerator: Boolean) {
 
 
 @Composable
-private fun PublisherStudioPanel(backend: IdeBackend) {
+private fun PublisherStudioPanel(backend: IdeBackend, isModerator: Boolean) {
     if (!backend.store.verifiedPlusAvailable()) return
     val c = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
@@ -910,6 +910,13 @@ private fun PublisherStudioPanel(backend: IdeBackend) {
     var announcements by remember { mutableStateOf<List<dev.ide.ui.backend.UiPublisherAnnouncement>>(emptyList()) }
     var collections by remember { mutableStateOf<List<dev.ide.ui.backend.UiVerifiedCollection>>(emptyList()) }
     var teams by remember { mutableStateOf<List<dev.ide.ui.backend.UiPublisherTeam>>(emptyList()) }
+    var teamInvitations by remember { mutableStateOf<List<dev.ide.ui.backend.UiPublisherTeamInvitation>>(emptyList()) }
+    var adminClaims by remember { mutableStateOf<List<dev.ide.ui.backend.UiProjectOwnershipClaim>>(emptyList()) }
+    var teamName by rememberSaveable { mutableStateOf("") }
+    var teamSlug by rememberSaveable { mutableStateOf("") }
+    var collectionId by rememberSaveable { mutableStateOf("") }
+    var collectionProjectId by rememberSaveable { mutableStateOf("") }
+    var collectionPosition by rememberSaveable { mutableStateOf("0") }
     var claims by remember { mutableStateOf<List<dev.ide.ui.backend.UiProjectOwnershipClaim>>(emptyList()) }
     var posts by remember { mutableStateOf<List<dev.ide.ui.backend.UiPublisherExclusivePost>>(emptyList()) }
     var secret by remember { mutableStateOf<String?>(null) }
@@ -946,7 +953,9 @@ private fun PublisherStudioPanel(backend: IdeBackend) {
                 announcements = backend.store.publisherAnnouncements()
                 collections = backend.store.verifiedCollections()
                 teams = backend.store.publisherTeams()
+                teamInvitations = backend.store.publisherTeamInvitations()
                 claims = backend.store.publisherOwnershipClaims()
+                if (isModerator) adminClaims = backend.store.adminPublisherOwnershipClaims()
                 posts = backend.store.publisherExclusivePosts()
             } catch (t: Throwable) {
                 error = t.message ?: "تعذر تحميل بيانات Publisher Studio."
@@ -1072,13 +1081,35 @@ private fun PublisherStudioPanel(backend: IdeBackend) {
                 collections.forEach { item ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(item.title + " · " + item.visibility, Modifier.weight(1f), color = c.onSurface, style = MaterialTheme.typography.bodySmall)
+                        TextButton(onClick = { collectionId = item.id }) { Text("اختيار") }
                         TextButton(onClick = { scope.launch { error = backend.store.deleteVerifiedCollection(item.id); collections = backend.store.verifiedCollections() } }) { Text("حذف") }
                     }
                 }
+                OutlinedTextField(collectionId, { collectionId = it }, Modifier.fillMaxWidth(), label = { Text("Collection UUID") }, singleLine = true)
+                OutlinedTextField(collectionProjectId, { collectionProjectId = it }, Modifier.fillMaxWidth(), label = { Text("Project ID لإضافته") }, singleLine = true)
+                OutlinedTextField(collectionPosition, { collectionPosition = it.filter(Char::isDigit) }, Modifier.fillMaxWidth(), label = { Text("ترتيب العنصر") }, singleLine = true)
+                Button(enabled = !busy && collectionId.isNotBlank() && collectionProjectId.isNotBlank(), onClick = {
+                    busy = true
+                    scope.launch {
+                        error = backend.store.addVerifiedCollectionItem(collectionId,collectionProjectId,collectionPosition.toIntOrNull() ?: 0)
+                        busy = false
+                        if (error == null) { notice = "تمت إضافة المشروع للمجموعة."; collectionProjectId = "" }
+                    }
+                }, modifier = Modifier.fillMaxWidth()) { Text("إضافة مشروع للمجموعة") }
 
                 androidx.compose.material3.HorizontalDivider()
                 Text("Team Management", style = MaterialTheme.typography.titleMedium, color = c.onSurface)
                 teams.forEach { team -> Text(team.name + " · " + team.slug + " · " + team.role, color = c.onSurface, style = MaterialTheme.typography.bodySmall) }
+                OutlinedTextField(teamName, { teamName = it }, Modifier.fillMaxWidth(), label = { Text("اسم الفريق") }, singleLine = true)
+                OutlinedTextField(teamSlug, { teamSlug = it.lowercase() }, Modifier.fillMaxWidth(), label = { Text("Team slug") }, singleLine = true)
+                Button(enabled = !busy && teamName.length >= 2 && teamSlug.length >= 3, onClick = {
+                    busy = true
+                    scope.launch {
+                        error = backend.store.createPublisherTeam(teamName,teamSlug)
+                        busy = false; teams = backend.store.publisherTeams()
+                        if (error == null) { notice = "تم إنشاء الفريق."; teamName = ""; teamSlug = "" }
+                    }
+                }, modifier = Modifier.fillMaxWidth()) { Text("إنشاء فريق") }
                 OutlinedTextField(teamId, { teamId = it }, Modifier.fillMaxWidth(), label = { Text("Team UUID") }, singleLine = true)
                 OutlinedTextField(inviteUserId, { inviteUserId = it }, Modifier.fillMaxWidth(), label = { Text("User UUID") }, singleLine = true)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1089,6 +1120,13 @@ private fun PublisherStudioPanel(backend: IdeBackend) {
                     busy = true
                     scope.launch { error = backend.store.invitePublisherTeamMember(teamId,inviteUserId,inviteRole); busy = false; if (error == null) notice = "تم إرسال الدعوة." }
                 }, modifier = Modifier.fillMaxWidth()) { Text("دعوة عضو") }
+                teamInvitations.filter { it.status == "pending" }.forEach { invitation ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("دعوة فريق: " + invitation.teamId + " · " + invitation.role, Modifier.weight(1f), color = c.onSurface, style = MaterialTheme.typography.bodySmall)
+                        TextButton(onClick = { scope.launch { error = backend.store.respondPublisherTeamInvitation(invitation.id,true); teamInvitations = backend.store.publisherTeamInvitations() } }) { Text("قبول") }
+                        TextButton(onClick = { scope.launch { error = backend.store.respondPublisherTeamInvitation(invitation.id,false); teamInvitations = backend.store.publisherTeamInvitations() } }) { Text("رفض") }
+                    }
+                }
 
                 androidx.compose.material3.HorizontalDivider()
                 Text("Ownership Protection", style = MaterialTheme.typography.titleMedium, color = c.onSurface)
@@ -1103,6 +1141,19 @@ private fun PublisherStudioPanel(backend: IdeBackend) {
                     }
                 }, modifier = Modifier.fillMaxWidth()) { Text("إرسال مطالبة ملكية") }
                 claims.forEach { claim -> Text(claim.projectId + " · " + claim.status, color = c.onSurface, style = MaterialTheme.typography.bodySmall) }
+                if (isModerator) {
+                    Text("مراجعة مطالبات الملكية", style = MaterialTheme.typography.titleSmall, color = c.onSurface)
+                    adminClaims.forEach { claim ->
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(claim.projectId + " · " + claim.id, color = c.onSurface, style = MaterialTheme.typography.bodySmall)
+                            Text(claim.evidence.joinToString("\n"), color = c.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                TextButton(onClick = { scope.launch { error = backend.store.reviewPublisherOwnershipClaim(claim.id,true); adminClaims = backend.store.adminPublisherOwnershipClaims() } }) { Text("قبول") }
+                                TextButton(onClick = { scope.launch { error = backend.store.reviewPublisherOwnershipClaim(claim.id,false); adminClaims = backend.store.adminPublisherOwnershipClaims() } }) { Text("رفض") }
+                            }
+                        }
+                    }
+                }
 
                 androidx.compose.material3.HorizontalDivider()
                 Text("Exclusive Posts", style = MaterialTheme.typography.titleMedium, color = c.onSurface)
