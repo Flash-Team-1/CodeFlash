@@ -23,6 +23,9 @@ begin
  if has_table_privilege('anon','public.cf_github_oauth_grants','SELECT') then raise exception 'anon can read OAuth grants'; end if;
  if has_table_privilege('authenticated','public.cf_publisher_api_keys','INSERT') then raise exception 'authenticated can insert API keys directly'; end if;
  if has_function_privilege('authenticated','public.cf_get_publisher_analytics_for_api(uuid,timestamp with time zone,timestamp with time zone)','EXECUTE') then raise exception 'authenticated can call service-only analytics RPC'; end if;
+ if has_function_privilege('anon','public.cf_admin_grant_entitlement(uuid,text,timestamp with time zone)','EXECUTE') then raise exception 'anon can execute Verified+ admin entitlement RPC'; end if;
+ if has_function_privilege('anon','public.cf_set_team_member_role(uuid,uuid,text)','EXECUTE') then raise exception 'anon can execute team role RPC'; end if;
+ if has_function_privilege('anon','public.cf_validate_publisher_api_key(text,text)','EXECUTE') then raise exception 'anon can validate API keys'; end if;
  if not has_function_privilege('service_role','public.cf_get_publisher_analytics_for_api(uuid,timestamp with time zone,timestamp with time zone)','EXECUTE') then raise exception 'service_role cannot call analytics RPC'; end if;
  if not has_function_privilege('service_role','public.cf_validate_publisher_api_key(text,text)','EXECUTE') then raise exception 'service_role cannot validate API keys'; end if;
  if not exists (select 1 from information_schema.columns where table_schema='public' and table_name='cf_github_release_snapshots' and column_name='store_item_version_id') then raise exception 'GitHub release-to-Store link column is missing'; end if;

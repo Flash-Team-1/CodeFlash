@@ -197,7 +197,7 @@ Deno.serve(async (req) => {
       const { data: inserted, error: insertError } = await userClient.from("store_item_versions").insert({
         item_id: item.id, version, version_code: versionCode, storage_path: storagePath,
         size_bytes: archive.byteLength, sha256, file_count: manifest.length, screenshot_paths: [],
-        file_manifest: JSON.stringify(manifest), status: "pending", submitter_id: userId,
+        file_manifest: manifest, status: "pending", submitter_id: userId,
         changelog: String(snapshot.body ?? "").slice(0, 20000),
       }).select("id").single();
       if (insertError || !inserted) {

@@ -31,6 +31,8 @@ require("cf_project_ownership_transfers" in sql, "Canonical ownership transfer h
 require("update public.store_items set publisher_id" in sql and "update public.collab_projects set owner_id" in sql, "Ownership approval must update canonical project ownership")
 require("cf_publisher_analytics_ingest_limits" in sql and "v_count > 600" in sql, "Analytics ingestion must be rate-limited")
 require("cf_get_publisher_analytics_for_api" in sql, "Service-role analytics aggregation RPC missing")
+require("revoke all on function %s from public, anon" in sql.lower(), "Verified+ RPCs must revoke inherited PUBLIC/anon execution")
+require("left(p.proname, 3) = 'cf_'" in sql, "Privilege hardening must target only Verified+ functions")
 require("store_item_version_id" in sql and "prepared_at" in sql, "GitHub release snapshots must link to canonical Store versions")
 require("prepare_store_submission" in (ROOT / "supabase/functions/verified-plus-github/index.ts").read_text(encoding="utf-8"), "GitHub function must prepare approved releases as pending Store submissions")
 

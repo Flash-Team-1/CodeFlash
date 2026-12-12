@@ -1,6 +1,6 @@
 # Verified+ — free validation and deployment notes
 
-This workflow does not require a paid Supabase branch. It deliberately does not apply migrations to production.
+This workflow does not require a paid Supabase branch. Migrations 001–014 have now been applied to the connected Supabase project; local validation remains isolated and does not alter that remote database.
 
 ## What is now scaffolded
 
@@ -55,4 +55,4 @@ For a reproducible local run, the Verified+ local database workflow creates a lo
 - API project/release routes intentionally return 501 until they can reuse the canonical project ownership and release mutation services.
 - Analytics client fingerprints are treated as pseudonymous input, validated and hashed by SQL. A production client should derive a stable random installation identifier, not send account IDs, email, IP addresses, or device hardware identifiers.
 - Migration 011 adds team role changes, member listing, team audit retrieval, collection reordering, and canonical ownership transfer for store_items and collab_projects. Publisher Studio now exposes member role changes, roster/audit history, and collection item listing/reordering.
-- Migration 010 and the Edge Functions are source-only until tested and deployed in a non-production Supabase environment.
+- Migrations 001–014 are applied. The four Edge Functions are deployed and ACTIVE, but GitHub OAuth and scheduled cleanup remain disabled until required secrets are configured. Run authenticated end-to-end tests before enabling production traffic.
