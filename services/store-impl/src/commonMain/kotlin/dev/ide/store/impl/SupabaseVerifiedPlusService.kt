@@ -12,9 +12,9 @@ import dev.ide.store.VerifiedCollectionItem
 import dev.ide.store.GitHubRepository
 import dev.ide.store.GitHubConnection
 import dev.ide.store.GitHubReleaseSnapshot
-import dev.ide.store.PublisherTeamMember
-import dev.ide.store.PublisherTeamAuditEntry
-import dev.ide.store.VerifiedCollectionItem
+
+
+
 import dev.ide.store.VerifiedCollection
 import dev.ide.store.PublisherAnnouncement
 import dev.ide.store.PublisherFeaturedItem
@@ -583,83 +583,6 @@ class SupabaseVerifiedPlusService(
             ",\"p_project_id\":" + SupabaseStoreSource.jsonStr(projectId) +
             ",\"p_permission\":" + SupabaseStoreSource.jsonStr(permission) + "}"
         return unit(rpc("cf_set_team_project", body, token))
-    }
-
-    override fun teamMembers(teamId: String): StoreResult<List<PublisherTeamMember>> {
-        val token = session.bearer() ?: return StoreResult.Failed("Sign in to view team members", 401)
-        val body = "{\"p_team_id\":" + SupabaseStoreSource.jsonStr(teamId) + "}"
-        return when (val result = rpc("cf_list_team_members", body, token)) {
-            is StoreResult.Ok -> StoreResult.Ok(JsonReader.arr(JsonReader.parseOrNull(result.value)).mapNotNull { row ->
-                PublisherTeamMember(
-                    userId = JsonReader.str(row, "user_id") ?: return@mapNotNull null,
-                    role = JsonReader.str(row, "role") ?: "developer",
-                    invitedBy = JsonReader.str(row, "invited_by"),
-                    joinedAt = JsonReader.str(row, "joined_at"),
-                )
-            })
-            is StoreResult.Unavailable -> StoreResult.Unavailable(result.reason)
-            is StoreResult.Failed -> StoreResult.Failed(result.message, result.status)
-        }
-    }
-
-    override fun setTeamMemberRole(teamId: String, userId: String, role: String): StoreResult<Boolean> {
-        if (role !in setOf("admin", "developer")) return StoreResult.Failed("Invalid team role")
-        val token = session.bearer() ?: return StoreResult.Failed("Sign in to change team roles", 401)
-        val body = "{\"p_team_id\":" + SupabaseStoreSource.jsonStr(teamId) +
-            ",\"p_user_id\":" + SupabaseStoreSource.jsonStr(userId) +
-            ",\"p_role\":" + SupabaseStoreSource.jsonStr(role) + "}"
-        return when (val result = rpc("cf_set_team_member_role", body, token)) {
-            is StoreResult.Ok -> StoreResult.Ok(JsonReader.parseOrNull(result.value) as? Boolean ?: result.value.trim() == "true")
-            is StoreResult.Unavailable -> StoreResult.Unavailable(result.reason)
-            is StoreResult.Failed -> StoreResult.Failed(result.message, result.status)
-        }
-    }
-
-    override fun teamAudit(teamId: String, limit: Int): StoreResult<List<PublisherTeamAuditEntry>> {
-        val token = session.bearer() ?: return StoreResult.Failed("Sign in to view team audit", 401)
-        val body = "{\"p_team_id\":" + SupabaseStoreSource.jsonStr(teamId) + ",\"p_limit\":" + limit.coerceIn(1,100) + "}"
-        return when (val result = rpc("cf_get_team_audit", body, token)) {
-            is StoreResult.Ok -> StoreResult.Ok(JsonReader.arr(JsonReader.parseOrNull(result.value)).mapNotNull { row ->
-                PublisherTeamAuditEntry(
-                    id = JsonReader.str(row, "id") ?: return@mapNotNull null,
-                    actorId = JsonReader.str(row, "actor_id"),
-                    targetUserId = JsonReader.str(row, "target_user_id"),
-                    action = JsonReader.str(row, "action") ?: "unknown",
-                    details = JsonReader.obj(row)?.get("details")?.toString() ?: "{}",
-                    createdAt = JsonReader.str(row, "created_at") ?: "",
-                )
-            })
-            is StoreResult.Unavailable -> StoreResult.Unavailable(result.reason)
-            is StoreResult.Failed -> StoreResult.Failed(result.message, result.status)
-        }
-    }
-
-    override fun verifiedCollectionItems(collectionId: String): StoreResult<List<VerifiedCollectionItem>> {
-        val token = session.bearer() ?: return StoreResult.Failed("Sign in to view collection items", 401)
-        return when (val result = request("GET",
-            "/rest/v1/cf_verified_collection_items?select=project_id,position&collection_id=eq.$collectionId&order=position.asc",
-            null, token)) {
-            is StoreResult.Ok -> StoreResult.Ok(JsonReader.arr(JsonReader.parseOrNull(result.value)).mapNotNull { row ->
-                val id = JsonReader.str(row, "project_id") ?: return@mapNotNull null
-                val position = (JsonReader.obj(row)?.get("position") as? Number)?.toInt() ?: 0
-                VerifiedCollectionItem(id, position)
-            })
-            is StoreResult.Unavailable -> StoreResult.Unavailable(result.reason)
-            is StoreResult.Failed -> StoreResult.Failed(result.message, result.status)
-        }
-    }
-
-    override fun reorderVerifiedCollectionItems(collectionId: String, projectIds: List<String>): StoreResult<Boolean> {
-        if (projectIds.size > 50 || projectIds.any { it.isBlank() || it.length > 160 } || projectIds.distinct().size != projectIds.size)
-            return StoreResult.Failed("Invalid collection order")
-        val token = session.bearer() ?: return StoreResult.Failed("Sign in to reorder collection items", 401)
-        val jsonIds = projectIds.joinToString(prefix = "[", postfix = "]") { SupabaseStoreSource.jsonStr(it) }
-        val body = "{\"p_collection_id\":" + SupabaseStoreSource.jsonStr(collectionId) + ",\"p_project_ids\":" + jsonIds + "}"
-        return when (val result = rpc("cf_reorder_verified_collection_items", body, token)) {
-            is StoreResult.Ok -> StoreResult.Ok(JsonReader.parseOrNull(result.value) as? Boolean ?: result.value.trim() == "true")
-            is StoreResult.Unavailable -> StoreResult.Unavailable(result.reason)
-            is StoreResult.Failed -> StoreResult.Failed(result.message, result.status)
-        }
     }
 
     override fun teamMembers(teamId: String): StoreResult<List<PublisherTeamMember>> {
