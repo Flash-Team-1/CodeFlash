@@ -31,6 +31,7 @@ require("cf_project_ownership_transfers" in sql, "Canonical ownership transfer h
 require("update public.store_items set publisher_id" in sql and "update public.collab_projects set owner_id" in sql, "Ownership approval must update canonical project ownership")
 require("cf_publisher_analytics_ingest_limits" in sql and "v_count > 600" in sql, "Analytics ingestion must be rate-limited")
 require("cf_get_publisher_analytics_for_api" in sql, "Service-role analytics aggregation RPC missing")
+require("grant execute on function public.cf_has_publisher_entitlement(uuid,text) to service_role" in sql.lower(), "Service role must be able to run the entitlement check inside the analytics RPC")
 
 for fn in ["verified-plus-analytics/index.ts", "verified-plus-api/index.ts", "verified-plus-github/index.ts", "verified-plus-maintenance/index.ts"]:
     path = ROOT / "supabase/functions" / fn

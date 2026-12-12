@@ -40,21 +40,18 @@ Deno.serve(async (req) => {
     const from = start ? new Date(start) : new Date(Date.now() - 30 * 86400000);
     const to = end ? new Date(end) : new Date();
     if (!Number.isFinite(from.getTime()) || !Number.isFinite(to.getTime()) || from >= to || to.getTime() > Date.now() + 300000 || from.getTime() < Date.now() - 2 * 365 * 86400000) return fail("invalid_period");
-    const { data, error } = await supabase.rpc("cf_get_publisher_analytics_for_api", {
-      p_publisher_id: ownerId,
-      p_start: from.toISOString(),
-      p_end: to.toISOString(),
-    });
+    const { data, error } = await supabase.from("cf_publisher_analytics_events")
+      .select("event_type,actor_hash,occurred_at")
+      .eq("publisher_id", ownerId).gte("occurred_at", from.toISOString()).lt("occurred_at", to.toISOString());
     if (error) return fail("analytics_unavailable", 503);
-    return json({
-      start: from.toISOString(),
-      end: to.toISOString(),
-      metrics: (data ?? []).map((row: { event_type: string; event_count: number; unique_installers: number }) => ({
-        event_type: row.event_type,
-        event_count: row.event_count,
-        unique_installers: row.unique_installers,
-      })),
-    });
+    const totals = new Map<string, { count: number; actors: Set<string> }>();
+    for (const row of data ?? []) {
+      const item = totals.get(row.event_type) ?? { count: 0, actors: new Set<string>() };
+      item.count += 1;
+      item.actors.add(row.actor_hash);
+      totals.set(row.event_type, item);
+    }
+    return json({ start: from.toISOString(), end: to.toISOString(), metrics: [...totals.entries()].map(([event_type, v]) => ({ event_type, event_count: v.count, unique_installers: v.actors.size })) });
   }
 
   // Project/release endpoints are intentionally not exposed until the Store's canonical ownership
