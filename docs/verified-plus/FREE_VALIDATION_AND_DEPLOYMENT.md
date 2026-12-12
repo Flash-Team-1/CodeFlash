@@ -10,6 +10,7 @@ This workflow does not require a paid Supabase branch. It deliberately does not 
 - `verified-plus-api` validates scoped API keys and currently implements read-only profile and analytics endpoints. Projects/releases return 501 until the canonical Store ownership/release contracts are integrated; no unsafe placeholder writes are exposed.
 - `verified-plus-maintenance` performs authenticated retention cleanup for expired OAuth states and API/analytics rate-limit windows. A GitHub Actions workflow can call it daily once its two repository secrets are configured.
 - Migration 012 caps accepted analytics events at 600 per publisher per hour and adds retention cleanup for the ingest counters.
+- Migration 013 adds a service-role-only aggregate RPC for API analytics, avoiding raw event downloads and PostgREST row-limit truncation.
 - A dependency-free static contract test runs in GitHub Actions without requiring a Supabase project.
 
 ## Required Edge Function secrets
@@ -36,11 +37,11 @@ Run:
 python3 scripts/verified_plus_contract_test.py
 ```
 
-For SQL execution, use a local PostgreSQL/Supabase stack and a disposable database. Apply migrations 001–012 in numeric order only after the base CodeFlash schema, `auth.users`, `store_is_admin()`, and the Supabase Vault extension are available. Never run these against production as a substitute for staging.
+For SQL execution, use a local PostgreSQL/Supabase stack and a disposable database. Apply migrations 001–013 in numeric order only after the base CodeFlash schema, `auth.users`, `store_is_admin()`, and the Supabase Vault extension are available. Never run these against production as a substitute for staging.
 
 ## Deployment order
 
-1. Review and apply migrations 001–010 to a disposable local Supabase database.
+1. Review and apply migrations 001–013 to a disposable local Supabase database.
 2. Set Edge Function secrets in the local environment.
 3. Deploy `verified-plus-analytics`, `verified-plus-api`, and `verified-plus-github` to a non-production project.
 4. Test OAuth state replay/expiry, private repository access, release sync idempotency, API key scope denial, 120/minute rate limiting, analytics deduplication, and token revocation.

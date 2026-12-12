@@ -12,7 +12,7 @@ def require(condition, message):
     if not condition:
         errors.append(message)
 
-expected = [f"{i:03d}_" for i in range(1, 13)]
+expected = [f"{i:03d}_" for i in range(1, 14)]
 files = sorted(MIGRATIONS.glob("*.sql"))
 names = [p.name for p in files]
 for prefix in expected:
@@ -30,6 +30,7 @@ require("cf_reorder_verified_collection_items" in sql, "Collection reorder RPC m
 require("cf_project_ownership_transfers" in sql, "Canonical ownership transfer history missing")
 require("update public.store_items set publisher_id" in sql and "update public.collab_projects set owner_id" in sql, "Ownership approval must update canonical project ownership")
 require("cf_publisher_analytics_ingest_limits" in sql and "v_count > 600" in sql, "Analytics ingestion must be rate-limited")
+require("cf_get_publisher_analytics_for_api" in sql, "Service-role analytics aggregation RPC missing")
 
 for fn in ["verified-plus-analytics/index.ts", "verified-plus-api/index.ts", "verified-plus-github/index.ts", "verified-plus-maintenance/index.ts"]:
     path = ROOT / "supabase/functions" / fn
@@ -47,6 +48,8 @@ require("requires_publisher_approval: true" in github, "GitHub release sync must
 
 kotlin = (ROOT / "services/store-impl/src/commonMain/kotlin/dev/ide/store/impl/SupabaseVerifiedPlusService.kt").read_text(encoding="utf-8")
 require("service_role" not in kotlin.lower(), "Service-role credentials must never be shipped in Android/Desktop client code")
+require('cf_get_publisher_analytics_for_api' in (ROOT / "supabase/functions/verified-plus-api/index.ts").read_text(encoding="utf-8"), "Analytics API must use the bounded aggregate RPC")
+require('from("cf_publisher_analytics_events")' not in (ROOT / "supabase/functions/verified-plus-api/index.ts").read_text(encoding="utf-8"), "Analytics API must not fetch raw event rows")
 
 if errors:
     print("\n".join(f"FAIL: {e}" for e in errors))
