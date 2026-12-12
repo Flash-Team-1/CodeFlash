@@ -1,0 +1,48 @@
+#!/usr/bin/env python3
+"""Dependency-free static safety checks for the Verified+ SQL and Edge Function contracts."""
+from pathlib import Path
+import re
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+MIGRATIONS = ROOT / "docs/verified-plus/migrations"
+errors = []
+
+def require(condition, message):
+    if not condition:
+        errors.append(message)
+
+expected = [f"{i:03d}_" for i in range(1, 11)]
+files = sorted(MIGRATIONS.glob("*.sql"))
+names = [p.name for p in files]
+for prefix in expected:
+    require(any(name.startswith(prefix) for name in names), f"Missing migration {prefix}*.sql")
+
+sql = "\n".join(p.read_text(encoding="utf-8") for p in files)
+require("cf_validate_publisher_api_key" in sql, "API key validation RPC missing")
+require("grant execute on function public.cf_validate_publisher_api_key(text,text) to service_role" in sql.lower(), "API key validator must be service_role-only")
+require("cf_record_publisher_analytics_event" in sql, "Analytics event RPC missing")
+require("cf_github_oauth_states" in sql and "cf_github_oauth_grants" in sql, "GitHub OAuth state/grant tables missing")
+require("vault.create_secret" in sql and "vault.decrypted_secrets" in sql, "GitHub OAuth must use Supabase Vault")
+require("cf_github_release_snapshots" in sql, "GitHub release review snapshots missing")
+
+for fn in ["verified-plus-analytics/index.ts", "verified-plus-api/index.ts", "verified-plus-github/index.ts"]:
+    path = ROOT / "supabase/functions" / fn
+    require(path.exists(), f"Missing Edge Function: {fn}")
+    if path.exists():
+        source = path.read_text(encoding="utf-8")
+        require("SUPABASE_SERVICE_ROLE_KEY" in source, f"{fn} must use server-side service role")
+        require("Deno.serve" in source, f"{fn} does not register an HTTP handler")
+
+github = (ROOT / "supabase/functions/verified-plus-github/index.ts").read_text(encoding="utf-8")
+require("cf_consume_github_oauth_state" in github, "OAuth callback must consume one-time state")
+require("cf_store_github_oauth_grant" in github, "OAuth callback must store token in Vault")
+require("requires_publisher_approval: true" in github, "GitHub release sync must require manual approval")
+
+kotlin = (ROOT / "services/store-impl/src/commonMain/kotlin/dev/ide/store/impl/SupabaseVerifiedPlusService.kt").read_text(encoding="utf-8")
+require("service_role" not in kotlin.lower(), "Service-role credentials must never be shipped in Android/Desktop client code")
+
+if errors:
+    print("\n".join(f"FAIL: {e}" for e in errors))
+    sys.exit(1)
+print(f"Verified+ static contract checks passed ({len(files)} migrations, 3 Edge Functions).")

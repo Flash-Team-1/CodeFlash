@@ -1,0 +1,52 @@
+# Verified+ — free validation and deployment notes
+
+This workflow does not require a paid Supabase branch. It deliberately does not apply migrations to production.
+
+## What is now scaffolded
+
+- Migration 010 adds one-time GitHub OAuth state, Supabase Vault-backed encrypted token storage, and release snapshots that remain pending until publisher approval.
+- `verified-plus-github` handles OAuth start/callback, repository discovery, repository connection, release snapshot sync, and credential revocation.
+- `verified-plus-analytics` accepts authenticated, bounded, pseudonymous events and calls the service-role-only analytics RPC.
+- `verified-plus-api` validates scoped API keys and currently implements read-only profile and analytics endpoints. Projects/releases return 501 until the canonical Store ownership/release contracts are integrated; no unsafe placeholder writes are exposed.
+- A dependency-free static contract test runs in GitHub Actions without requiring a Supabase project.
+
+## Required Edge Function secrets
+
+Set these in Supabase Edge Function secrets before deploying:
+
+- `SUPABASE_URL`
+- `SUPABASE_ANON_KEY`
+- `SUPABASE_SERVICE_ROLE_KEY` (server-side only; never add to Android, Desktop, GitHub repository files, or build artifacts)
+- `GITHUB_CLIENT_ID`
+- `GITHUB_CLIENT_SECRET`
+- `GITHUB_REDIRECT_URI` (exact callback URL for `verified-plus-github`)
+- `CODEFLASH_GITHUB_RETURN_URL` (trusted CodeFlash deep link or HTTPS callback landing page)
+- `CODEFLASH_APP_ORIGIN` (allowed app/web origin)
+
+GitHub OAuth app should request only `read:user` and `repo` for private repository listing. If public repositories only are supported, reduce the scope to `public_repo`.
+
+## Free local validation
+
+Run:
+
+```sh
+python3 scripts/verified_plus_contract_test.py
+```
+
+For SQL execution, use a local PostgreSQL/Supabase stack and a disposable database. Apply migrations 001–010 in numeric order only after the base CodeFlash schema, `auth.users`, `store_is_admin()`, and the Supabase Vault extension are available. Never run these against production as a substitute for staging.
+
+## Deployment order
+
+1. Review and apply migrations 001–010 to a disposable local Supabase database.
+2. Set Edge Function secrets in the local environment.
+3. Deploy `verified-plus-analytics`, `verified-plus-api`, and `verified-plus-github` to a non-production project.
+4. Test OAuth state replay/expiry, private repository access, release sync idempotency, API key scope denial, 120/minute rate limiting, analytics deduplication, and token revocation.
+5. Only after those tests, configure production secrets and deploy through a reviewed release process.
+
+## Current hard limits
+
+- GitHub release sync imports metadata as pending snapshots. It does not publish a CodeFlash Store release. Publisher approval and integration with the Store's canonical release API are required.
+- API project/release routes intentionally return 501 until they can reuse the canonical project ownership and release mutation services.
+- Analytics client fingerprints are treated as pseudonymous input, validated and hashed by SQL. A production client should derive a stable random installation identifier, not send account IDs, email, IP addresses, or device hardware identifiers.
+- Team role changes, team roster/audit UI, collection ordering UI, and ownership-claim transfer into the canonical project owner field still require integration with existing Store entities.
+- Migration 010 and the Edge Functions are source-only until tested and deployed in a non-production Supabase environment.
