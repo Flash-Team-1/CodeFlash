@@ -44,8 +44,6 @@ revoke all on function public.cf_get_publisher_analytics_for_api(uuid,timestampt
     from public, anon, authenticated;
 grant execute on function public.cf_get_publisher_analytics_for_api(uuid,timestamptz,timestamptz)
     to service_role;
--- The aggregate RPC re-checks entitlement through this SECURITY DEFINER helper.
-grant execute on function public.cf_has_publisher_entitlement(uuid,text) to service_role;
 
 comment on function public.cf_get_publisher_analytics_for_api(uuid,timestamptz,timestamptz) is
 'Server-only bounded analytics aggregation for Verified+ API keys; returns counts only, never raw actor hashes.';

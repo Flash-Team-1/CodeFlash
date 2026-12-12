@@ -1452,6 +1452,13 @@ interface StoreService {
         "Team management is not available in this build"
     suspend fun setPublisherTeamProject(teamId: String, projectId: String, permission: String): String? =
         "Team project management is not available in this build"
+    suspend fun publisherTeamMembers(teamId: String): List<UiPublisherTeamMember> = emptyList()
+    suspend fun setPublisherTeamMemberRole(teamId: String, userId: String, role: String): String? =
+        "Team role management is not available in this build"
+    suspend fun publisherTeamAudit(teamId: String): List<UiPublisherTeamAuditEntry> = emptyList()
+    suspend fun verifiedCollectionItems(collectionId: String): List<UiVerifiedCollectionItem> = emptyList()
+    suspend fun reorderVerifiedCollectionItems(collectionId: String, projectIds: List<String>): String? =
+        "Collection ordering is not available in this build"
 
     suspend fun publisherOwnershipClaims(): List<UiProjectOwnershipClaim> = emptyList()
     suspend fun adminPublisherOwnershipClaims(): List<UiProjectOwnershipClaim> = emptyList()

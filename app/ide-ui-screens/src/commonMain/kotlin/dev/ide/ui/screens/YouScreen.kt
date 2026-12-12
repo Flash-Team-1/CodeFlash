@@ -911,6 +911,9 @@ private fun PublisherStudioPanel(backend: IdeBackend, isModerator: Boolean) {
     var collections by remember { mutableStateOf<List<dev.ide.ui.backend.UiVerifiedCollection>>(emptyList()) }
     var teams by remember { mutableStateOf<List<dev.ide.ui.backend.UiPublisherTeam>>(emptyList()) }
     var teamInvitations by remember { mutableStateOf<List<dev.ide.ui.backend.UiPublisherTeamInvitation>>(emptyList()) }
+    var teamMembers by remember { mutableStateOf<List<dev.ide.ui.backend.UiPublisherTeamMember>>(emptyList()) }
+    var teamAudit by remember { mutableStateOf<List<dev.ide.ui.backend.UiPublisherTeamAuditEntry>>(emptyList()) }
+    var collectionItems by remember { mutableStateOf<List<dev.ide.ui.backend.UiVerifiedCollectionItem>>(emptyList()) }
     var adminClaims by remember { mutableStateOf<List<dev.ide.ui.backend.UiProjectOwnershipClaim>>(emptyList()) }
     var teamName by rememberSaveable { mutableStateOf("") }
     var teamSlug by rememberSaveable { mutableStateOf("") }
@@ -957,6 +960,11 @@ private fun PublisherStudioPanel(backend: IdeBackend, isModerator: Boolean) {
                 collections = backend.store.verifiedCollections()
                 teams = backend.store.publisherTeams()
                 teamInvitations = backend.store.publisherTeamInvitations()
+                if (teamId.isNotBlank()) {
+                    teamMembers = backend.store.publisherTeamMembers(teamId)
+                    teamAudit = backend.store.publisherTeamAudit(teamId)
+                }
+                if (collectionId.isNotBlank()) collectionItems = backend.store.verifiedCollectionItems(collectionId)
                 claims = backend.store.publisherOwnershipClaims()
                 if (isModerator) adminClaims = backend.store.adminPublisherOwnershipClaims()
                 posts = backend.store.publisherExclusivePosts()
@@ -1096,7 +1104,10 @@ private fun PublisherStudioPanel(backend: IdeBackend, isModerator: Boolean) {
                 collections.forEach { item ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(item.title + " · " + item.visibility, Modifier.weight(1f), color = c.onSurface, style = MaterialTheme.typography.bodySmall)
-                        TextButton(onClick = { collectionId = item.id }) { Text("اختيار") }
+                        TextButton(onClick = {
+                            collectionId = item.id
+                            scope.launch { collectionItems = backend.store.verifiedCollectionItems(item.id) }
+                        }) { Text("اختيار") }
                         TextButton(onClick = { scope.launch { error = backend.store.deleteVerifiedCollection(item.id); collections = backend.store.verifiedCollections() } }) { Text("حذف") }
                     }
                 }
@@ -1108,13 +1119,39 @@ private fun PublisherStudioPanel(backend: IdeBackend, isModerator: Boolean) {
                     scope.launch {
                         error = backend.store.addVerifiedCollectionItem(collectionId,collectionProjectId,collectionPosition.toIntOrNull() ?: 0)
                         busy = false
-                        if (error == null) { notice = "تمت إضافة المشروع للمجموعة."; collectionProjectId = "" }
+                        if (error == null) { notice = "تمت إضافة المشروع للمجموعة."; collectionProjectId = ""; collectionItems = backend.store.verifiedCollectionItems(collectionId) }
                     }
                 }, modifier = Modifier.fillMaxWidth()) { Text("إضافة مشروع للمجموعة") }
+                if (collectionId.isNotBlank()) {
+                    Text("عناصر المجموعة المحددة", style = MaterialTheme.typography.titleSmall, color = c.onSurface)
+                    collectionItems.forEachIndexed { index, item ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("${index + 1}. ${item.projectId}", Modifier.weight(1f), color = c.onSurface, style = MaterialTheme.typography.bodySmall)
+                            TextButton(enabled = index > 0 && !busy, onClick = {
+                                val ids = collectionItems.map { it.projectId }.toMutableList()
+                                val swap = ids[index - 1]; ids[index - 1] = ids[index]; ids[index] = swap
+                                scope.launch { busy = true; error = backend.store.reorderVerifiedCollectionItems(collectionId, ids); collectionItems = backend.store.verifiedCollectionItems(collectionId); busy = false }
+                            }) { Text("↑") }
+                            TextButton(enabled = index < collectionItems.lastIndex && !busy, onClick = {
+                                val ids = collectionItems.map { it.projectId }.toMutableList()
+                                val swap = ids[index + 1]; ids[index + 1] = ids[index]; ids[index] = swap
+                                scope.launch { busy = true; error = backend.store.reorderVerifiedCollectionItems(collectionId, ids); collectionItems = backend.store.verifiedCollectionItems(collectionId); busy = false }
+                            }) { Text("↓") }
+                            TextButton(enabled = !busy, onClick = {
+                                scope.launch { busy = true; error = backend.store.removeVerifiedCollectionItem(collectionId, item.projectId); collectionItems = backend.store.verifiedCollectionItems(collectionId); busy = false }
+                            }) { Text("إزالة") }
+                        }
+                    }
+                }
 
                 androidx.compose.material3.HorizontalDivider()
                 Text("Team Management", style = MaterialTheme.typography.titleMedium, color = c.onSurface)
-                teams.forEach { team -> Text(team.name + " · " + team.slug + " · " + team.role, color = c.onSurface, style = MaterialTheme.typography.bodySmall) }
+                teams.forEach { team ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(team.name + " · " + team.slug + " · " + team.role, Modifier.weight(1f), color = c.onSurface, style = MaterialTheme.typography.bodySmall)
+                        TextButton(onClick = { teamId = team.id; scope.launch { teamMembers = backend.store.publisherTeamMembers(team.id); teamAudit = backend.store.publisherTeamAudit(team.id) } }) { Text("إدارة") }
+                    }
+                }
                 OutlinedTextField(teamName, { teamName = it }, Modifier.fillMaxWidth(), label = { Text("اسم الفريق") }, singleLine = true)
                 OutlinedTextField(teamSlug, { teamSlug = it.lowercase() }, Modifier.fillMaxWidth(), label = { Text("Team slug") }, singleLine = true)
                 Button(enabled = !busy && teamName.length >= 2 && teamSlug.length >= 3, onClick = {
@@ -1126,6 +1163,23 @@ private fun PublisherStudioPanel(backend: IdeBackend, isModerator: Boolean) {
                     }
                 }, modifier = Modifier.fillMaxWidth()) { Text("إنشاء فريق") }
                 OutlinedTextField(teamId, { teamId = it }, Modifier.fillMaxWidth(), label = { Text("Team UUID") }, singleLine = true)
+                if (teamId.isNotBlank()) {
+                    Text("أعضاء الفريق", style = MaterialTheme.typography.titleSmall, color = c.onSurface)
+                    teamMembers.forEach { member ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(member.userId, color = c.onSurface, style = MaterialTheme.typography.bodySmall)
+                                Text(member.role + (member.joinedAt?.let { " · " + it } ?: ""), color = c.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+                            }
+                            if (member.role != "owner") {
+                                TextButton(enabled = !busy, onClick = { scope.launch { busy = true; error = backend.store.setPublisherTeamMemberRole(teamId, member.userId, if (member.role == "admin") "developer" else "admin"); teamMembers = backend.store.publisherTeamMembers(teamId); teamAudit = backend.store.publisherTeamAudit(teamId); busy = false } }) { Text(if (member.role == "admin") "اجعله Developer" else "اجعله Admin") }
+                                TextButton(enabled = !busy, onClick = { scope.launch { busy = true; error = backend.store.removePublisherTeamMember(teamId, member.userId); teamMembers = backend.store.publisherTeamMembers(teamId); teamAudit = backend.store.publisherTeamAudit(teamId); busy = false } }) { Text("إزالة") }
+                            }
+                        }
+                    }
+                    Text("سجل نشاط الفريق", style = MaterialTheme.typography.titleSmall, color = c.onSurface)
+                    teamAudit.forEach { entry -> Text(entry.action + " · " + (entry.actorId ?: "system") + " · " + entry.createdAt, color = c.onSurfaceVariant, style = MaterialTheme.typography.labelSmall) }
+                }
                 OutlinedTextField(inviteUserId, { inviteUserId = it }, Modifier.fillMaxWidth(), label = { Text("User UUID") }, singleLine = true)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     OutlinedButton(onClick = { inviteRole = "developer" }) { Text(if (inviteRole == "developer") "✓ Developer" else "Developer") }
