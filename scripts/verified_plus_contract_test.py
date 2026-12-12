@@ -47,6 +47,9 @@ github = (ROOT / "supabase/functions/verified-plus-github/index.ts").read_text(e
 require("cf_consume_github_oauth_state" in github, "OAuth callback must consume one-time state")
 require("cf_store_github_oauth_grant" in github, "OAuth callback must store token in Vault")
 require("requires_publisher_approval: true" in github, "GitHub release sync must require manual approval")
+require("prepare_store_submission" in github and "archive_contains_signing_or_secret_material" in github, "GitHub Store handoff must validate ZIP archives and reject signing secrets")
+require("release_manager_entitlement_required" in github and "github_sync_entitlement_required" in github, "GitHub integration actions must enforce publisher entitlements")
+require('npm:jszip@3.10.1' in github, "GitHub ZIP validation dependency must be pinned")
 
 kotlin = (ROOT / "services/store-impl/src/commonMain/kotlin/dev/ide/store/impl/SupabaseVerifiedPlusService.kt").read_text(encoding="utf-8")
 require("service_role" not in kotlin.lower(), "Service-role credentials must never be shipped in Android/Desktop client code")

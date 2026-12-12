@@ -12,7 +12,7 @@ This workflow does not require a paid Supabase branch. It deliberately does not 
 - Migration 012 caps accepted analytics events at 600 per publisher per hour and adds retention cleanup for the ingest counters.
 - Migration 013 adds a service-role-only aggregate RPC for API analytics, avoiding raw event downloads and PostgREST row-limit truncation.
 - A dependency-free static contract test runs in GitHub Actions without requiring a Supabase project.
-- A separate GitHub Actions workflow initializes a disposable local Supabase stack, applies migrations 001–013, and asserts that every Verified+ table has RLS enabled and sensitive grants remain restricted.
+- A separate GitHub Actions workflow initializes a disposable local Supabase stack, applies migrations 001–014, and asserts that every Verified+ table has RLS enabled and sensitive grants remain restricted.
 - Publisher Studio now exposes team member listing, role changes, removals, team audit history, collection item listing/removal/reordering, and GitHub repository/release snapshot review.
 
 ## Required Edge Function secrets
@@ -39,11 +39,11 @@ Run:
 python3 scripts/verified_plus_contract_test.py
 ```
 
-For a reproducible local run, the Verified+ local database workflow creates a local-only compatibility fixture for the existing Store ownership tables and applies migrations 001–013 to a disposable Supabase CLI stack. It does not use or modify the connected production project. The fixture's store_is_admin() always returns false and must never be deployed.
+For a reproducible local run, the Verified+ local database workflow creates a local-only compatibility fixture for the existing Store ownership and version tables and applies migrations 001–014 to a disposable Supabase CLI stack. It does not use or modify the connected production project. The fixture's store_is_admin() always returns false and must never be deployed.
 
 ## Deployment order
 
-1. Review and apply migrations 001–013 to a disposable local Supabase database.
+1. Review and apply migrations 001–014 to a disposable local Supabase database.
 2. Set Edge Function secrets in the local environment.
 3. Deploy `verified-plus-analytics`, `verified-plus-api`, and `verified-plus-github` to a non-production project.
 4. Test OAuth state replay/expiry, private repository access, release sync idempotency, API key scope denial, 120/minute rate limiting, analytics deduplication, and token revocation.
@@ -51,7 +51,7 @@ For a reproducible local run, the Verified+ local database workflow creates a lo
 
 ## Current hard limits
 
-- GitHub release sync imports metadata as pending snapshots. It does not publish a CodeFlash Store release. Publisher approval and integration with the Store's canonical release API are required.
+- GitHub release sync imports metadata as pending snapshots. After publisher approval, the trusted Edge Function can validate a selected ZIP asset, reject unsafe paths/signing material, calculate SHA-256 and insert a pending row into the existing store_item_versions review queue. This does not publish automatically; normal moderator approval remains required.
 - API project/release routes intentionally return 501 until they can reuse the canonical project ownership and release mutation services.
 - Analytics client fingerprints are treated as pseudonymous input, validated and hashed by SQL. A production client should derive a stable random installation identifier, not send account IDs, email, IP addresses, or device hardware identifiers.
 - Migration 011 adds team role changes, member listing, team audit retrieval, collection reordering, and canonical ownership transfer for store_items and collab_projects. Publisher Studio now exposes member role changes, roster/audit history, and collection item listing/reordering.
