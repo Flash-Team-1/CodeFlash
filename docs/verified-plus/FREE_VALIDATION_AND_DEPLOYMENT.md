@@ -1,6 +1,6 @@
 # Verified+ — free validation and deployment notes
 
-This workflow does not require a paid Supabase branch. Migrations 001–014 have now been applied to the connected Supabase project; local validation remains isolated and does not alter that remote database.
+This workflow does not require a paid Supabase branch. Migrations 001–015 (including both 014 follow-ups) have now been applied to the connected Supabase project; local validation remains isolated and does not alter that remote database.
 
 ## What is now scaffolded
 
@@ -12,7 +12,7 @@ This workflow does not require a paid Supabase branch. Migrations 001–014 have
 - Migration 012 caps accepted analytics events at 600 per publisher per hour and adds retention cleanup for the ingest counters.
 - Migration 013 adds a service-role-only aggregate RPC for API analytics, avoiding raw event downloads and PostgREST row-limit truncation.
 - A dependency-free static contract test runs in GitHub Actions without requiring a Supabase project.
-- A separate GitHub Actions workflow initializes a disposable local Supabase stack, applies migrations 001–014, and asserts that every Verified+ table has RLS enabled and sensitive grants remain restricted.
+- A separate GitHub Actions workflow initializes a disposable local Supabase stack, applies all 16 SQL migration files, and asserts that every Verified+ table has RLS enabled and sensitive grants remain restricted.
 - Publisher Studio now exposes team member listing, role changes, removals, team audit history, collection item listing/removal/reordering, and GitHub repository/release snapshot review.
 
 ## Required Edge Function secrets
@@ -55,4 +55,4 @@ For a reproducible local run, the Verified+ local database workflow creates a lo
 - API project/release routes intentionally return 501 until they can reuse the canonical project ownership and release mutation services.
 - Analytics client fingerprints are treated as pseudonymous input, validated and hashed by SQL. A production client should derive a stable random installation identifier, not send account IDs, email, IP addresses, or device hardware identifiers.
 - Migration 011 adds team role changes, member listing, team audit retrieval, collection reordering, and canonical ownership transfer for store_items and collab_projects. Publisher Studio now exposes member role changes, roster/audit history, and collection item listing/reordering.
-- Migrations 001–014 are applied. The four Edge Functions are deployed and ACTIVE, but GitHub OAuth and scheduled cleanup remain disabled until required secrets are configured. Run authenticated end-to-end tests before enabling production traffic.
+- All 16 SQL migration files are applied. The four Edge Functions are deployed and ACTIVE, but GitHub OAuth and scheduled cleanup remain disabled until required secrets are configured. Run authenticated end-to-end tests before enabling production traffic.
