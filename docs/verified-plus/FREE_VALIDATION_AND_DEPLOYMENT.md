@@ -8,6 +8,8 @@ This workflow does not require a paid Supabase branch. It deliberately does not 
 - `verified-plus-github` handles OAuth start/callback, repository discovery, repository connection, release snapshot sync, and credential revocation.
 - `verified-plus-analytics` accepts authenticated, bounded, pseudonymous events and calls the service-role-only analytics RPC.
 - `verified-plus-api` validates scoped API keys and currently implements read-only profile and analytics endpoints. Projects/releases return 501 until the canonical Store ownership/release contracts are integrated; no unsafe placeholder writes are exposed.
+- `verified-plus-maintenance` performs authenticated retention cleanup for expired OAuth states and API/analytics rate-limit windows. A GitHub Actions workflow can call it daily once its two repository secrets are configured.
+- Migration 012 caps accepted analytics events at 600 per publisher per hour and adds retention cleanup for the ingest counters.
 - A dependency-free static contract test runs in GitHub Actions without requiring a Supabase project.
 
 ## Required Edge Function secrets
@@ -22,6 +24,7 @@ Set these in Supabase Edge Function secrets before deploying:
 - `GITHUB_REDIRECT_URI` (exact callback URL for `verified-plus-github`)
 - `CODEFLASH_GITHUB_RETURN_URL` (trusted CodeFlash deep link or HTTPS callback landing page)
 - `CODEFLASH_APP_ORIGIN` (allowed app/web origin)
+- `VERIFIED_PLUS_MAINTENANCE_SECRET` (long random secret shared only with the scheduled cleanup workflow)
 
 GitHub OAuth app should request only `read:user` and `repo` for private repository listing. If public repositories only are supported, reduce the scope to `public_repo`.
 
@@ -33,7 +36,7 @@ Run:
 python3 scripts/verified_plus_contract_test.py
 ```
 
-For SQL execution, use a local PostgreSQL/Supabase stack and a disposable database. Apply migrations 001–011 in numeric order only after the base CodeFlash schema, `auth.users`, `store_is_admin()`, and the Supabase Vault extension are available. Never run these against production as a substitute for staging.
+For SQL execution, use a local PostgreSQL/Supabase stack and a disposable database. Apply migrations 001–012 in numeric order only after the base CodeFlash schema, `auth.users`, `store_is_admin()`, and the Supabase Vault extension are available. Never run these against production as a substitute for staging.
 
 ## Deployment order
 

@@ -1,0 +1,26 @@
+name: Verified+ maintenance
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run Verified+ retention cleanup
+        env:
+          SUPABASE_URL: ${{ secrets.VERIFIED_PLUS_SUPABASE_URL }}
+          VERIFIED_PLUS_MAINTENANCE_SECRET: ${{ secrets.VERIFIED_PLUS_MAINTENANCE_SECRET }}
+        run: |
+          test -n "$SUPABASE_URL"
+          test -n "$VERIFIED_PLUS_MAINTENANCE_SECRET"
+          curl --fail-with-body --silent --show-error \
+            -X POST "$SUPABASE_URL/functions/v1/verified-plus-maintenance" \
+            -H "Authorization: Bearer $VERIFIED_PLUS_MAINTENANCE_SECRET" \
+            -H "Content-Type: application/json" \
+            --data '{}'

@@ -6,3 +6,6 @@ verify_jwt = false
 
 [functions.verified-plus-api]
 verify_jwt = false
+
+[functions.verified-plus-maintenance]
+verify_jwt = false

@@ -34,4 +34,4 @@ jobs:
         with:
           deno-version: v2.x
       - name: Type-check Edge Functions
-        run: deno check supabase/functions/verified-plus-analytics/index.ts supabase/functions/verified-plus-api/index.ts supabase/functions/verified-plus-github/index.ts
+        run: deno check supabase/functions/verified-plus-analytics/index.ts supabase/functions/verified-plus-api/index.ts supabase/functions/verified-plus-github/index.ts supabase/functions/verified-plus-maintenance/index.ts

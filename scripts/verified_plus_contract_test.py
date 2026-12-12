@@ -12,7 +12,7 @@ def require(condition, message):
     if not condition:
         errors.append(message)
 
-expected = [f"{i:03d}_" for i in range(1, 12)]
+expected = [f"{i:03d}_" for i in range(1, 13)]
 files = sorted(MIGRATIONS.glob("*.sql"))
 names = [p.name for p in files]
 for prefix in expected:
@@ -29,8 +29,9 @@ require("cf_set_team_member_role" in sql and "cf_get_team_audit" in sql, "Team r
 require("cf_reorder_verified_collection_items" in sql, "Collection reorder RPC missing")
 require("cf_project_ownership_transfers" in sql, "Canonical ownership transfer history missing")
 require("update public.store_items set publisher_id" in sql and "update public.collab_projects set owner_id" in sql, "Ownership approval must update canonical project ownership")
+require("cf_publisher_analytics_ingest_limits" in sql and "event_count > 600" in sql, "Analytics ingestion must be rate-limited")
 
-for fn in ["verified-plus-analytics/index.ts", "verified-plus-api/index.ts", "verified-plus-github/index.ts"]:
+for fn in ["verified-plus-analytics/index.ts", "verified-plus-api/index.ts", "verified-plus-github/index.ts", "verified-plus-maintenance/index.ts"]:
     path = ROOT / "supabase/functions" / fn
     require(path.exists(), f"Missing Edge Function: {fn}")
     if path.exists():
@@ -49,4 +50,4 @@ require("service_role" not in kotlin.lower(), "Service-role credentials must nev
 if errors:
     print("\n".join(f"FAIL: {e}" for e in errors))
     sys.exit(1)
-print(f"Verified+ static contract checks passed ({len(files)} migrations, 3 Edge Functions).")
+print(f"Verified+ static contract checks passed ({len(files)} migrations, 4 Edge Functions).")
