@@ -139,6 +139,11 @@ data class VerifiedCollection(
 /** A team and the current user's role in it. */
 data class PublisherTeam(val id: String, val name: String, val slug: String, val role: String)
 
+data class PublisherTeamInvitation(
+    val id: String, val teamId: String, val invitedUserId: String,
+    val role: String, val status: String, val createdAt: String,
+)
+
 /** A project ownership claim and its review status. */
 data class ProjectOwnershipClaim(
     val id: String, val projectId: String, val status: String,
@@ -224,8 +229,20 @@ interface VerifiedPlusService {
     fun deleteVerifiedCollection(id: String): StoreResult<Unit> =
         StoreResult.Unavailable("Verified collections are not available in this build")
 
+    fun addVerifiedCollectionItem(collectionId: String, projectId: String, position: Int): StoreResult<Unit> =
+        StoreResult.Unavailable("Collection items are not available in this build")
+
+    fun removeVerifiedCollectionItem(collectionId: String, projectId: String): StoreResult<Unit> =
+        StoreResult.Unavailable("Collection items are not available in this build")
+
     fun publisherTeams(): StoreResult<List<PublisherTeam>> =
         StoreResult.Unavailable("Team management is not available in this build")
+
+    fun createPublisherTeam(name: String, slug: String): StoreResult<String> =
+        StoreResult.Unavailable("Team creation is not available in this build")
+
+    fun teamInvitations(): StoreResult<List<PublisherTeamInvitation>> =
+        StoreResult.Unavailable("Team invitations are not available in this build")
 
     fun inviteTeamMember(teamId: String, userId: String, role: String): StoreResult<String> =
         StoreResult.Unavailable("Team management is not available in this build")
@@ -241,6 +258,9 @@ interface VerifiedPlusService {
 
     fun ownershipClaims(): StoreResult<List<ProjectOwnershipClaim>> =
         StoreResult.Unavailable("Ownership claims are not available in this build")
+
+    fun adminOwnershipClaims(): StoreResult<List<ProjectOwnershipClaim>> =
+        StoreResult.Unavailable("Ownership claim moderation is not available in this build")
 
     fun submitOwnershipClaim(projectId: String, evidence: List<String>): StoreResult<String> =
         StoreResult.Unavailable("Ownership claims are not available in this build")
