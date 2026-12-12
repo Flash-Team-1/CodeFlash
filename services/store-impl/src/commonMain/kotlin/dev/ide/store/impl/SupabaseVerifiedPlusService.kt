@@ -2,6 +2,12 @@ package dev.ide.store.impl
 
 import dev.ide.platform.JsonReader
 import dev.ide.store.PublisherAnalytics
+import dev.ide.store.PublisherExclusivePost
+import dev.ide.store.ProjectOwnershipClaim
+import dev.ide.store.PublisherTeam
+import dev.ide.store.VerifiedCollection
+import dev.ide.store.PublisherAnnouncement
+import dev.ide.store.PublisherFeaturedItem
 import dev.ide.store.PublisherApiKey
 import dev.ide.store.CreatedPublisherApiKey
 import dev.ide.store.PublisherEntitlement
@@ -291,6 +297,298 @@ class SupabaseVerifiedPlusService(
             is StoreResult.Unavailable -> StoreResult.Unavailable(result.reason)
             is StoreResult.Failed -> StoreResult.Failed(result.message, result.status)
         }
+    }
+
+
+    override fun featuredItems(): StoreResult<List<PublisherFeaturedItem>> {
+        val userId = session.current()?.userId ?: return StoreResult.Failed("Sign in to view featured content", 401)
+        val token = session.bearer() ?: return StoreResult.Failed("Your session has expired", 401)
+        return when (val result = request("GET",
+            "/rest/v1/cf_publisher_featured_items?select=id,item_type,item_id,position&user_id=eq.$userId&order=item_type.asc,position.asc",
+            null, token)) {
+            is StoreResult.Ok -> StoreResult.Ok(JsonReader.arr(JsonReader.parseOrNull(result.value)).mapNotNull { row ->
+                val id = JsonReader.str(row, "id") ?: return@mapNotNull null
+                PublisherFeaturedItem(id, JsonReader.str(row, "item_type") ?: return@mapNotNull null,
+                    JsonReader.str(row, "item_id") ?: return@mapNotNull null,
+                    JsonReader.int(row, "position", 0))
+            })
+            is StoreResult.Unavailable -> StoreResult.Unavailable(result.reason)
+            is StoreResult.Failed -> StoreResult.Failed(result.message, result.status)
+        }
+    }
+
+    override fun addFeaturedItem(itemType: String, itemId: String, position: Int): StoreResult<Unit> {
+        if (itemType !in setOf("project", "post") || itemId.isBlank() || itemId.length > 160 || position !in 1..5)
+            return StoreResult.Failed("Invalid featured item")
+        val userId = session.current()?.userId ?: return StoreResult.Failed("Sign in to feature content", 401)
+        val token = session.bearer() ?: return StoreResult.Failed("Your session has expired", 401)
+        val body = "{\"user_id\":" + SupabaseStoreSource.jsonStr(userId) +
+            ",\"item_type\":" + SupabaseStoreSource.jsonStr(itemType) +
+            ",\"item_id\":" + SupabaseStoreSource.jsonStr(itemId.trim()) +
+            ",\"position\":" + position + "}"
+        return unit(request("POST", "/rest/v1/cf_publisher_featured_items", body, token,
+            headers = mapOf("Prefer" to "return=minimal")))
+    }
+
+    override fun removeFeaturedItem(id: String): StoreResult<Unit> {
+        val userId = session.current()?.userId ?: return StoreResult.Failed("Sign in to manage featured content", 401)
+        val token = session.bearer() ?: return StoreResult.Failed("Your session has expired", 401)
+        return unit(request("DELETE", "/rest/v1/cf_publisher_featured_items?id=eq.$id&user_id=eq.$userId",
+            null, token, headers = mapOf("Prefer" to "return=minimal")))
+    }
+
+    override fun publisherAnnouncements(): StoreResult<List<PublisherAnnouncement>> {
+        val userId = session.current()?.userId ?: return StoreResult.Failed("Sign in to manage announcements", 401)
+        val token = session.bearer() ?: return StoreResult.Failed("Your session has expired", 401)
+        return when (val result = request("GET",
+            "/rest/v1/cf_publisher_announcements?select=id,title,body,link_url,scheduled_at,published_at,disabled_at&publisher_id=eq.$userId&order=created_at.desc",
+            null, token)) {
+            is StoreResult.Ok -> StoreResult.Ok(JsonReader.arr(JsonReader.parseOrNull(result.value)).mapNotNull { row ->
+                PublisherAnnouncement(
+                    id = JsonReader.str(row, "id") ?: return@mapNotNull null,
+                    title = JsonReader.str(row, "title") ?: "",
+                    body = JsonReader.str(row, "body") ?: "",
+                    linkUrl = JsonReader.str(row, "link_url"),
+                    scheduledAt = JsonReader.str(row, "scheduled_at"),
+                    publishedAt = JsonReader.str(row, "published_at"),
+                    disabledAt = JsonReader.str(row, "disabled_at"),
+                )
+            })
+            is StoreResult.Unavailable -> StoreResult.Unavailable(result.reason)
+            is StoreResult.Failed -> StoreResult.Failed(result.message, result.status)
+        }
+    }
+
+    override fun savePublisherAnnouncement(
+        id: String?, title: String, body: String, linkUrl: String?, scheduledAt: String?,
+    ): StoreResult<Unit> {
+        if (title.isBlank() || title.length > 120 || body.isBlank() || body.length > 5000 ||
+            (linkUrl != null && (!linkUrl.startsWith("https://") || linkUrl.length > 1000)))
+            return StoreResult.Failed("Check the announcement title, body and HTTPS link")
+        val userId = session.current()?.userId ?: return StoreResult.Failed("Sign in to manage announcements", 401)
+        val token = session.bearer() ?: return StoreResult.Failed("Your session has expired", 401)
+        fun nullable(v: String?) = v?.takeIf { it.isNotBlank() }?.let(SupabaseStoreSource::jsonStr) ?: "null"
+        val bodyJson = "{\"publisher_id\":" + SupabaseStoreSource.jsonStr(userId) +
+            ",\"title\":" + SupabaseStoreSource.jsonStr(title.trim()) +
+            ",\"body\":" + SupabaseStoreSource.jsonStr(body.trim()) +
+            ",\"link_url\":" + nullable(linkUrl) +
+            ",\"scheduled_at\":" + nullable(scheduledAt) + "}"
+        val path = if (id.isNullOrBlank()) "/rest/v1/cf_publisher_announcements"
+            else "/rest/v1/cf_publisher_announcements?id=eq.$id&publisher_id=eq.$userId"
+        return unit(request(if (id.isNullOrBlank()) "POST" else "PATCH", path, bodyJson, token,
+            headers = mapOf("Prefer" to "return=minimal")))
+    }
+
+    override fun setPublisherAnnouncementActive(id: String, active: Boolean): StoreResult<Unit> {
+        val token = session.bearer() ?: return StoreResult.Failed("Sign in to manage announcements", 401)
+        val body = "{\"p_announcement_id\":" + SupabaseStoreSource.jsonStr(id) + ",\"p_active\":" + active + "}"
+        return unit(rpc("cf_set_publisher_announcement_active", body, token))
+    }
+
+    override fun verifiedCollections(): StoreResult<List<VerifiedCollection>> {
+        val userId = session.current()?.userId ?: return StoreResult.Failed("Sign in to view collections", 401)
+        val token = session.bearer() ?: return StoreResult.Failed("Your session has expired", 401)
+        return when (val result = request("GET",
+            "/rest/v1/cf_verified_collections?select=id,title,description,visibility&owner_id=eq.$userId&order=updated_at.desc",
+            null, token)) {
+            is StoreResult.Ok -> StoreResult.Ok(JsonReader.arr(JsonReader.parseOrNull(result.value)).mapNotNull { row ->
+                VerifiedCollection(
+                    id = JsonReader.str(row, "id") ?: return@mapNotNull null,
+                    title = JsonReader.str(row, "title") ?: "",
+                    description = JsonReader.str(row, "description") ?: "",
+                    visibility = JsonReader.str(row, "visibility") ?: "private",
+                )
+            })
+            is StoreResult.Unavailable -> StoreResult.Unavailable(result.reason)
+            is StoreResult.Failed -> StoreResult.Failed(result.message, result.status)
+        }
+    }
+
+    override fun createVerifiedCollection(title: String, description: String, visibility: String): StoreResult<String> {
+        if (title.trim().length !in 2..100 || description.length > 2000 || visibility !in setOf("public","unlisted","private"))
+            return StoreResult.Failed("Invalid collection details")
+        val userId = session.current()?.userId ?: return StoreResult.Failed("Sign in to create a collection", 401)
+        val token = session.bearer() ?: return StoreResult.Failed("Your session has expired", 401)
+        val body = "{\"owner_id\":" + SupabaseStoreSource.jsonStr(userId) +
+            ",\"title\":" + SupabaseStoreSource.jsonStr(title.trim()) +
+            ",\"description\":" + SupabaseStoreSource.jsonStr(description.trim()) +
+            ",\"visibility\":" + SupabaseStoreSource.jsonStr(visibility) + "}"
+        return when (val result = request("POST", "/rest/v1/cf_verified_collections?select=id", body, token,
+            headers = mapOf("Prefer" to "return=representation"))) {
+            is StoreResult.Ok -> JsonReader.str(JsonReader.arr(JsonReader.parseOrNull(result.value)).firstOrNull(), "id")
+                ?.let { StoreResult.Ok(it) } ?: StoreResult.Failed("Collection saved but no id was returned")
+            is StoreResult.Unavailable -> StoreResult.Unavailable(result.reason)
+            is StoreResult.Failed -> StoreResult.Failed(result.message, result.status)
+        }
+    }
+
+    override fun deleteVerifiedCollection(id: String): StoreResult<Unit> {
+        val userId = session.current()?.userId ?: return StoreResult.Failed("Sign in to manage collections", 401)
+        val token = session.bearer() ?: return StoreResult.Failed("Your session has expired", 401)
+        return unit(request("DELETE", "/rest/v1/cf_verified_collections?id=eq.$id&owner_id=eq.$userId",
+            null, token, headers = mapOf("Prefer" to "return=minimal")))
+    }
+
+    override fun publisherTeams(): StoreResult<List<PublisherTeam>> {
+        val userId = session.current()?.userId ?: return StoreResult.Failed("Sign in to view teams", 401)
+        val token = session.bearer() ?: return StoreResult.Failed("Your session has expired", 401)
+        return when (val result = request("GET",
+            "/rest/v1/cf_publisher_teams?select=id,name,slug,owner_id&owner_id=eq.$userId&order=created_at.desc",
+            null, token)) {
+            is StoreResult.Ok -> StoreResult.Ok(JsonReader.arr(JsonReader.parseOrNull(result.value)).mapNotNull { row ->
+                PublisherTeam(
+                    id = JsonReader.str(row, "id") ?: return@mapNotNull null,
+                    name = JsonReader.str(row, "name") ?: "",
+                    slug = JsonReader.str(row, "slug") ?: "",
+                    role = "owner",
+                )
+            })
+            is StoreResult.Unavailable -> StoreResult.Unavailable(result.reason)
+            is StoreResult.Failed -> StoreResult.Failed(result.message, result.status)
+        }
+    }
+
+    override fun inviteTeamMember(teamId: String, userId: String, role: String): StoreResult<String> {
+        if (role !in setOf("admin","developer")) return StoreResult.Failed("Team role must be admin or developer")
+        val token = session.bearer() ?: return StoreResult.Failed("Sign in to invite team members", 401)
+        val body = "{\"p_team_id\":" + SupabaseStoreSource.jsonStr(teamId) +
+            ",\"p_invited_user_id\":" + SupabaseStoreSource.jsonStr(userId) +
+            ",\"p_role\":" + SupabaseStoreSource.jsonStr(role) + "}"
+        return when (val result = rpc("cf_invite_team_member", body, token)) {
+            is StoreResult.Ok -> JsonReader.parseOrNull(result.value)?.toString()?.trim('"')
+                ?.takeIf { it.isNotBlank() }?.let { StoreResult.Ok(it) }
+                ?: StoreResult.Failed("Invitation was created but no id was returned")
+            is StoreResult.Unavailable -> StoreResult.Unavailable(result.reason)
+            is StoreResult.Failed -> StoreResult.Failed(result.message, result.status)
+        }
+    }
+
+    override fun respondTeamInvitation(invitationId: String, accept: Boolean): StoreResult<Boolean> {
+        val token = session.bearer() ?: return StoreResult.Failed("Sign in to respond to invitations", 401)
+        return when (val result = rpc("cf_respond_team_invitation",
+            "{\"p_invitation_id\":" + SupabaseStoreSource.jsonStr(invitationId) + ",\"p_accept\":" + accept + "}", token)) {
+            is StoreResult.Ok -> StoreResult.Ok(JsonReader.parseOrNull(result.value) as? Boolean ?: result.value.trim() == "true")
+            is StoreResult.Unavailable -> StoreResult.Unavailable(result.reason)
+            is StoreResult.Failed -> StoreResult.Failed(result.message, result.status)
+        }
+    }
+
+    override fun removeTeamMember(teamId: String, userId: String): StoreResult<Boolean> {
+        val token = session.bearer() ?: return StoreResult.Failed("Sign in to manage team members", 401)
+        return when (val result = rpc("cf_remove_team_member",
+            "{\"p_team_id\":" + SupabaseStoreSource.jsonStr(teamId) +
+                ",\"p_user_id\":" + SupabaseStoreSource.jsonStr(userId) + "}", token)) {
+            is StoreResult.Ok -> StoreResult.Ok(JsonReader.parseOrNull(result.value) as? Boolean ?: result.value.trim() == "true")
+            is StoreResult.Unavailable -> StoreResult.Unavailable(result.reason)
+            is StoreResult.Failed -> StoreResult.Failed(result.message, result.status)
+        }
+    }
+
+    override fun setTeamProject(teamId: String, projectId: String, permission: String): StoreResult<Unit> {
+        val token = session.bearer() ?: return StoreResult.Failed("Sign in to manage team projects", 401)
+        val body = "{\"p_team_id\":" + SupabaseStoreSource.jsonStr(teamId) +
+            ",\"p_project_id\":" + SupabaseStoreSource.jsonStr(projectId) +
+            ",\"p_permission\":" + SupabaseStoreSource.jsonStr(permission) + "}"
+        return unit(rpc("cf_set_team_project", body, token))
+    }
+
+    override fun ownershipClaims(): StoreResult<List<ProjectOwnershipClaim>> {
+        val userId = session.current()?.userId ?: return StoreResult.Failed("Sign in to view ownership claims", 401)
+        val token = session.bearer() ?: return StoreResult.Failed("Your session has expired", 401)
+        return when (val result = request("GET",
+            "/rest/v1/cf_project_ownership_claims?select=id,project_id,evidence,status,created_at,reviewer_note&claimant_id=eq.$userId&order=created_at.desc",
+            null, token)) {
+            is StoreResult.Ok -> StoreResult.Ok(JsonReader.arr(JsonReader.parseOrNull(result.value)).mapNotNull { row ->
+                ProjectOwnershipClaim(
+                    id = JsonReader.str(row, "id") ?: return@mapNotNull null,
+                    projectId = JsonReader.str(row, "project_id") ?: "",
+                    status = JsonReader.str(row, "status") ?: "pending",
+                    createdAt = JsonReader.str(row, "created_at") ?: "",
+                    reviewerNote = JsonReader.str(row, "reviewer_note"),
+                    evidence = JsonReader.arr(JsonReader.obj(row)?.get("evidence")).mapNotNull { it as? String },
+                )
+            })
+            is StoreResult.Unavailable -> StoreResult.Unavailable(result.reason)
+            is StoreResult.Failed -> StoreResult.Failed(result.message, result.status)
+        }
+    }
+
+    override fun submitOwnershipClaim(projectId: String, evidence: List<String>): StoreResult<String> {
+        if (projectId.isBlank() || projectId.length > 160 || evidence.isEmpty() || evidence.size > 10 ||
+            evidence.any { it.isBlank() || it.length > 2000 }) return StoreResult.Failed("Provide a project id and up to 10 evidence references")
+        val userId = session.current()?.userId ?: return StoreResult.Failed("Sign in to submit an ownership claim", 401)
+        val token = session.bearer() ?: return StoreResult.Failed("Your session has expired", 401)
+        val evidenceJson = evidence.joinToString(prefix = "[", postfix = "]") { SupabaseStoreSource.jsonStr(it.trim()) }
+        val body = "{\"project_id\":" + SupabaseStoreSource.jsonStr(projectId.trim()) +
+            ",\"claimant_id\":" + SupabaseStoreSource.jsonStr(userId) + ",\"evidence\":" + evidenceJson + "}"
+        return when (val result = request("POST", "/rest/v1/cf_project_ownership_claims?select=id", body, token,
+            headers = mapOf("Prefer" to "return=representation"))) {
+            is StoreResult.Ok -> JsonReader.str(JsonReader.arr(JsonReader.parseOrNull(result.value)).firstOrNull(), "id")
+                ?.let { StoreResult.Ok(it) } ?: StoreResult.Failed("Claim saved but no id was returned")
+            is StoreResult.Unavailable -> StoreResult.Unavailable(result.reason)
+            is StoreResult.Failed -> StoreResult.Failed(result.message, result.status)
+        }
+    }
+
+    override fun reviewOwnershipClaim(id: String, approved: Boolean, note: String?): StoreResult<Unit> {
+        val token = session.bearer() ?: return StoreResult.Failed("Sign in to review ownership claims", 401)
+        val body = "{\"p_claim_id\":" + SupabaseStoreSource.jsonStr(id) +
+            ",\"p_approved\":" + approved +
+            ",\"p_note\":" + (note?.let(SupabaseStoreSource::jsonStr) ?: "null") + "}"
+        return unit(rpc("cf_review_project_ownership_claim", body, token))
+    }
+
+    override fun exclusivePosts(): StoreResult<List<PublisherExclusivePost>> {
+        val userId = session.current()?.userId ?: return StoreResult.Failed("Sign in to view exclusive posts", 401)
+        val token = session.bearer() ?: return StoreResult.Failed("Your session has expired", 401)
+        return when (val result = request("GET",
+            "/rest/v1/cf_exclusive_posts?select=id,title,body,audience,required_feature,team_id,published_at&publisher_id=eq.$userId&order=created_at.desc",
+            null, token)) {
+            is StoreResult.Ok -> StoreResult.Ok(JsonReader.arr(JsonReader.parseOrNull(result.value)).mapNotNull { row ->
+                PublisherExclusivePost(
+                    id = JsonReader.str(row, "id") ?: return@mapNotNull null,
+                    title = JsonReader.str(row, "title") ?: "",
+                    body = JsonReader.str(row, "body") ?: "",
+                    audience = JsonReader.str(row, "audience") ?: "followers",
+                    requiredFeature = JsonReader.str(row, "required_feature"),
+                    teamId = JsonReader.str(row, "team_id"),
+                    publishedAt = JsonReader.str(row, "published_at"),
+                )
+            })
+            is StoreResult.Unavailable -> StoreResult.Unavailable(result.reason)
+            is StoreResult.Failed -> StoreResult.Failed(result.message, result.status)
+        }
+    }
+
+    override fun saveExclusivePost(
+        id: String?, title: String, body: String, audience: String,
+        requiredFeature: String?, teamId: String?,
+    ): StoreResult<Unit> {
+        if (title.isBlank() || title.length > 160 || body.isBlank() || body.length > 20000 ||
+            audience !in setOf("followers","team","entitled") ||
+            (audience == "team" && teamId.isNullOrBlank()) ||
+            (audience == "entitled" && requiredFeature.isNullOrBlank()))
+            return StoreResult.Failed("Check exclusive post title, body and audience")
+        val userId = session.current()?.userId ?: return StoreResult.Failed("Sign in to manage exclusive posts", 401)
+        val token = session.bearer() ?: return StoreResult.Failed("Your session has expired", 401)
+        fun nullable(v: String?) = v?.takeIf { it.isNotBlank() }?.let(SupabaseStoreSource::jsonStr) ?: "null"
+        val json = "{\"publisher_id\":" + SupabaseStoreSource.jsonStr(userId) +
+            ",\"title\":" + SupabaseStoreSource.jsonStr(title.trim()) +
+            ",\"body\":" + SupabaseStoreSource.jsonStr(body.trim()) +
+            ",\"audience\":" + SupabaseStoreSource.jsonStr(audience) +
+            ",\"required_feature\":" + nullable(requiredFeature) +
+            ",\"team_id\":" + nullable(teamId) + "}"
+        val path = if (id.isNullOrBlank()) "/rest/v1/cf_exclusive_posts"
+            else "/rest/v1/cf_exclusive_posts?id=eq.$id&publisher_id=eq.$userId"
+        return unit(request(if (id.isNullOrBlank()) "POST" else "PATCH", path, json, token,
+            headers = mapOf("Prefer" to "return=minimal")))
+    }
+
+    override fun deleteExclusivePost(id: String): StoreResult<Unit> {
+        val userId = session.current()?.userId ?: return StoreResult.Failed("Sign in to manage exclusive posts", 401)
+        val token = session.bearer() ?: return StoreResult.Failed("Your session has expired", 401)
+        return unit(request("DELETE", "/rest/v1/cf_exclusive_posts?id=eq.$id&publisher_id=eq.$userId",
+            null, token, headers = mapOf("Prefer" to "return=minimal")))
     }
 
     private fun rpc(name: String, body: String, token: String): StoreResult<String> = request("POST", "/rest/v1/rpc/" + name, body, token)
