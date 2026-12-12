@@ -1001,7 +1001,12 @@ private fun PublisherStudioPanel(backend: IdeBackend, isModerator: Boolean) {
                         else { secret = result.secret; notice = "انسخ السر الآن؛ لن يظهر مرة أخرى."; keys = backend.store.publisherApiKeys() }
                     }
                 }, modifier = Modifier.fillMaxWidth()) { Text("إنشاء API Key") }
-                secret?.let { Text("Secret (مرة واحدة): " + it, color = c.error, style = MaterialTheme.typography.bodySmall) }
+                secret?.let {
+                    androidx.compose.foundation.text.selection.SelectionContainer {
+                        Text("Secret (مرة واحدة): " + it, color = c.error, style = MaterialTheme.typography.bodySmall)
+                    }
+                    TextButton(onClick = { secret = null }) { Text("إخفاء السر") }
+                }
                 keys.forEach { key ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
