@@ -899,6 +899,7 @@ private fun PublisherStudioPanel(backend: IdeBackend, isModerator: Boolean) {
     if (!backend.store.verifiedPlusAvailable()) return
     val c = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
+    val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
     var expanded by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(false) }
@@ -914,6 +915,10 @@ private fun PublisherStudioPanel(backend: IdeBackend, isModerator: Boolean) {
     var teamMembers by remember { mutableStateOf<List<dev.ide.ui.backend.UiPublisherTeamMember>>(emptyList()) }
     var teamAudit by remember { mutableStateOf<List<dev.ide.ui.backend.UiPublisherTeamAuditEntry>>(emptyList()) }
     var collectionItems by remember { mutableStateOf<List<dev.ide.ui.backend.UiVerifiedCollectionItem>>(emptyList()) }
+    var githubRepositories by remember { mutableStateOf<List<dev.ide.ui.backend.UiGitHubRepository>>(emptyList()) }
+    var githubConnections by remember { mutableStateOf<List<dev.ide.ui.backend.UiGitHubConnection>>(emptyList()) }
+    var githubSnapshots by remember { mutableStateOf<List<dev.ide.ui.backend.UiGitHubReleaseSnapshot>>(emptyList()) }
+    var githubConnectionId by rememberSaveable { mutableStateOf("") }
     var adminClaims by remember { mutableStateOf<List<dev.ide.ui.backend.UiProjectOwnershipClaim>>(emptyList()) }
     var teamName by rememberSaveable { mutableStateOf("") }
     var teamSlug by rememberSaveable { mutableStateOf("") }
@@ -962,6 +967,7 @@ private fun PublisherStudioPanel(backend: IdeBackend, isModerator: Boolean) {
                 teamInvitations = backend.store.publisherTeamInvitations()
                 if (teamId.isNotBlank()) { teamMembers = backend.store.publisherTeamMembers(teamId); teamAudit = backend.store.publisherTeamAudit(teamId) }
                 if (collectionId.isNotBlank()) collectionItems = backend.store.verifiedCollectionItems(collectionId)
+                githubConnections = backend.store.githubConnections()
                 claims = backend.store.publisherOwnershipClaims()
                 if (isModerator) adminClaims = backend.store.adminPublisherOwnershipClaims()
                 posts = backend.store.publisherExclusivePosts()
@@ -1202,6 +1208,83 @@ private fun PublisherStudioPanel(backend: IdeBackend, isModerator: Boolean) {
                         TextButton(onClick = { scope.launch { error = backend.store.respondPublisherTeamInvitation(invitation.id,false); teamInvitations = backend.store.publisherTeamInvitations() } }) { Text("رفض") }
                     }
                 }
+
+                androidx.compose.material3.HorizontalDivider()
+                Text("GitHub Integration", style = MaterialTheme.typography.titleMedium, color = c.onSurface)
+                Text("اربط حساب GitHub، اختر مستودعًا، واستورد الإصدارات كمسودات تنتظر موافقتك قبل النشر.", color = c.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                Button(enabled = !busy, onClick = {
+                    scope.launch {
+                        busy = true
+                        val url = backend.store.startGitHubAuthorization()
+                        busy = false
+                        if (url != null && url.startsWith("https://github.com/login/oauth/authorize")) {
+                            runCatching { uriHandler.openUri(url) }.onFailure { error = it.message ?: "تعذر فتح GitHub" }
+                            notice = "أكمل تفويض CodeFlash في GitHub ثم ارجع للتطبيق."
+                        } else error = url ?: "تعذر بدء ربط GitHub. تأكد من إعداد أسرار OAuth في Supabase."
+                    }
+                }, modifier = Modifier.fillMaxWidth()) { Text("ربط حساب GitHub") }
+                Button(enabled = !busy, onClick = {
+                    scope.launch { busy = true; githubRepositories = backend.store.githubRepositories(); busy = false
+                        if (githubRepositories.isEmpty()) notice = "لا توجد مستودعات متاحة أو لم يكتمل ربط GitHub بعد."
+                    }
+                }, modifier = Modifier.fillMaxWidth()) { Text("تحميل مستودعات GitHub") }
+                githubRepositories.forEach { repository ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(repository.fullName, color = c.onSurface, style = MaterialTheme.typography.bodySmall)
+                            Text((if (repository.isPrivate) "Private" else "Public") + " · " + repository.defaultBranch, color = c.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+                        }
+                        TextButton(enabled = !busy, onClick = {
+                            scope.launch {
+                                busy = true
+                                error = backend.store.connectGitHubRepository(repository.id, repository.fullName)
+                                githubConnections = backend.store.githubConnections()
+                                busy = false
+                                if (error == null) notice = "تم ربط المستودع."
+                            }
+                        }) { Text("ربط") }
+                    }
+                }
+                Text("المستودعات المرتبطة", style = MaterialTheme.typography.titleSmall, color = c.onSurface)
+                githubConnections.forEach { connection ->
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(connection.repositoryFullName, Modifier.weight(1f), color = c.onSurface, style = MaterialTheme.typography.bodySmall)
+                            TextButton(enabled = !busy, onClick = {
+                                scope.launch {
+                                    busy = true
+                                    error = backend.store.syncGitHubReleases(connection.id)
+                                    githubSnapshots = backend.store.githubReleaseSnapshots(connection.id)
+                                    githubConnectionId = connection.id
+                                    busy = false
+                                }
+                            }) { Text("مزامنة Releases") }
+                        }
+                        if (githubConnectionId == connection.id) {
+                            githubSnapshots.forEach { snapshot ->
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(snapshot.releaseName.ifBlank { snapshot.tagName }, color = c.onSurface, style = MaterialTheme.typography.bodySmall)
+                                        Text(snapshot.tagName + " · " + snapshot.approvalStatus, color = c.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+                                    }
+                                    if (snapshot.approvalStatus == "pending") {
+                                        TextButton(enabled = !busy, onClick = {
+                                            scope.launch {
+                                                busy = true
+                                                error = backend.store.approveGitHubRelease(connection.id, snapshot.githubReleaseId)
+                                                githubSnapshots = backend.store.githubReleaseSnapshots(connection.id)
+                                                busy = false
+                                            }
+                                        }) { Text("موافقة") }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                OutlinedButton(enabled = !busy, onClick = {
+                    scope.launch { busy = true; error = backend.store.revokeGitHub(); githubConnections = backend.store.githubConnections(); busy = false }
+                }, modifier = Modifier.fillMaxWidth()) { Text("فصل GitHub") }
 
                 androidx.compose.material3.HorizontalDivider()
                 Text("Ownership Protection", style = MaterialTheme.typography.titleMedium, color = c.onSurface)
