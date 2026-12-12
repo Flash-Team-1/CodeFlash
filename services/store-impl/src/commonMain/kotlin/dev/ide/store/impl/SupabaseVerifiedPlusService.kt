@@ -383,7 +383,12 @@ class SupabaseVerifiedPlusService(
     override fun setPublisherAnnouncementActive(id: String, active: Boolean): StoreResult<Unit> {
         val token = session.bearer() ?: return StoreResult.Failed("Sign in to manage announcements", 401)
         val body = "{\"p_announcement_id\":" + SupabaseStoreSource.jsonStr(id) + ",\"p_active\":" + active + "}"
-        return unit(rpc("cf_set_publisher_announcement_active", body, token))
+        return when (val result = rpc("cf_set_publisher_announcement_active", body, token)) {
+            is StoreResult.Ok -> if (JsonReader.parseOrNull(result.value) as? Boolean == true) StoreResult.Ok(Unit)
+                else StoreResult.Failed("Announcement was not updated; it may be scheduled for a future time")
+            is StoreResult.Unavailable -> StoreResult.Unavailable(result.reason)
+            is StoreResult.Failed -> StoreResult.Failed(result.message, result.status)
+        }
     }
 
     override fun verifiedCollections(): StoreResult<List<VerifiedCollection>> {
@@ -434,14 +439,14 @@ class SupabaseVerifiedPlusService(
         val userId = session.current()?.userId ?: return StoreResult.Failed("Sign in to view teams", 401)
         val token = session.bearer() ?: return StoreResult.Failed("Your session has expired", 401)
         return when (val result = request("GET",
-            "/rest/v1/cf_publisher_teams?select=id,name,slug,owner_id&owner_id=eq.$userId&order=created_at.desc",
+            "/rest/v1/cf_publisher_teams?select=id,name,slug,owner_id&order=created_at.desc",
             null, token)) {
             is StoreResult.Ok -> StoreResult.Ok(JsonReader.arr(JsonReader.parseOrNull(result.value)).mapNotNull { row ->
                 PublisherTeam(
                     id = JsonReader.str(row, "id") ?: return@mapNotNull null,
                     name = JsonReader.str(row, "name") ?: "",
                     slug = JsonReader.str(row, "slug") ?: "",
-                    role = "owner",
+                    role = if (JsonReader.str(row, "owner_id") == userId) "owner" else "member",
                 )
             })
             is StoreResult.Unavailable -> StoreResult.Unavailable(result.reason)
