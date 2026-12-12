@@ -26,7 +26,7 @@ Set these in Supabase Edge Function secrets before deploying:
 - `CODEFLASH_APP_ORIGIN` (allowed app/web origin)
 - `VERIFIED_PLUS_MAINTENANCE_SECRET` (long random secret shared only with the scheduled cleanup workflow)
 
-GitHub OAuth app should request only `read:user` and `repo` for private repository listing. If public repositories only are supported, reduce the scope to `public_repo`.
+GitHub OAuth currently requests `read:user` and `public_repo` only, so this implementation is limited to public repositories. Do not add the broad `repo` scope for private repositories; private-repository support should use a GitHub App installation with read-only Contents and Metadata permissions.
 
 ## Free local validation
 

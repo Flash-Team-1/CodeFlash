@@ -64,9 +64,11 @@ set search_path = public, pg_temp
 as $$
 declare v_old_role text;
 begin
-    if auth.uid() is null or not public.cf_is_team_admin(p_team_id, auth.uid())
-       or not public.cf_has_publisher_entitlement(auth.uid(), 'team_management') then
-        raise exception 'team_admin_entitlement_required' using errcode = '42501';
+    if auth.uid() is null or not exists (
+        select 1 from public.cf_publisher_team_members
+         where team_id = p_team_id and user_id = auth.uid() and role = 'owner'
+       ) or not public.cf_has_publisher_entitlement(auth.uid(), 'team_management') then
+        raise exception 'team_owner_entitlement_required' using errcode = '42501';
     end if;
     if p_role not in ('admin','developer') or p_user_id = auth.uid() then
         raise exception 'invalid_team_role_change' using errcode = '22023';
@@ -205,7 +207,8 @@ begin
         select id,publisher_id into v_item_id,v_previous_owner
           from public.store_items
          where id::text = v_claim.project_id or slug = v_claim.project_id
-         for update;
+         order by case when id::text = v_claim.project_id then 0 else 1 end
+         limit 1 for update;
         if found then
             v_kind := 'store_item';
             update public.store_items set publisher_id = v_claim.claimant_id, updated_at = now()

@@ -55,7 +55,7 @@ Deno.serve(async (req) => {
       const authorize = new URL("https://github.com/login/oauth/authorize");
       authorize.searchParams.set("client_id", env("GITHUB_CLIENT_ID"));
       authorize.searchParams.set("redirect_uri", redirectUri);
-      authorize.searchParams.set("scope", "read:user repo");
+      authorize.searchParams.set("scope", "read:user public_repo");
       authorize.searchParams.set("state", state);
       return json({ authorization_url: authorize.toString() });
     }
