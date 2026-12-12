@@ -831,6 +831,41 @@ internal class StoreBackend(
             else -> emptyList()
         }
     }
+
+    override suspend fun createPublisherTeam(name: String, slug: String): String? = withContext(storeIo) {
+        when (val r = verifiedPlusService.createPublisherTeam(name,slug)) {
+            is dev.ide.store.StoreResult.Ok -> null
+            is dev.ide.store.StoreResult.Unavailable -> r.reason
+            is dev.ide.store.StoreResult.Failed -> r.message
+        }
+    }
+    override suspend fun publisherTeamInvitations(): List<dev.ide.ui.backend.UiPublisherTeamInvitation> = withContext(storeIo) {
+        when (val r = verifiedPlusService.teamInvitations()) {
+            is dev.ide.store.StoreResult.Ok -> r.value.map { dev.ide.ui.backend.UiPublisherTeamInvitation(it.id,it.teamId,it.invitedUserId,it.role,it.status,it.createdAt) }
+            else -> emptyList()
+        }
+    }
+    override suspend fun addVerifiedCollectionItem(collectionId: String, projectId: String, position: Int): String? = withContext(storeIo) {
+        when (val r = verifiedPlusService.addVerifiedCollectionItem(collectionId,projectId,position)) {
+            is dev.ide.store.StoreResult.Ok -> null
+            is dev.ide.store.StoreResult.Unavailable -> r.reason
+            is dev.ide.store.StoreResult.Failed -> r.message
+        }
+    }
+    override suspend fun removeVerifiedCollectionItem(collectionId: String, projectId: String): String? = withContext(storeIo) {
+        when (val r = verifiedPlusService.removeVerifiedCollectionItem(collectionId,projectId)) {
+            is dev.ide.store.StoreResult.Ok -> null
+            is dev.ide.store.StoreResult.Unavailable -> r.reason
+            is dev.ide.store.StoreResult.Failed -> r.message
+        }
+    }
+    override suspend fun adminPublisherOwnershipClaims(): List<dev.ide.ui.backend.UiProjectOwnershipClaim> = withContext(storeIo) {
+        when (val r = verifiedPlusService.adminOwnershipClaims()) {
+            is dev.ide.store.StoreResult.Ok -> r.value.map { dev.ide.ui.backend.UiProjectOwnershipClaim(it.id,it.projectId,it.status,it.createdAt,it.reviewerNote,it.evidence) }
+            else -> emptyList()
+        }
+    }
+
     override suspend fun invitePublisherTeamMember(teamId: String, userId: String, role: String): String? = withContext(storeIo) {
         when (val r = verifiedPlusService.inviteTeamMember(teamId,userId,role)) {
             is dev.ide.store.StoreResult.Ok -> null
