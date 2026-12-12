@@ -6,6 +6,7 @@ const cronSecret = Deno.env.get("VERIFIED_PLUS_MAINTENANCE_SECRET") ?? "";
 
 Deno.serve(async (req) => {
   if (req.method !== "POST") return fail("method_not_allowed", 405);
+  if (!cronSecret) return fail("maintenance_not_configured", 503);
   const supplied = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
   if (!supplied || supplied.length !== cronSecret.length) return fail("unauthorized", 401);
   const a = new TextEncoder().encode(supplied);
