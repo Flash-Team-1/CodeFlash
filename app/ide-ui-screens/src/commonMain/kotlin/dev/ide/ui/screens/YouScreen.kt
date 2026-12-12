@@ -919,6 +919,8 @@ private fun PublisherStudioPanel(backend: IdeBackend, isModerator: Boolean) {
     var githubConnections by remember { mutableStateOf<List<dev.ide.ui.backend.UiGitHubConnection>>(emptyList()) }
     var githubSnapshots by remember { mutableStateOf<List<dev.ide.ui.backend.UiGitHubReleaseSnapshot>>(emptyList()) }
     var githubConnectionId by rememberSaveable { mutableStateOf("") }
+    var githubStoreItemSlug by rememberSaveable { mutableStateOf("") }
+    var githubAssetName by rememberSaveable { mutableStateOf("") }
     var adminClaims by remember { mutableStateOf<List<dev.ide.ui.backend.UiProjectOwnershipClaim>>(emptyList()) }
     var teamName by rememberSaveable { mutableStateOf("") }
     var teamSlug by rememberSaveable { mutableStateOf("") }
@@ -1261,6 +1263,8 @@ private fun PublisherStudioPanel(backend: IdeBackend, isModerator: Boolean) {
                             }) { Text("مزامنة Releases") }
                         }
                         if (githubConnectionId == connection.id) {
+                            OutlinedTextField(githubStoreItemSlug, { githubStoreItemSlug = it.trim().lowercase() }, Modifier.fillMaxWidth(), label = { Text("Store item slug (مشروعك المنشور)") }, singleLine = true)
+                            OutlinedTextField(githubAssetName, { githubAssetName = it }, Modifier.fillMaxWidth(), label = { Text("اسم ملف ZIP داخل GitHub Release") }, singleLine = true)
                             githubSnapshots.forEach { snapshot ->
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Column(Modifier.weight(1f)) {
@@ -1275,7 +1279,16 @@ private fun PublisherStudioPanel(backend: IdeBackend, isModerator: Boolean) {
                                                 githubSnapshots = backend.store.githubReleaseSnapshots(connection.id)
                                                 busy = false
                                             }
-                                        }) { Text("موافقة") }
+                                        }) { Text("اعتماد الاستيراد") }
+                                    } else if (snapshot.approvalStatus == "approved") {
+                                        TextButton(enabled = !busy && githubStoreItemSlug.isNotBlank() && githubAssetName.endsWith(".zip", ignoreCase = true), onClick = {
+                                            scope.launch {
+                                                busy = true
+                                                error = backend.store.prepareGitHubStoreSubmission(connection.id, snapshot.githubReleaseId, githubStoreItemSlug, githubAssetName)
+                                                githubSnapshots = backend.store.githubReleaseSnapshots(connection.id)
+                                                busy = false
+                                            }
+                                        }) { Text("إرسال إصدار ZIP لمراجعة المتجر") }
                                     }
                                 }
                             }

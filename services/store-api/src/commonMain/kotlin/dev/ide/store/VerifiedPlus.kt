@@ -274,6 +274,7 @@ interface VerifiedPlusService {
     fun githubReleaseSnapshots(connectionId: String): StoreResult<List<GitHubReleaseSnapshot>> = StoreResult.Unavailable("GitHub release snapshots are not available")
     fun githubSyncReleases(connectionId: String): StoreResult<Int> = StoreResult.Unavailable("GitHub release sync is not available")
     fun githubApproveRelease(connectionId: String, releaseId: Long): StoreResult<Unit> = StoreResult.Unavailable("GitHub release approval is not available")
+    fun githubPrepareStoreSubmission(connectionId: String, releaseId: Long, itemSlug: String, assetName: String): StoreResult<String> = StoreResult.Unavailable("GitHub Store handoff is not available")
     fun githubRevoke(): StoreResult<Boolean> = StoreResult.Unavailable("GitHub disconnect is not available")
 
     fun ownershipClaims(): StoreResult<List<ProjectOwnershipClaim>> =

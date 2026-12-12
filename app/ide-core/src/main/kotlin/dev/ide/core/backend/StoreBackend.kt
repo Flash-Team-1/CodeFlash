@@ -974,6 +974,13 @@ internal class StoreBackend(
             is dev.ide.store.StoreResult.Failed -> r.message
         }
     }
+    override suspend fun prepareGitHubStoreSubmission(connectionId: String, releaseId: Long, itemSlug: String, assetName: String): String? = withContext(storeIo) {
+        when (val r = verifiedPlusService.githubPrepareStoreSubmission(connectionId,releaseId,itemSlug,assetName)) {
+            is dev.ide.store.StoreResult.Ok -> "تم إنشاء إصدار " + itemSlug + " " + assetName + " وإرساله إلى قائمة مراجعة المتجر."
+            is dev.ide.store.StoreResult.Unavailable -> r.reason
+            is dev.ide.store.StoreResult.Failed -> r.message
+        }
+    }
     override suspend fun revokeGitHub(): String? = withContext(storeIo) {
         when (val r = verifiedPlusService.githubRevoke()) {
             is dev.ide.store.StoreResult.Ok -> if (r.value) null else "No GitHub connection was active"

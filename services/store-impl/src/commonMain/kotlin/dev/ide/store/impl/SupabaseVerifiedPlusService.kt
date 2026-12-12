@@ -827,6 +827,21 @@ class SupabaseVerifiedPlusService(
         return unit(githubAction("approve_release", fields))
     }
 
+    override fun githubPrepareStoreSubmission(connectionId: String, releaseId: Long, itemSlug: String, assetName: String): StoreResult<String> {
+        if (releaseId <= 0 || itemSlug.isBlank() || itemSlug.length > 120 || assetName.isBlank() || assetName.length > 240)
+            return StoreResult.Failed("Invalid GitHub release handoff details")
+        val fields = ",\"connection_id\":" + SupabaseStoreSource.jsonStr(connectionId) +
+            ",\"release_id\":" + releaseId +
+            ",\"item_slug\":" + SupabaseStoreSource.jsonStr(itemSlug.trim()) +
+            ",\"asset_name\":" + SupabaseStoreSource.jsonStr(assetName.trim())
+        return when (val result = githubAction("prepare_store_submission", fields)) {
+            is StoreResult.Ok -> JsonReader.str(JsonReader.parseOrNull(result.value), "version_id")
+                ?.let { StoreResult.Ok(it) } ?: StoreResult.Failed("Store submission was prepared but no version id was returned")
+            is StoreResult.Unavailable -> StoreResult.Unavailable(result.reason)
+            is StoreResult.Failed -> StoreResult.Failed(result.message, result.status)
+        }
+    }
+
     override fun githubRevoke(): StoreResult<Boolean> = when (val result = githubAction("revoke")) {
         is StoreResult.Ok -> StoreResult.Ok(JsonReader.obj(JsonReader.parseOrNull(result.value))?.get("revoked") as? Boolean ?: false)
         is StoreResult.Unavailable -> StoreResult.Unavailable(result.reason)

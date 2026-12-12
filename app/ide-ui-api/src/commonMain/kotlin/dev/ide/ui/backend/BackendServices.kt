@@ -1464,6 +1464,7 @@ interface StoreService {
     suspend fun githubReleaseSnapshots(connectionId: String): List<UiGitHubReleaseSnapshot> = emptyList()
     suspend fun syncGitHubReleases(connectionId: String): String? = "GitHub release sync is not available"
     suspend fun approveGitHubRelease(connectionId: String, releaseId: Long): String? = "GitHub release approval is not available"
+    suspend fun prepareGitHubStoreSubmission(connectionId: String, releaseId: Long, itemSlug: String, assetName: String): String? = "GitHub Store handoff is not available"
     suspend fun revokeGitHub(): String? = "GitHub integration is not available"
 
     suspend fun publisherOwnershipClaims(): List<UiProjectOwnershipClaim> = emptyList()
