@@ -79,7 +79,14 @@ begin
     if not found then raise exception 'invitation_not_pending' using errcode = '22023'; end if;
     if p_accept then
         select owner_id into v_owner from public.cf_publisher_teams where id = v_invite.team_id;
-        if v_owner is null or not public.cf_has_publisher_entitlement(v_owner, 'team_management') then
+        if v_owner is null or not exists (
+            select 1 from public.cf_publisher_entitlements e
+             where e.user_id = v_owner
+               and e.feature_key = 'team_management'
+               and e.revoked_at is null
+               and e.starts_at <= now()
+               and (e.expires_at is null or e.expires_at > now())
+        ) then
             raise exception 'team_entitlement_inactive' using errcode = '42501';
         end if;
         insert into public.cf_publisher_team_members(team_id, user_id, role, invited_by)
