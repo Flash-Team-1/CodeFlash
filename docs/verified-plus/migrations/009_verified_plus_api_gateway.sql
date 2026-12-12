@@ -24,7 +24,7 @@ declare
     v_window timestamptz;
     v_count integer;
 begin
-    if p_secret is null or length(p_secret) <> 68 or left(p_secret,4) <> 'cfp_'
+    if p_secret is null or length(p_secret) <> 68 or left(p_secret,4) <> 'cfp_' or p_required_scope is null
        or p_required_scope not in ('projects:read','projects:write','releases:read',
                                    'releases:write','analytics:read','profile:read') then
         raise exception 'invalid_api_key' using errcode = '28000';
