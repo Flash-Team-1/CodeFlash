@@ -492,9 +492,6 @@ data class UiPublisherTeamInvitation(
 data class UiPublisherTeam(
     val id: String, val name: String, val slug: String, val role: String,
 )
-data class UiPublisherTeamMember(val userId: String, val role: String, val invitedBy: String?, val joinedAt: String?)
-data class UiPublisherTeamAuditEntry(val id: String, val actorId: String?, val targetUserId: String?, val action: String, val details: String, val createdAt: String)
-data class UiVerifiedCollectionItem(val projectId: String, val position: Int)
 
 data class UiProjectOwnershipClaim(
     val id: String, val projectId: String, val status: String,
