@@ -1,0 +1,8 @@
+[functions.verified-plus-github]
+verify_jwt = false
+
+[functions.verified-plus-analytics]
+verify_jwt = false
+
+[functions.verified-plus-api]
+verify_jwt = false

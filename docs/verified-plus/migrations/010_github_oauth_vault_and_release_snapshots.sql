@@ -14,6 +14,7 @@ create table if not exists public.cf_github_oauth_states (
 );
 alter table public.cf_github_oauth_states enable row level security;
 revoke all on public.cf_github_oauth_states from anon, authenticated, service_role;
+grant insert, delete on public.cf_github_oauth_states to service_role;
 
 create table if not exists public.cf_github_oauth_grants (
     user_id uuid primary key references auth.users(id) on delete cascade,

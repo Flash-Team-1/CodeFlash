@@ -110,6 +110,23 @@ Deno.serve(async (req) => {
       return json({ imported: rows.length, requires_publisher_approval: true });
     }
 
+
+    if (action === "approve_release") {
+      const connectionId = String(body.connection_id ?? "");
+      const releaseId = Number(body.release_id);
+      if (!connectionId || !Number.isSafeInteger(releaseId) || releaseId <= 0) return fail("invalid_release_reference");
+      const { data: ownedConnection, error: ownerError } = await admin.from("cf_github_connections")
+        .select("id").eq("id", connectionId).eq("user_id", userId).eq("status", "active").maybeSingle();
+      if (ownerError || !ownedConnection) return fail("connection_not_found", 404);
+      const { data: snapshot, error: approvalError } = await admin.from("cf_github_release_snapshots")
+        .update({ approval_status: "approved", approved_by: userId, approved_at: new Date().toISOString() })
+        .eq("connection_id", connectionId).eq("github_release_id", releaseId).eq("approval_status", "pending")
+        .select("id,tag_name,release_name,html_url").maybeSingle();
+      if (approvalError) return fail("release_approval_failed", 503);
+      if (!snapshot) return fail("pending_release_not_found", 404);
+      return json({ approved: true, snapshot });
+    }
+
     if (action === "revoke") {
       const { error } = await admin.rpc("cf_revoke_github_oauth", { p_user_id: userId });
       if (error) return fail("github_revoke_failed", 503);
