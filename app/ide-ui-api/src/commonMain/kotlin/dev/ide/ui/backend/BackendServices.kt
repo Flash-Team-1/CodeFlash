@@ -1435,8 +1435,15 @@ interface StoreService {
         "Verified collections are not available in this build"
     suspend fun deleteVerifiedCollection(id: String): String? =
         "Verified collections are not available in this build"
+    suspend fun addVerifiedCollectionItem(collectionId: String, projectId: String, position: Int): String? =
+        "Collection items are not available in this build"
+    suspend fun removeVerifiedCollectionItem(collectionId: String, projectId: String): String? =
+        "Collection items are not available in this build"
 
     suspend fun publisherTeams(): List<UiPublisherTeam> = emptyList()
+    suspend fun createPublisherTeam(name: String, slug: String): String? =
+        "Team creation is not available in this build"
+    suspend fun publisherTeamInvitations(): List<UiPublisherTeamInvitation> = emptyList()
     suspend fun invitePublisherTeamMember(teamId: String, userId: String, role: String): String? =
         "Team management is not available in this build"
     suspend fun respondPublisherTeamInvitation(invitationId: String, accept: Boolean): String? =
@@ -1447,6 +1454,7 @@ interface StoreService {
         "Team project management is not available in this build"
 
     suspend fun publisherOwnershipClaims(): List<UiProjectOwnershipClaim> = emptyList()
+    suspend fun adminPublisherOwnershipClaims(): List<UiProjectOwnershipClaim> = emptyList()
     suspend fun submitPublisherOwnershipClaim(projectId: String, evidence: List<String>): String? =
         "Ownership claims are not available in this build"
     suspend fun reviewPublisherOwnershipClaim(id: String, approved: Boolean, note: String? = null): String? =
