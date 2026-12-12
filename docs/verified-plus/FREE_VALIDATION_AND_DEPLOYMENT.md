@@ -23,8 +23,7 @@ Supabase injects its project URL and server keys into Edge Functions. Configure 
 - `GITHUB_CLIENT_ID`
 - `GITHUB_CLIENT_SECRET`
 - `GITHUB_REDIRECT_URI` (exact callback URL for `verified-plus-github`)
-- `CODEFLASH_GITHUB_RETURN_URL` (trusted CodeFlash deep link or HTTPS callback landing page)
-- `CODEFLASH_APP_ORIGIN` (allowed app/web origin)
+- `CODEFLASH_GITHUB_RETURN_URL` (use the existing Android return link `codeassist://agent`; it is already registered in the app manifest and opens the app after the callback)
 - `VERIFIED_PLUS_MAINTENANCE_SECRET` (long random secret shared only with the scheduled cleanup workflow)
 
 GitHub OAuth currently requests `read:user` and `public_repo` only, so this implementation is limited to public repositories. Do not add the broad `repo` scope for private repositories; private-repository support should use a GitHub App installation with read-only Contents and Metadata permissions.
