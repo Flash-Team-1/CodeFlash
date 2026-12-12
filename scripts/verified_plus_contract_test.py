@@ -49,6 +49,17 @@ require("requires_publisher_approval: true" in github, "GitHub release sync must
 kotlin = (ROOT / "services/store-impl/src/commonMain/kotlin/dev/ide/store/impl/SupabaseVerifiedPlusService.kt").read_text(encoding="utf-8")
 require("service_role" not in kotlin.lower(), "Service-role credentials must never be shipped in Android/Desktop client code")
 require('cf_get_publisher_analytics_for_api' in (ROOT / "supabase/functions/verified-plus-api/index.ts").read_text(encoding="utf-8"), "Analytics API must use the bounded aggregate RPC")
+require("cf_list_team_members" in kotlin and "cf_set_team_member_role" in kotlin and "cf_get_team_audit" in kotlin, "Team member list, role update and audit RPCs must be wired")
+require("cf_reorder_verified_collection_items" in kotlin and "verifiedCollectionItems" in kotlin, "Collection listing and ordering must be wired")
+require("/functions/v1/verified-plus-github" in kotlin and "githubApproveRelease" in kotlin, "GitHub OAuth/release review transport must be wired")
+studio = (ROOT / "app/ide-ui-screens/src/commonMain/kotlin/dev/ide/ui/screens/YouScreen.kt").read_text(encoding="utf-8")
+require("أعضاء الفريق" in studio and "سجل نشاط الفريق" in studio, "Publisher Studio must expose team roster and audit history")
+require("عناصر المجموعة المحددة" in studio and "reorderVerifiedCollectionItems" in studio, "Publisher Studio must expose collection item ordering")
+require("GitHub Integration" in studio and "مزامنة Releases" in studio and "موافقة" in studio, "Publisher Studio must expose GitHub release sync and review")
+github_fn = (ROOT / "supabase/functions/verified-plus-github/index.ts").read_text(encoding="utf-8")
+require('action === "snapshots"' in github_fn, "GitHub function must return connections and release snapshots")
+require((ROOT / ".github/workflows/verified-plus-local-db.yml").exists(), "Local PostgreSQL/RLS workflow missing")
+require((ROOT / "scripts/verified_plus_db_assertions.sql").exists(), "Local database assertions missing")
 require('from("cf_publisher_analytics_events")' not in (ROOT / "supabase/functions/verified-plus-api/index.ts").read_text(encoding="utf-8"), "Analytics API must not fetch raw event rows")
 
 if errors:

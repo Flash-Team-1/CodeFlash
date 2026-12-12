@@ -7,12 +7,22 @@ on:
       - "docs/verified-plus/**"
       - "supabase/functions/**"
       - "scripts/verified_plus_contract_test.py"
+      - "services/store-api/**"
+      - "services/store-impl/**"
+      - "app/ide-ui-api/**"
+      - "app/ide-core/**"
+      - "app/ide-ui-screens/**"
       - ".github/workflows/verified-plus-contract.yml"
   pull_request:
     paths:
       - "docs/verified-plus/**"
       - "supabase/functions/**"
       - "scripts/verified_plus_contract_test.py"
+      - "services/store-api/**"
+      - "services/store-impl/**"
+      - "app/ide-ui-api/**"
+      - "app/ide-core/**"
+      - "app/ide-ui-screens/**"
       - ".github/workflows/verified-plus-contract.yml"
   workflow_dispatch:
 

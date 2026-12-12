@@ -13,6 +13,11 @@ begin
  foreach t in array required loop
   if to_regclass('public.' || t) is null then raise exception 'Verified+ table missing: %', t; end if;
  end loop;
+ for t in select tablename from pg_tables where schemaname = 'public' and tablename like 'cf_%' loop
+  if not (select relrowsecurity from pg_class where oid = format('public.%I', t)::regclass) then
+   raise exception 'RLS is not enabled on Verified+ table %', t;
+  end if;
+ end loop;
  if not (select relrowsecurity from pg_class where oid='public.cf_publisher_api_keys'::regclass) then raise exception 'RLS missing on API keys'; end if;
  if not (select relrowsecurity from pg_class where oid='public.cf_github_oauth_grants'::regclass) then raise exception 'RLS missing on OAuth grants'; end if;
  if has_table_privilege('anon','public.cf_github_oauth_grants','SELECT') then raise exception 'anon can read OAuth grants'; end if;
