@@ -367,7 +367,7 @@ class SupabaseVerifiedPlusService(
             return StoreResult.Failed("Check the announcement title, body and HTTPS link")
         val userId = session.current()?.userId ?: return StoreResult.Failed("Sign in to manage announcements", 401)
         val token = session.bearer() ?: return StoreResult.Failed("Your session has expired", 401)
-        fun nullable(v: String?) = v?.takeIf { it.isNotBlank() }?.let(SupabaseStoreSource::jsonStr) ?: "null"
+        fun nullable(v: String?) = v?.takeIf { it.isNotBlank() }?.let { SupabaseStoreSource.jsonStr(it) } ?: "null"
         val bodyJson = "{\"publisher_id\":" + SupabaseStoreSource.jsonStr(userId) +
             ",\"title\":" + SupabaseStoreSource.jsonStr(title.trim()) +
             ",\"body\":" + SupabaseStoreSource.jsonStr(body.trim()) +
@@ -534,7 +534,7 @@ class SupabaseVerifiedPlusService(
         val token = session.bearer() ?: return StoreResult.Failed("Sign in to review ownership claims", 401)
         val body = "{\"p_claim_id\":" + SupabaseStoreSource.jsonStr(id) +
             ",\"p_approved\":" + approved +
-            ",\"p_note\":" + (note?.let(SupabaseStoreSource::jsonStr) ?: "null") + "}"
+            ",\"p_note\":" + (note?.let { SupabaseStoreSource.jsonStr(it) } ?: "null") + "}"
         return unit(rpc("cf_review_project_ownership_claim", body, token))
     }
 
@@ -571,7 +571,7 @@ class SupabaseVerifiedPlusService(
             return StoreResult.Failed("Check exclusive post title, body and audience")
         val userId = session.current()?.userId ?: return StoreResult.Failed("Sign in to manage exclusive posts", 401)
         val token = session.bearer() ?: return StoreResult.Failed("Your session has expired", 401)
-        fun nullable(v: String?) = v?.takeIf { it.isNotBlank() }?.let(SupabaseStoreSource::jsonStr) ?: "null"
+        fun nullable(v: String?) = v?.takeIf { it.isNotBlank() }?.let { SupabaseStoreSource.jsonStr(it) } ?: "null"
         val json = "{\"publisher_id\":" + SupabaseStoreSource.jsonStr(userId) +
             ",\"title\":" + SupabaseStoreSource.jsonStr(title.trim()) +
             ",\"body\":" + SupabaseStoreSource.jsonStr(body.trim()) +
