@@ -13,6 +13,7 @@ grant execute on function public.cf_record_publisher_analytics_event(uuid,uuid,t
 drop policy if exists cf_ownership_claims_admin_read on public.cf_project_ownership_claims;
 create policy cf_ownership_claims_admin_read on public.cf_project_ownership_claims
 for select to authenticated using (public.store_is_admin());
+grant select on public.cf_ownership_claim_audit to authenticated;
 
 create table if not exists public.cf_publisher_team_invitations (
     id uuid primary key default gen_random_uuid(),
