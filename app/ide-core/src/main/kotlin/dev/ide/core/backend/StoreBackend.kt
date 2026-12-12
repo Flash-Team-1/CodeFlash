@@ -895,6 +895,39 @@ internal class StoreBackend(
         }
     }
 
+    override suspend fun publisherTeamMembers(teamId: String): List<dev.ide.ui.backend.UiPublisherTeamMember> = withContext(storeIo) {
+        when (val r = verifiedPlusService.teamMembers(teamId)) {
+            is dev.ide.store.StoreResult.Ok -> r.value.map { dev.ide.ui.backend.UiPublisherTeamMember(it.userId,it.role,it.invitedBy,it.joinedAt) }
+            else -> emptyList()
+        }
+    }
+    override suspend fun setPublisherTeamMemberRole(teamId: String, userId: String, role: String): String? = withContext(storeIo) {
+        when (val r = verifiedPlusService.setTeamMemberRole(teamId,userId,role)) {
+            is dev.ide.store.StoreResult.Ok -> if (r.value) null else "Team role was not changed"
+            is dev.ide.store.StoreResult.Unavailable -> r.reason
+            is dev.ide.store.StoreResult.Failed -> r.message
+        }
+    }
+    override suspend fun publisherTeamAudit(teamId: String): List<dev.ide.ui.backend.UiPublisherTeamAuditEntry> = withContext(storeIo) {
+        when (val r = verifiedPlusService.teamAudit(teamId)) {
+            is dev.ide.store.StoreResult.Ok -> r.value.map { dev.ide.ui.backend.UiPublisherTeamAuditEntry(it.id,it.actorId,it.targetUserId,it.action,it.details,it.createdAt) }
+            else -> emptyList()
+        }
+    }
+    override suspend fun verifiedCollectionItems(collectionId: String): List<dev.ide.ui.backend.UiVerifiedCollectionItem> = withContext(storeIo) {
+        when (val r = verifiedPlusService.verifiedCollectionItems(collectionId)) {
+            is dev.ide.store.StoreResult.Ok -> r.value.map { dev.ide.ui.backend.UiVerifiedCollectionItem(it.projectId,it.position) }
+            else -> emptyList()
+        }
+    }
+    override suspend fun reorderVerifiedCollectionItems(collectionId: String, projectIds: List<String>): String? = withContext(storeIo) {
+        when (val r = verifiedPlusService.reorderVerifiedCollectionItems(collectionId,projectIds)) {
+            is dev.ide.store.StoreResult.Ok -> if (r.value) null else "Collection order was not updated"
+            is dev.ide.store.StoreResult.Unavailable -> r.reason
+            is dev.ide.store.StoreResult.Failed -> r.message
+        }
+    }
+
     override suspend fun publisherOwnershipClaims(): List<dev.ide.ui.backend.UiProjectOwnershipClaim> = withContext(storeIo) {
         when (val r = verifiedPlusService.ownershipClaims()) {
             is dev.ide.store.StoreResult.Ok -> r.value.map { dev.ide.ui.backend.UiProjectOwnershipClaim(it.id,it.projectId,it.status,it.createdAt,it.reviewerNote,it.evidence) }

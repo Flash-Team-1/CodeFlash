@@ -144,6 +144,10 @@ data class PublisherTeamInvitation(
     val role: String, val status: String, val createdAt: String,
 )
 
+data class PublisherTeamMember(val userId: String, val role: String, val invitedBy: String?, val joinedAt: String?)
+data class PublisherTeamAuditEntry(val id: String, val actorId: String?, val targetUserId: String?, val action: String, val details: String, val createdAt: String)
+data class VerifiedCollectionItem(val projectId: String, val position: Int)
+
 /** A project ownership claim and its review status. */
 data class ProjectOwnershipClaim(
     val id: String, val projectId: String, val status: String,
@@ -255,6 +259,11 @@ interface VerifiedPlusService {
 
     fun setTeamProject(teamId: String, projectId: String, permission: String): StoreResult<Unit> =
         StoreResult.Unavailable("Team project management is not available in this build")
+    fun teamMembers(teamId: String): StoreResult<List<PublisherTeamMember>> = StoreResult.Unavailable("Team member listing is not available")
+    fun setTeamMemberRole(teamId: String, userId: String, role: String): StoreResult<Boolean> = StoreResult.Unavailable("Team role management is not available")
+    fun teamAudit(teamId: String, limit: Int = 50): StoreResult<List<PublisherTeamAuditEntry>> = StoreResult.Unavailable("Team audit history is not available")
+    fun verifiedCollectionItems(collectionId: String): StoreResult<List<VerifiedCollectionItem>> = StoreResult.Unavailable("Collection item listing is not available")
+    fun reorderVerifiedCollectionItems(collectionId: String, projectIds: List<String>): StoreResult<Boolean> = StoreResult.Unavailable("Collection ordering is not available")
 
     fun ownershipClaims(): StoreResult<List<ProjectOwnershipClaim>> =
         StoreResult.Unavailable("Ownership claims are not available in this build")
