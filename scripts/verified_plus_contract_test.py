@@ -12,7 +12,7 @@ def require(condition, message):
     if not condition:
         errors.append(message)
 
-expected = [f"{i:03d}_" for i in range(1, 14)]
+expected = [f"{i:03d}_" for i in range(1, 15)]
 files = sorted(MIGRATIONS.glob("*.sql"))
 names = [p.name for p in files]
 for prefix in expected:
@@ -31,6 +31,8 @@ require("cf_project_ownership_transfers" in sql, "Canonical ownership transfer h
 require("update public.store_items set publisher_id" in sql and "update public.collab_projects set owner_id" in sql, "Ownership approval must update canonical project ownership")
 require("cf_publisher_analytics_ingest_limits" in sql and "v_count > 600" in sql, "Analytics ingestion must be rate-limited")
 require("cf_get_publisher_analytics_for_api" in sql, "Service-role analytics aggregation RPC missing")
+require("store_item_version_id" in sql and "prepared_at" in sql, "GitHub release snapshots must link to canonical Store versions")
+require("prepare_store_submission" in (ROOT / "supabase/functions/verified-plus-github/index.ts").read_text(encoding="utf-8"), "GitHub function must prepare approved releases as pending Store submissions")
 
 for fn in ["verified-plus-analytics/index.ts", "verified-plus-api/index.ts", "verified-plus-github/index.ts", "verified-plus-maintenance/index.ts"]:
     path = ROOT / "supabase/functions" / fn

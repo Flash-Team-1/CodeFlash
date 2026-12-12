@@ -1,4 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2.120.0";
+import JSZip from "npm:jszip@3.10.1";
 import { bearer, corsHeaders, env, fail, json, sha256 } from "../_shared/http.ts";
 
 const url = env("SUPABASE_URL");
@@ -7,6 +8,17 @@ const serviceKey = env("SUPABASE_SERVICE_ROLE_KEY");
 const admin = createClient(url, serviceKey, { auth: { persistSession: false } });
 const redirectUri = env("GITHUB_REDIRECT_URI");
 const appReturnUrl = env("CODEFLASH_GITHUB_RETURN_URL");
+
+async function hasEntitlement(userId: string, featureKey: string): Promise<boolean> {
+  const { data, error } = await admin.from("cf_publisher_entitlements")
+    .select("starts_at,expires_at,revoked_at").eq("user_id", userId).eq("feature_key", featureKey);
+  if (error) return false;
+  const now = Date.now();
+  return (data ?? []).some((row: any) =>
+    !row.revoked_at && Date.parse(row.starts_at) <= now &&
+    (!row.expires_at || Date.parse(row.expires_at) > now)
+  );
+}
 
 async function github(path: string, token: string, init: RequestInit = {}) {
   return await fetch(`https://api.github.com${path}`, {
@@ -26,6 +38,7 @@ Deno.serve(async (req) => {
       if (!code || !state || state.length > 256) return Response.redirect(`${appReturnUrl}?github=error&reason=invalid_callback`, 303);
       const { data: userId, error: stateError } = await admin.rpc("cf_consume_github_oauth_state", { p_state_hash: await sha256(state) });
       if (stateError || !userId) return Response.redirect(`${appReturnUrl}?github=error&reason=invalid_state`, 303);
+      if (!(await hasEntitlement(userId, "github_sync"))) return Response.redirect(`${appReturnUrl}?github=error&reason=entitlement_required`, 303);
       const tokenResponse = await fetch("https://github.com/login/oauth/access_token", {
         method: "POST", headers: { Accept: "application/json", "Content-Type": "application/json" },
         body: JSON.stringify({ client_id: env("GITHUB_CLIENT_ID"), client_secret: env("GITHUB_CLIENT_SECRET"), code, redirect_uri: redirectUri }),
@@ -44,6 +57,7 @@ Deno.serve(async (req) => {
     const { data: authData, error: authError } = await userClient.auth.getUser(token);
     if (authError || !authData.user) return fail("invalid_session", 401);
     const userId = authData.user.id;
+    if (!(await hasEntitlement(userId, "github_sync"))) return fail("github_sync_entitlement_required", 403);
     const body = req.method === "POST" ? await req.json().catch(() => ({})) : {};
     const action = String(body.action ?? requestUrl.searchParams.get("action") ?? "");
 
@@ -110,6 +124,95 @@ Deno.serve(async (req) => {
       return json({ imported: rows.length, requires_publisher_approval: true });
     }
 
+
+    if (action === "prepare_store_submission") {
+      if (!(await hasEntitlement(userId, "release_manager"))) return fail("release_manager_entitlement_required", 403);
+      const connectionId = String(body.connection_id ?? "");
+      const releaseId = Number(body.release_id);
+      const itemSlug = String(body.item_slug ?? "").trim();
+      const assetName = String(body.asset_name ?? "").trim();
+      if (!connectionId || !Number.isSafeInteger(releaseId) || releaseId <= 0 ||
+          !/^[a-z0-9][a-z0-9-]{1,118}[a-z0-9]$/.test(itemSlug) ||
+          !assetName.toLowerCase().endsWith(".zip") || assetName.length > 240) return fail("invalid_store_handoff");
+      const { data: connection, error: connectionError } = await admin.from("cf_github_connections")
+        .select("id,repository_full_name").eq("id", connectionId).eq("user_id", userId).eq("status", "active").maybeSingle();
+      if (connectionError || !connection) return fail("connection_not_found", 404);
+      const { data: snapshot, error: snapshotError } = await admin.from("cf_github_release_snapshots")
+        .select("id,approval_status,tag_name,body,store_item_version_id")
+        .eq("connection_id", connectionId).eq("github_release_id", releaseId).maybeSingle();
+      if (snapshotError || !snapshot) return fail("release_snapshot_not_found", 404);
+      if (snapshot.approval_status !== "approved") return fail("publisher_approval_required", 409);
+      if (snapshot.store_item_version_id) return fail("store_submission_already_prepared", 409);
+      const { data: item, error: itemError } = await admin.from("store_items")
+        .select("id,slug,publisher_id").eq("slug", itemSlug).maybeSingle();
+      if (itemError || !item || item.publisher_id !== userId) return fail("store_item_not_owned", 403);
+      const version = String(snapshot.tag_name ?? "").replace(/^v/i, "");
+      const semver = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(version);
+      if (!semver) return fail("release_tag_must_be_semver", 422);
+      const versionCode = Number(semver[1]) * 1000000 + Number(semver[2]) * 1000 + Number(semver[3]);
+      const releaseResponse = await github(`/repos/${connection.repository_full_name}/releases/${releaseId}`, githubToken);
+      if (!releaseResponse.ok) return fail("github_release_unavailable", 502);
+      const release = await releaseResponse.json();
+      const asset = (release.assets ?? []).find((candidate: any) => candidate.name === assetName);
+      if (!asset || Number(asset.size) <= 0 || Number(asset.size) > 100 * 1024 * 1024) return fail("zip_asset_missing_or_too_large", 422);
+      const assetResponse = await fetch(`https://api.github.com/repos/${connection.repository_full_name}/releases/assets/${asset.id}`, {
+        headers: { Accept: "application/octet-stream", Authorization: `Bearer ${githubToken}`, "X-GitHub-Api-Version": "2022-11-28" },
+      });
+      if (!assetResponse.ok) return fail("github_asset_download_failed", 502);
+      const archive = new Uint8Array(await assetResponse.arrayBuffer());
+      if (archive.byteLength !== Number(asset.size) || archive.byteLength > 100 * 1024 * 1024) return fail("github_asset_size_mismatch", 422);
+      let zip: JSZip;
+      try { zip = await JSZip.loadAsync(archive, { checkCRC32: true }); }
+      catch { return fail("invalid_zip_archive", 422); }
+      const manifest: Array<{ path: string; size: number }> = [];
+      let expandedBytes = 0;
+      for (const entry of Object.values(zip.files)) {
+        if (entry.dir) continue;
+        const path = entry.name.replaceAll("\\", "/");
+        const segments = path.split("/");
+        if (!path || path.startsWith("/") || segments.some((part) => part === ".." || part === ".") || path.includes("\0"))
+          return fail("unsafe_archive_path", 422);
+        const lower = path.toLowerCase();
+        if (lower.endsWith(".jks") || lower.endsWith(".keystore") || lower.endsWith(".p12") ||
+            lower.endsWith(".pem") || lower.endsWith("/local.properties") ||
+            lower.endsWith("/keystore.properties") || lower.endsWith("/signing.properties") ||
+            lower === ".env" || lower.endsWith("/.env") || lower.endsWith("/credentials.json"))
+          return fail("archive_contains_signing_or_secret_material", 422);
+        const contents = await entry.async("uint8array");
+        expandedBytes += contents.byteLength;
+        if (expandedBytes > 250 * 1024 * 1024) return fail("expanded_archive_too_large", 422);
+        manifest.push({ path, size: contents.byteLength });
+        if (manifest.length > 10000) return fail("archive_contains_too_many_files", 422);
+      }
+      if (manifest.length === 0) return fail("empty_zip_archive", 422);
+      const { data: duplicate } = await admin.from("store_item_versions").select("id")
+        .eq("item_id", item.id).eq("version_code", versionCode).maybeSingle();
+      if (duplicate) return fail("store_version_already_exists", 409);
+      const digest = await crypto.subtle.digest("SHA-256", archive);
+      const sha256 = Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, "0")).join("");
+      const storagePath = `${userId}/${item.slug}/${version}.zip`;
+      const { error: uploadError } = await admin.storage.from("store-uploads").upload(storagePath, archive, { contentType: "application/zip", upsert: false });
+      if (uploadError) return fail("store_payload_upload_failed", 503);
+      const { data: inserted, error: insertError } = await admin.from("store_item_versions").insert({
+        item_id: item.id, version, version_code: versionCode, storage_path: storagePath,
+        size_bytes: archive.byteLength, sha256, file_count: manifest.length, screenshot_paths: [],
+        file_manifest: JSON.stringify(manifest), status: "pending", submitter_id: userId,
+        changelog: String(snapshot.body ?? "").slice(0, 20000),
+      }).select("id").single();
+      if (insertError || !inserted) {
+        await admin.storage.from("store-uploads").remove([storagePath]);
+        return fail("store_submission_insert_failed", 503);
+      }
+      const { error: linkError } = await admin.from("cf_github_release_snapshots").update({
+        store_item_version_id: inserted.id, prepared_at: new Date().toISOString(), asset_name: assetName,
+      }).eq("id", snapshot.id);
+      if (linkError) {
+        await admin.from("store_item_versions").delete().eq("id", inserted.id);
+        await admin.storage.from("store-uploads").remove([storagePath]);
+        return fail("release_snapshot_link_failed", 503);
+      }
+      return json({ prepared: true, pending_review: true, version_id: inserted.id, item_slug: item.slug, version });
+    }
 
     if (action === "approve_release") {
       const connectionId = String(body.connection_id ?? "");

@@ -25,5 +25,7 @@ begin
  if has_function_privilege('authenticated','public.cf_get_publisher_analytics_for_api(uuid,timestamp with time zone,timestamp with time zone)','EXECUTE') then raise exception 'authenticated can call service-only analytics RPC'; end if;
  if not has_function_privilege('service_role','public.cf_get_publisher_analytics_for_api(uuid,timestamp with time zone,timestamp with time zone)','EXECUTE') then raise exception 'service_role cannot call analytics RPC'; end if;
  if not has_function_privilege('service_role','public.cf_validate_publisher_api_key(text,text)','EXECUTE') then raise exception 'service_role cannot validate API keys'; end if;
+ if not exists (select 1 from information_schema.columns where table_schema='public' and table_name='cf_github_release_snapshots' and column_name='store_item_version_id') then raise exception 'GitHub release-to-Store link column is missing'; end if;
+ if not exists (select 1 from information_schema.columns where table_schema='public' and table_name='store_item_versions' and column_name='file_manifest') then raise exception 'Store submission fixture schema missing'; end if;
  raise notice 'Verified+ local database assertions passed.';
 end $$;

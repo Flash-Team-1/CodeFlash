@@ -17,6 +17,14 @@ create table if not exists public.store_items (
 create table if not exists public.collab_projects (
  id uuid primary key default gen_random_uuid(), owner_id uuid references auth.users(id) on delete set null
 );
+create table if not exists public.store_item_versions (
+ id uuid primary key default gen_random_uuid(), item_id uuid not null references public.store_items(id) on delete cascade,
+ version text not null, version_code integer not null, storage_path text not null, size_bytes bigint not null,
+ sha256 text not null, file_count integer not null, screenshot_paths text[] not null default '{}',
+ file_manifest text not null default '[]', status text not null default 'pending',
+ submitter_id uuid references auth.users(id), changelog text, created_at timestamptz not null default now(),
+ unique(item_id, version_code)
+);
 create or replace function public.store_is_admin()
 returns boolean language sql stable security definer set search_path = public, pg_temp
 as $$ select false $$;
