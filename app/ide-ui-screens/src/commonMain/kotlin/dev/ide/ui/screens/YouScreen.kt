@@ -1292,7 +1292,7 @@ private fun PublisherStudioPanel(backend: IdeBackend, isModerator: Boolean) {
                                             }
                                         }) { Text("إرسال إصدار ZIP لمراجعة المتجر") }
                                     } else if (snapshot.preparedVersionId != null) {
-                                        Text("تم إرسال الإصدار للمراجعة · " + snapshot.preparedVersionId.take(8), color = c.primary, style = MaterialTheme.typography.labelSmall)
+                                        Text("تم إرسال الإصدار للمراجعة · " + snapshot.preparedVersionId.orEmpty().take(8), color = c.primary, style = MaterialTheme.typography.labelSmall)
                                     }
                                 }
                             }
