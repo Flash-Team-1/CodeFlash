@@ -1,0 +1,31 @@
+name: Verified+ local PostgreSQL and RLS
+on:
+  push:
+    branches: [ feature/verified-plus ]
+    paths: [ "docs/verified-plus/migrations/**", "scripts/prepare_verified_plus_local_db.py", "scripts/verified_plus_db_assertions.sql", ".github/workflows/verified-plus-local-db.yml" ]
+  pull_request:
+    paths: [ "docs/verified-plus/migrations/**", "scripts/prepare_verified_plus_local_db.py", "scripts/verified_plus_db_assertions.sql", ".github/workflows/verified-plus-local-db.yml" ]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  local-database:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - name: Initialize local Supabase config
+        run: supabase init
+      - name: Prepare isolated migration chain
+        run: python3 scripts/prepare_verified_plus_local_db.py
+      - name: Start local Supabase
+        run: supabase start
+      - name: Apply migrations to disposable local database
+        run: supabase db reset --local
+      - name: Assert schema, RLS and restricted grants
+        run: supabase db query --local --file scripts/verified_plus_db_assertions.sql
+      - name: Stop local Supabase
+        if: always()
+        run: supabase stop --no-backup
