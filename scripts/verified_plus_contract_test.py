@@ -12,7 +12,7 @@ def require(condition, message):
     if not condition:
         errors.append(message)
 
-expected = [f"{i:03d}_" for i in range(1, 11)]
+expected = [f"{i:03d}_" for i in range(1, 12)]
 files = sorted(MIGRATIONS.glob("*.sql"))
 names = [p.name for p in files]
 for prefix in expected:
@@ -25,6 +25,10 @@ require("cf_record_publisher_analytics_event" in sql, "Analytics event RPC missi
 require("cf_github_oauth_states" in sql and "cf_github_oauth_grants" in sql, "GitHub OAuth state/grant tables missing")
 require("vault.create_secret" in sql and "vault.decrypted_secrets" in sql, "GitHub OAuth must use Supabase Vault")
 require("cf_github_release_snapshots" in sql, "GitHub release review snapshots missing")
+require("cf_set_team_member_role" in sql and "cf_get_team_audit" in sql, "Team role management/audit RPCs missing")
+require("cf_reorder_verified_collection_items" in sql, "Collection reorder RPC missing")
+require("cf_project_ownership_transfers" in sql, "Canonical ownership transfer history missing")
+require("update public.store_items set publisher_id" in sql and "update public.collab_projects set owner_id" in sql, "Ownership approval must update canonical project ownership")
 
 for fn in ["verified-plus-analytics/index.ts", "verified-plus-api/index.ts", "verified-plus-github/index.ts"]:
     path = ROOT / "supabase/functions" / fn

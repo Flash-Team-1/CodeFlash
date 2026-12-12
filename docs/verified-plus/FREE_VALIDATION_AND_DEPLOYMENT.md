@@ -33,7 +33,7 @@ Run:
 python3 scripts/verified_plus_contract_test.py
 ```
 
-For SQL execution, use a local PostgreSQL/Supabase stack and a disposable database. Apply migrations 001–010 in numeric order only after the base CodeFlash schema, `auth.users`, `store_is_admin()`, and the Supabase Vault extension are available. Never run these against production as a substitute for staging.
+For SQL execution, use a local PostgreSQL/Supabase stack and a disposable database. Apply migrations 001–011 in numeric order only after the base CodeFlash schema, `auth.users`, `store_is_admin()`, and the Supabase Vault extension are available. Never run these against production as a substitute for staging.
 
 ## Deployment order
 
@@ -48,5 +48,5 @@ For SQL execution, use a local PostgreSQL/Supabase stack and a disposable databa
 - GitHub release sync imports metadata as pending snapshots. It does not publish a CodeFlash Store release. Publisher approval and integration with the Store's canonical release API are required.
 - API project/release routes intentionally return 501 until they can reuse the canonical project ownership and release mutation services.
 - Analytics client fingerprints are treated as pseudonymous input, validated and hashed by SQL. A production client should derive a stable random installation identifier, not send account IDs, email, IP addresses, or device hardware identifiers.
-- Team role changes, team roster/audit UI, collection ordering UI, and ownership-claim transfer into the canonical project owner field still require integration with existing Store entities.
+- Migration 011 adds team role changes, member listing, team audit retrieval, collection reordering, and canonical ownership transfer for `store_items` and `collab_projects`. The current screen still needs controls to expose member role changes, roster/audit history, and collection ordering.
 - Migration 010 and the Edge Functions are source-only until tested and deployed in a non-production Supabase environment.
