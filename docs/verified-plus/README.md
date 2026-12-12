@@ -1,10 +1,10 @@
 # CodeFlash Verified+ — Implementation Blueprint
 
-> Status: architecture/specification scaffold. This document does not claim that the features below are already implemented or enabled in the app. Each capability must be implemented and tested in its owning layer before being exposed to users.
+> Status: partial implementation on `feature/verified-plus`. The foundation, authenticated transport, initial Publisher Studio screens, and database RPCs are present, but the initiative is not production-ready. Items listed as incomplete still require implementation, external configuration, and staging validation.
 
 ## Implementation status
 
-The branch now contains an initial authenticated transport and a database-hardening migration:
+The branch now contains an authenticated transport, account/moderation UI, Publisher Studio CRUD foundations, and database hardening migrations:
 
 - `SupabaseVerifiedPlusService` reads the signed-in account's latest verification request and its own entitlement rows through PostgREST using the user's access token.
 - Verification requests can be submitted with a bounded evidence list. RLS determines the caller identity and prevents a client from approving itself.
