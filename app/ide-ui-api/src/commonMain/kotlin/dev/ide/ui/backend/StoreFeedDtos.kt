@@ -451,6 +451,50 @@ data class UiMyProfile(
     val moderationQueue: Int = 0,
 )
 
+
+/** Safe publisher API key metadata; the one-time secret is never included in list DTOs. */
+data class UiPublisherApiKey(
+    val id: String, val name: String, val scopes: List<String>,
+    val lastUsedAt: String? = null, val expiresAt: String? = null,
+    val revokedAt: String? = null, val createdAt: String? = null,
+)
+
+/** Returned only by the create call; UI must display the secret once and discard it. */
+data class UiCreatedPublisherApiKey(
+    val id: String, val secret: String, val name: String,
+    val scopes: List<String>, val expiresAt: String? = null,
+)
+
+data class UiPublisherFeaturedItem(
+    val id: String, val itemType: String, val itemId: String, val position: Int,
+)
+
+data class UiPublisherAnnouncement(
+    val id: String, val title: String, val body: String,
+    val linkUrl: String? = null, val scheduledAt: String? = null,
+    val publishedAt: String? = null, val disabledAt: String? = null,
+)
+
+data class UiVerifiedCollection(
+    val id: String, val title: String, val description: String, val visibility: String,
+)
+
+data class UiPublisherTeam(
+    val id: String, val name: String, val slug: String, val role: String,
+)
+
+data class UiProjectOwnershipClaim(
+    val id: String, val projectId: String, val status: String,
+    val createdAt: String, val reviewerNote: String? = null,
+    val evidence: List<String> = emptyList(),
+)
+
+data class UiPublisherExclusivePost(
+    val id: String, val title: String, val body: String, val audience: String,
+    val requiredFeature: String? = null, val teamId: String? = null,
+    val publishedAt: String? = null,
+)
+
 /** Premium profile fields owned by the signed-in publisher. */
 data class UiVerifiedPlusProfile(
     val bannerUrl: String? = null,
