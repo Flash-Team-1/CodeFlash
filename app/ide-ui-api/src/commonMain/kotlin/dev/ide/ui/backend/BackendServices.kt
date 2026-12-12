@@ -1413,6 +1413,7 @@ interface StoreService {
 
 
     // Publisher Studio tools. Every operation delegates to the authenticated, RLS-protected store service.
+    suspend fun publisherAnalytics(): UiPublisherAnalytics? = null
     suspend fun publisherApiKeys(): List<UiPublisherApiKey> = emptyList()
     suspend fun createPublisherApiKey(name: String, scopes: List<String>, expiresAt: String? = null): UiCreatedPublisherApiKey? = null
     suspend fun revokePublisherApiKey(id: String): String? = "API key management is not available in this build"
