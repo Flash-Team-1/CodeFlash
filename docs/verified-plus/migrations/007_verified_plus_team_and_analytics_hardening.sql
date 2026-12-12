@@ -26,6 +26,7 @@ create table if not exists public.cf_publisher_team_invitations (
     unique(team_id, invited_user_id)
 );
 alter table public.cf_publisher_team_invitations enable row level security;
+grant select, insert, delete on public.cf_publisher_followers to authenticated;
 drop policy if exists cf_team_invites_read_participant on public.cf_publisher_team_invitations;
 create policy cf_team_invites_read_participant on public.cf_publisher_team_invitations
 for select to authenticated using (
