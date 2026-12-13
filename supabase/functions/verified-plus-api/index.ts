@@ -9,6 +9,16 @@ const scopes: Record<string, string> = {
   "/v1/releases": "releases:read",
 };
 
+function pagination(url: URL): { limit: number; offset: number } | null {
+  const rawLimit = url.searchParams.get("limit");
+  const rawOffset = url.searchParams.get("offset");
+  const limit = rawLimit === null ? 50 : Number(rawLimit);
+  const offset = rawOffset === null ? 0 : Number(rawOffset);
+  if (!Number.isInteger(limit) || limit < 1 || limit > 100 ||
+      !Number.isInteger(offset) || offset < 0 || offset > 10000) return null;
+  return { limit, offset };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "GET") return fail("method_not_allowed", 405);
@@ -57,7 +67,34 @@ Deno.serve(async (req) => {
     });
   }
 
-  // Project/release endpoints are intentionally not exposed until the Store's canonical ownership
-  // and release-write contracts are wired. A valid key must never imply permission to mutate them.
-  return fail("endpoint_not_implemented", 501);
+  // These read routes are explicitly scoped to the API key owner. Never return storage paths,
+  // signed URLs, moderation notes, or another publisher's records.
+  if (url.pathname === "/v1/projects") {
+    const page = pagination(url);
+    if (!page) return fail("invalid_pagination");
+    const { data, error } = await supabase.from("store_items")
+      .select("id,slug,kind,title,summary,description,category,language,tags,highlights,featured,status,installs,created_at,updated_at,published_at")
+      .eq("publisher_id", ownerId)
+      .is("removed_at", null)
+      .order("updated_at", { ascending: false })
+      .range(page.offset, page.offset + page.limit - 1);
+    if (error) return fail("projects_unavailable", 503);
+    const projects = data ?? [];
+    return json({ projects, page: { limit: page.limit, offset: page.offset, has_more: projects.length === page.limit } });
+  }
+
+  if (url.pathname === "/v1/releases") {
+    const page = pagination(url);
+    if (!page) return fail("invalid_pagination");
+    const { data, error } = await supabase.from("store_item_versions")
+      .select("id,item_id,version,version_code,size_bytes,sha256,file_count,changelog,min_app_build,status,created_at,reviewed_at,store_items!inner(id,slug,title)")
+      .eq("store_items.publisher_id", ownerId)
+      .order("created_at", { ascending: false })
+      .range(page.offset, page.offset + page.limit - 1);
+    if (error) return fail("releases_unavailable", 503);
+    const releases = data ?? [];
+    return json({ releases, page: { limit: page.limit, offset: page.offset, has_more: releases.length === page.limit } });
+  }
+
+  return fail("route_not_found", 404);
 });
