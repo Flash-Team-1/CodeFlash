@@ -454,6 +454,10 @@ private fun YouPage(
                 ),
             )
         }
+        item("verified-plus") {
+            VerifiedPlusCard(backend, isModerator = profile.isModerator)
+            PublisherStudioPanel(backend, isModerator = profile.isModerator)
+        }
         if (onModerate != null) {
             item("moderation") {
                 Spacer(Modifier.height(12.dp))
@@ -541,10 +545,6 @@ private fun YouPage(
                 LearnProfileCard(learning.streak, learning.bestStreak, lessonsStarted, learning.badges)
                 Spacer(Modifier.height(12.dp))
             }
-        }
-        item("verified-plus") {
-            VerifiedPlusCard(backend, isModerator = profile.isModerator)
-            PublisherStudioPanel(backend, isModerator = profile.isModerator)
         }
         item("verified-status") {
             VerifiedStatusCard(backend, profileVerified = profile.verified)
