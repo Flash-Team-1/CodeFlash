@@ -538,6 +538,8 @@ data class UiPublisherEntitlement(
     val startsAt: String,
     val expiresAt: String? = null,
     val revokedAt: String? = null,
+    /** Internal revocation handle; never shown in the UI. */
+    val id: String = "",
 )
 
 /** Verified+ state for the signed-in account. */

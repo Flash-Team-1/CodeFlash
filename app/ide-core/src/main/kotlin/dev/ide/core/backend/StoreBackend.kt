@@ -627,6 +627,7 @@ internal class StoreBackend(
                             startsAt = grant.startsAt,
                             expiresAt = grant.expiresAt,
                             revokedAt = grant.revokedAt,
+                            id = grant.id,
                         )
                     },
                 )
@@ -720,6 +721,24 @@ internal class StoreBackend(
                 is dev.ide.store.StoreResult.Ok -> null
                 is dev.ide.store.StoreResult.Unavailable -> result.reason
                 is dev.ide.store.StoreResult.Failed -> result.message
+            }
+        }
+
+    override suspend fun adminVerifiedPlusEntitlements(userId: String): List<dev.ide.ui.backend.UiPublisherEntitlement> =
+        withContext(storeIo) {
+            when (val result = verifiedPlusService.adminEntitlements(userId)) {
+                is dev.ide.store.StoreResult.Ok -> result.value.map { grant ->
+                    dev.ide.ui.backend.UiPublisherEntitlement(
+                        featureKey = grant.featureKey,
+                        grantSource = grant.grantSource,
+                        startsAt = grant.startsAt,
+                        expiresAt = grant.expiresAt,
+                        revokedAt = grant.revokedAt,
+                        id = grant.id,
+                    )
+                }
+                is dev.ide.store.StoreResult.Unavailable -> emptyList()
+                is dev.ide.store.StoreResult.Failed -> emptyList()
             }
         }
 

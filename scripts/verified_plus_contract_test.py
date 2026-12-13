@@ -33,6 +33,7 @@ require("cf_publisher_analytics_ingest_limits" in sql and "v_count > 600" in sql
 require("cf_get_publisher_analytics_for_api" in sql, "Service-role analytics aggregation RPC missing")
 require("grant execute on function public.cf_record_publisher_analytics_event(uuid,uuid,text,text,text) to service_role" in sql.lower(), "Analytics ingestion must be service-role-only")
 require("cf_service_has_publisher_entitlement" in sql, "Service-role analytics entitlement helper missing")
+require("cf_admin_list_verified_plus_entitlements" in sql, "Admin entitlement lookup RPC missing")
 require("cf_admin_grant_entitlement" in sql and "verified_account_required" in sql, "Admin feature grants must require approved Verified+ status")
 admin_grants = (MIGRATIONS / "016_verified_plus_admin_feature_grants.sql").read_text(encoding="utf-8")
 require("creator_spotlight" not in admin_grants and "early_access" not in admin_grants and "priority_support" not in admin_grants, "Unimplemented future features must not be grantable")

@@ -1411,6 +1411,9 @@ interface StoreService {
     suspend fun adminRevokeVerifiedPlus(id: String, note: String? = null): String? =
         "Entitlement management is not available in this build"
 
+    /** Read a selected publisher’s grants. The backend re-checks moderator privileges. */
+    suspend fun adminVerifiedPlusEntitlements(userId: String): List<UiPublisherEntitlement> = emptyList()
+
 
     // Publisher Studio tools. Every operation delegates to the authenticated, RLS-protected store service.
     suspend fun publisherAnalytics(): UiPublisherAnalytics? = null

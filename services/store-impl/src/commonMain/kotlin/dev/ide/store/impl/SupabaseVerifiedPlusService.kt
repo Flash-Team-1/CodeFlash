@@ -88,6 +88,7 @@ class SupabaseVerifiedPlusService(
                 startsAt = JsonReader.str(row, "starts_at") ?: "",
                 expiresAt = JsonReader.str(row, "expires_at"),
                 revokedAt = JsonReader.str(row, "revoked_at"),
+                id = id,
             )
         }
 
@@ -230,6 +231,32 @@ class SupabaseVerifiedPlusService(
                 val parsed = JsonReader.parseOrNull(result.value)
                 val id = (parsed as? String) ?: JsonReader.str(parsed, "id") ?: result.value.trim('"')
                 StoreResult.Ok(id)
+            }
+            is StoreResult.Unavailable -> StoreResult.Unavailable(result.reason)
+            is StoreResult.Failed -> StoreResult.Failed(result.message, result.status)
+        }
+    }
+
+    override fun adminEntitlements(userId: String): StoreResult<List<PublisherEntitlement>> {
+        if (!available()) return StoreResult.Unavailable("Verified+ is not configured")
+        if (userId.isBlank()) return StoreResult.Failed("Choose a publisher account")
+        val token = session.bearer() ?: return StoreResult.Failed("Sign in to manage entitlements", 401)
+        val body = "{\\"p_user_id\\":" + SupabaseStoreSource.jsonStr(userId) + "}"
+        return when (val result = rpc("cf_admin_list_verified_plus_entitlements", body, token)) {
+            is StoreResult.Ok -> {
+                val rows = JsonReader.arr(JsonReader.parseOrNull(result.value))
+                StoreResult.Ok(rows.mapNotNull { row ->
+                    val id = JsonReader.str(row, "id") ?: return@mapNotNull null
+                    val feature = JsonReader.str(row, "feature_key") ?: return@mapNotNull null
+                    PublisherEntitlement(
+                        id = id,
+                        featureKey = feature,
+                        grantSource = JsonReader.str(row, "grant_source") ?: "unknown",
+                        startsAt = JsonReader.str(row, "starts_at") ?: "",
+                        expiresAt = JsonReader.str(row, "expires_at"),
+                        revokedAt = JsonReader.str(row, "revoked_at"),
+                    )
+                })
             }
             is StoreResult.Unavailable -> StoreResult.Unavailable(result.reason)
             is StoreResult.Failed -> StoreResult.Failed(result.message, result.status)

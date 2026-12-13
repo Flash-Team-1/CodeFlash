@@ -50,6 +50,7 @@ data class PublisherEntitlement(
     val startsAt: String,
     val expiresAt: String? = null,
     val revokedAt: String? = null,
+    val id: String = "",
 ) {
     val revoked: Boolean
         get() = revokedAt != null
@@ -196,6 +197,10 @@ interface VerifiedPlusService {
 
     fun adminRevokeEntitlement(id: String, note: String? = null): StoreResult<Unit> =
         StoreResult.Unavailable("Entitlement management is not available in this build")
+
+    /** Active and historical grants for a selected publisher; the implementation must enforce moderator access. */
+    fun adminEntitlements(userId: String): StoreResult<List<PublisherEntitlement>> =
+        StoreResult.Unavailable("Verified+ entitlement lookup is not available in this build")
 
 
     fun publisherApiKeys(): StoreResult<List<PublisherApiKey>> =
