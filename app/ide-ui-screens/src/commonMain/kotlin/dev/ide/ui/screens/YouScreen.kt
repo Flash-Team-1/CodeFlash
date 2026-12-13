@@ -979,7 +979,6 @@ private fun DaysRing(daysLeft: Int, total: Int, size: Dp, center: String? = null
  * is waiting is the only reason to tap it.
  */
 @Composable
-@Composable
 private fun CollabTeamsEntry(onOpen: () -> Unit) {
     val c = MaterialTheme.colorScheme
     Surface(
@@ -1016,6 +1015,7 @@ private fun CollabTeamsEntry(onOpen: () -> Unit) {
     }
 }
 
+@Composable
 private fun ModerationEntry(waiting: Int, onOpen: () -> Unit) {
     val c = MaterialTheme.colorScheme
     Surface(
