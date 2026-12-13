@@ -31,6 +31,7 @@ require("cf_project_ownership_transfers" in sql, "Canonical ownership transfer h
 require("update public.store_items set publisher_id" in sql and "update public.collab_projects set owner_id" in sql, "Ownership approval must update canonical project ownership")
 require("cf_publisher_analytics_ingest_limits" in sql and "v_count > 600" in sql, "Analytics ingestion must be rate-limited")
 require("cf_get_publisher_analytics_for_api" in sql, "Service-role analytics aggregation RPC missing")
+require("grant execute on function public.cf_record_publisher_analytics_event(uuid,uuid,text,text,text) to service_role" in sql.lower(), "Analytics ingestion must be service-role-only")
 require("cf_service_has_publisher_entitlement" in sql, "Service-role analytics entitlement helper missing")
 require("cf_admin_grant_entitlement" in sql and "verified_account_required" in sql, "Admin feature grants must require approved Verified+ status")
 admin_grants = (MIGRATIONS / "016_verified_plus_admin_feature_grants.sql").read_text(encoding="utf-8")
@@ -48,6 +49,9 @@ for fn in ["verified-plus-analytics/index.ts", "verified-plus-api/index.ts", "ve
     if path.exists():
         source = path.read_text(encoding="utf-8")
         require("SUPABASE_SERVICE_ROLE_KEY" in source, f"{fn} must use server-side service role")
+        if fn == "verified-plus-analytics/index.ts":
+            require("cf_publisher_profiles" in source and "store_items" in source, "Analytics events must resolve the content owner from canonical records")
+            require("p_publisher_id: publisherId" in source and "authData.user.id" not in source, "Analytics must not attribute views to the viewer")
         require("Deno.serve" in source, f"{fn} does not register an HTTP handler")
         if fn == "verified-plus-github/index.ts":
             require("oauthConfigured()" in source and "github_oauth_not_configured" in source, "GitHub OAuth must fail closed with a clear configuration response")
