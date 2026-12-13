@@ -68,7 +68,7 @@ discord_release_*.txt
 discord_release_*.md
 
 # Self-hosting workspace (.platform). The DURABLE half is committed so a fresh checkout can be built by
-# CodeAssist itself: workspace.json (the module list), gradle-model.json (what Gradle exported), and
+# CodeFlash itself: workspace.json (the module list), gradle-model.json (what Gradle exported), and
 # repositories.txt. Everything else there is derived or machine-local and must stay out of git — the index
 # and build-fingerprint caches churn on every build, sdks.json holds absolute paths to THIS machine's
 # Android SDK, and the stdlib jar is re-extracted from the app's own assets on demand.
@@ -79,8 +79,13 @@ discord_release_*.md
 .platform/sdks.json
 .platform/libraries.json
 
-# Supabase backend for the Projects Store (untracked: migrations, keys, admin page)
-supabase/
+# Supabase backend for the Projects Store. Migrations, Edge Functions and config.toml are
+# versioned on purpose (premium/collab deployment); local state and any key material stay out.
+supabase/.temp/
+supabase/.branches/
+supabase/.env
+supabase/.env.*
+supabase/*.local.*
 
 # Firebase config for the launcher (push notifications). Untracked by default: it carries a Firebase API
 # key, and this repo is public. The key is package- and signature-restricted by Google and cannot SEND a

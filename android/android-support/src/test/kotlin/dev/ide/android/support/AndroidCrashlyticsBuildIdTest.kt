@@ -34,7 +34,7 @@ import dev.ide.model.impl.open
 import dev.ide.vfs.local.fileFor
 
 /**
- * Crashlytics needs a *Gradle-plugin half* CodeAssist has to supply itself: its runtime reads a build-id
+ * Crashlytics needs a *Gradle-plugin half* CodeFlash has to supply itself: its runtime reads a build-id
  * string resource that only `com.google.firebase.crashlytics`'s plugin writes, and it self-initializes from
  * the `<provider>` merged out of the Firebase AARs, so an app that merely HAS the library on its classpath
  * died at startup with `IllegalStateException: The Crashlytics build ID is missing`, before any user code ran.

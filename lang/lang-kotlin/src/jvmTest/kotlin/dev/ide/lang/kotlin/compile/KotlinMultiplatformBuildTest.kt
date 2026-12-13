@@ -14,7 +14,7 @@ import kotlin.test.assertTrue
  * source set implementing it compiles only when the compile runs in multiplatform mode.
  *
  * This is what an imported Kotlin Multiplatform module looks like once its source sets are collapsed into
- * CodeAssist's single compilation — `expect` in `commonMain`, `actual` in `androidMain` — and without the
+ * CodeFlash's single compilation — `expect` in `commonMain`, `actual` in `androidMain` — and without the
  * flag the compiler rejects the `expect` outright. The negative half of the test is the point: it shows the
  * failure the flag prevents, so the flag cannot be quietly dropped without a test going red.
  *

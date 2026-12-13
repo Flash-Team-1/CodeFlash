@@ -697,7 +697,7 @@ interface ModifiableModule {
      * intermediates, the jar.
      *
      * Worth setting when the module dir already holds another build system's output. Importing a Gradle
-     * project is the case that needs it: Gradle owns `build/`, and a CodeAssist build writing its own
+     * project is the case that needs it: Gradle owns `build/`, and a CodeFlash build writing its own
      * `build/classes` and `build/generated` beside Gradle's would read Gradle's stale generated sources as
      * its own and package Gradle's classes into its jar.
      */

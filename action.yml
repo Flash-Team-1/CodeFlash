@@ -1,8 +1,8 @@
-name: Build a CodeAssist project
+name: Build a CodeFlash project
 description: >-
-  Assemble an Android APK from a CodeAssist project using CodeAssist's own build system, the same one that
+  Assemble an Android APK from a CodeFlash project using CodeFlash's own build system, the same one that
   runs on the phone. No Gradle, no AGP.
-author: CodeAssist
+author: CodeFlash
 branding:
   icon: smartphone
   color: green
@@ -27,7 +27,7 @@ inputs:
     default: ""
   cli-version:
     description: >-
-      Which CodeAssist CLI release to run — a release tag (`3.18.2`), or `latest` for the newest release.
+      Which CodeFlash CLI release to run — a release tag (`3.18.2`), or `latest` for the newest release.
     required: false
     default: latest
   java-version:
@@ -111,7 +111,7 @@ runs:
         packages: platforms;android-${{ inputs.android-api }} build-tools;${{ inputs.build-tools }}
 
     # Resolve `latest` to a concrete tag so the cache can be keyed on it (a moving key would never hit).
-    - name: Resolve CodeAssist CLI version
+    - name: Resolve CodeFlash CLI version
       id: version
       shell: bash
       env:
@@ -124,7 +124,7 @@ runs:
           tag=$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" \
             https://api.github.com/repos/tyron12233/CodeAssist/releases/latest | jq -r .tag_name)
           if [ -z "$tag" ] || [ "$tag" = "null" ]; then
-            echo "::error::Could not resolve the latest CodeAssist release. Pin cli-version to a tag."
+            echo "::error::Could not resolve the latest CodeFlash release. Pin cli-version to a tag."
             exit 1
           fi
         else
@@ -133,7 +133,7 @@ runs:
         echo "tag=$tag" >> "$GITHUB_OUTPUT"
         echo "dir=$HOME/.codeassist-cli/$tag" >> "$GITHUB_OUTPUT"
 
-    - name: Restore CodeAssist CLI
+    - name: Restore CodeFlash CLI
       if: inputs.cache == 'true'
       id: cli-cache
       uses: actions/cache@v4
@@ -141,7 +141,7 @@ runs:
         path: ${{ steps.version.outputs.dir }}
         key: codeassist-cli-${{ runner.os }}-${{ steps.version.outputs.tag }}
 
-    - name: Download CodeAssist CLI
+    - name: Download CodeFlash CLI
       if: steps.cli-cache.outputs.cache-hit != 'true'
       shell: bash
       run: |

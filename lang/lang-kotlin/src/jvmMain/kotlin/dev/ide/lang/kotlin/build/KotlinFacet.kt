@@ -16,7 +16,7 @@ data class KotlinFacet(
      * The module's COMMON source roots, relative to the module directory: `src/commonMain/kotlin` and any
      * intermediate source set above the platform one.
      *
-     * A CodeAssist module is a single compilation, while a Kotlin Multiplatform module is several; importing
+     * A CodeFlash module is a single compilation, while a Kotlin Multiplatform module is several; importing
      * one collapses the source sets that feed a single target (`commonMain` + `androidMain`, plus whatever
      * sits between them) into that one compilation. K2 accepts exactly this, but only when it is told which
      * of the sources form the common fragment: multiplatform mode alone still rejects the pair with

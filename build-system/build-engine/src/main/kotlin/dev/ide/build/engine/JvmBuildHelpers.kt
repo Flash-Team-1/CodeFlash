@@ -66,7 +66,7 @@ fun sourceRootDirs(module: Module): List<Path> {
 /**
  * Does [sourceSet] feed the module's output?
  *
- * A CodeAssist module is a single compilation, so this is what separates the sources that compile into it
+ * A CodeFlash module is a single compilation, so this is what separates the sources that compile into it
  * from a **test-only** source set (`src/test`, `commonTest`), which does not: its scope puts it on neither
  * the compile nor the runtime classpath, and so do the dependencies written for it. Compiling it into the
  * main output would fail every time it touches a test dependency — the assertion library it imports is

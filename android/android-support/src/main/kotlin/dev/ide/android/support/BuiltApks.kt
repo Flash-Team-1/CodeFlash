@@ -8,7 +8,7 @@ import java.security.MessageDigest
 /**
  * The APKs this IDE's own build signed, so the phone only ever installs those.
  *
- * Google Play rejects an app that installs APKs it downloaded, and its scorer flagged CodeAssist for a path
+ * Google Play rejects an app that installs APKs it downloaded, and its scorer flagged CodeFlash for a path
  * that did exactly that: a git clone (or an imported file) can bring a committed APK under `build/outputs/apk/`,
  * and the file tree offered to install anything at that path. Where an APK sits says nothing about where it
  * came from, so the install points ask this instead: is this the file the build wrote, byte for byte?

@@ -1,6 +1,6 @@
 # Calc: a language served by a language server
 
-A sample CodeAssist plugin that teaches the editor a language through a Language Server Protocol server
+A sample CodeFlash plugin that teaches the editor a language through a Language Server Protocol server
 (SPI 3.3.0, `lsp-api`). The language is Calc:
 
 ```
@@ -38,7 +38,7 @@ clangd); a native one would instead ship its executable in `jniLibs` and start i
 adb install -r samples/lsp-plugin/build/outputs/apk/debug/lsp-plugin-debug.apk
 ```
 
-Allow the plugin in CodeAssist under Settings and tools > Plugins > Installed, restart, and open or create
+Allow the plugin in CodeFlash under Settings and tools > Plugins > Installed, restart, and open or create
 a `.calc` file inside a module's source folder (for example `app/src/main/java/`).
 
 `./gradlew :samples:lsp-plugin:testDebugUnitTest` checks the language and the server's protocol on the JVM.

@@ -5,7 +5,7 @@ import java.nio.file.Path
 /**
  * The on-device equivalent of the `com.google.firebase.crashlytics` Gradle plugin's
  * `injectCrashlyticsMappingFileId` task: the plugin half the Crashlytics runtime requires but that
- * nothing in a project's build files names (applying the plugin is the opt-in, and CodeAssist has no
+ * nothing in a project's build files names (applying the plugin is the opt-in, and CodeFlash has no
  * Gradle plugins; see the Hilt case in `docs/kotlin-compiler-plugins-and-codegen.md`).
  *
  * Without it every app that merely has `firebase-crashlytics` on its classpath dies on startup, before any
@@ -39,7 +39,7 @@ object Crashlytics {
 
     /**
      * The id the real plugin writes when mapping-file upload is off (its `useBlankMappingFileId` path).
-     * CodeAssist never uploads a ProGuard/R8 mapping file to Crashlytics, so a *unique* id would buy
+     * CodeFlash never uploads a ProGuard/R8 mapping file to Crashlytics, so a *unique* id would buy
      * nothing and would rewrite this resource on every build, dirtying the resource merge each time.
      * A constant keeps the task's output stable, which is what incremental builds want.
      */

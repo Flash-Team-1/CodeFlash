@@ -7,7 +7,7 @@ ADMOB_APP_ID=ca-app-pub-0000000000000000~0000000000
 ADMOB_NATIVE_UNIT_ID=ca-app-pub-0000000000000000/0000000000
 ADMOB_INTERSTITIAL_UNIT_ID=ca-app-pub-0000000000000000/0000000000
 ADMOB_BANNER_UNIT_ID=ca-app-pub-0000000000000000/0000000000
-# Rewarded ads pay out CodeAssist Free AI points through the ai-reward server callback. Blank hides the button.
+# Rewarded ads pay out CodeFlash Free AI points through the ai-reward server callback. Blank hides the button.
 ADMOB_REWARDED_UNIT_ID=
 
 # Optional. The console-footer banner while a build runs; blank shares ADMOB_BANNER_UNIT_ID.

@@ -6,7 +6,7 @@
         android:icon="@android:drawable/ic_menu_info_details"
         android:label="@string/app_name">
 
-        <!-- The discovery marker CodeAssist queries for, and this app's own screen. -->
+        <!-- The discovery marker CodeFlash queries for, and this app's own screen. -->
         <activity
             android:name=".PluginInfoActivity"
             android:exported="true"

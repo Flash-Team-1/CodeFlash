@@ -1,3 +1,9 @@
+# CodeFlash name, and the upstream CodeAssist name
+
+This app is **CodeFlash**, by FLASH Team. It is based on the open-source **CodeAssist** project by tyron12233 (https://github.com/tyron12233/CodeAssist), whose name, logo and application id remain the upstream project's, as described below. References to "CodeAssist" in the rest of this file are to that upstream project and its marks, not to this app.
+
+---
+
 # CodeAssist name and logo
 
 The source code of CodeAssist is free software under the GPL (see [LICENSE](LICENSE)). You may use, change

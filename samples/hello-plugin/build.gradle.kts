@@ -1,4 +1,4 @@
-// A CodeAssist plugin shipped as its own Android app: the packaging described in
+// A CodeFlash plugin shipped as its own Android app: the packaging described in
 // docs/writing-plugins.md, "Ship your plugin as its own app".
 //
 // It is a module of this build so the plugin SPI comes straight from :plugin-api and the sample cannot

@@ -28,7 +28,7 @@ object Render {
         MaterialTheme {
             Surface {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Hello from CodeAssist")
+                    Text("Hello from CodeFlash")
                     Button(onClick = {}) { Text("Press me") }
                 }
             }

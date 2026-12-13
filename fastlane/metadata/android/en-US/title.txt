@@ -1,1 +1,1 @@
-CodeAssist - Android IDE
+CodeFlash - Android IDE

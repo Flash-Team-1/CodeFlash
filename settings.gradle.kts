@@ -80,7 +80,7 @@ dependencyResolutionManagement {
     }
 }
 
-// Self-hosting: `generateNativeModel` exports this build for CodeAssist's own build system, and the
+// Self-hosting: `generateNativeModel` exports this build for CodeFlash's own build system, and the
 // repositories it must record live here rather than on any project (`FAIL_ON_PROJECT_REPOS`), where a
 // project-level task cannot read them. Hand them to the root project as `name|url` pairs.
 gradle.rootProject {

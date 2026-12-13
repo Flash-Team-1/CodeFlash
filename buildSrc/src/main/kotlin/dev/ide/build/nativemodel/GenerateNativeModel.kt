@@ -8,7 +8,7 @@ import org.gradle.api.tasks.OutputFile
 import org.gradle.api.tasks.TaskAction
 
 /**
- * Exports this Gradle build as the dump CodeAssist's own project model is bootstrapped from, so the IDE can
+ * Exports this Gradle build as the dump CodeFlash's own project model is bootstrapped from, so the IDE can
  * build the IDE. See [NativeModelExtractor] for what the dump holds and why it is the declared model rather
  * than a resolved graph.
  *
@@ -31,7 +31,7 @@ abstract class GenerateNativeModel : DefaultTask() {
 
     init {
         group = "build setup"
-        description = "Exports the Gradle model as .platform/gradle-model.json for CodeAssist's own build system."
+        description = "Exports the Gradle model as .platform/gradle-model.json for CodeFlash's own build system."
         outputs.upToDateWhen { false }
     }
 

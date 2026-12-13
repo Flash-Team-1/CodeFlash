@@ -174,7 +174,7 @@ subprojects {
 }
 
 // ---------------------------------------------------------------------------------------------------
-// Self-hosting: export this build for CodeAssist's own build system.
+// Self-hosting: export this build for CodeFlash's own build system.
 //
 // Gradle is the only thing that can evaluate these scripts, so it exports what it configured and the IDE
 // imports the result (`.platform/gradle-model.json` -> `GradleModelImporter`). Run it after a change to any

@@ -321,7 +321,7 @@ class PreviewResourceLinkerTest {
             dir.writeSource("app/src/main/res/values/strings.xml", """
                 <?xml version="1.0" encoding="utf-8"?>
                 <resources>
-                    <string name="app_name">CodeAssist Demo</string>
+                    <string name="app_name">CodeFlash Demo</string>
                     <color name="accent">@color/missing</color>
                 </resources>
             """.trimIndent())
@@ -335,7 +335,7 @@ class PreviewResourceLinkerTest {
             dir.writeSource("app/src/main/res/values/strings.xml", """
                 <?xml version="1.0" encoding="utf-8"?>
                 <resources>
-                    <string name="app_name">CodeAssist Demo</string
+                    <string name="app_name">CodeFlash Demo</string
                 </resources>
             """.trimIndent())
             val malformed = link()
@@ -408,7 +408,7 @@ class PreviewResourceLinkerTest {
                     .also { assertNull(it.error, "relink failed: ${it.error}") }
 
             val first = table(link().resourcesAp!!)
-            assertTrue("CodeAssist Demo" in first && "From widgets" !in first, "the project does not override the library:\n$first")
+            assertTrue("CodeFlash Demo" in first && "From widgets" !in first, "the project does not override the library:\n$first")
             assertTrue("#ff222222" in first && "#ff111111" !in first, "the later library does not override the earlier:\n$first")
             for (name in listOf("string/widgets_only", "string/theme_only", "layout/widget_row", "style/WidgetThing", "drawable/widget_dot", "drawable/app_dot")) {
                 assertTrue(name in first, "$name is missing:\n$first")
@@ -422,7 +422,7 @@ class PreviewResourceLinkerTest {
             val tier = Files.list(cache.resolve("libraries")).use { s -> s.toList() }.single()
             val archive = Files.list(tier.resolve("compiled")).use { s -> s.toList() }.single()
             val compiledAt = Files.getLastModifiedTime(archive)
-            dir.writeSource("app/src/main/res/values/strings.xml", STRINGS.replace("CodeAssist Demo", "Renamed"))
+            dir.writeSource("app/src/main/res/values/strings.xml", STRINGS.replace("CodeFlash Demo", "Renamed"))
             assertTrue("Renamed" in table(link().resourcesAp!!))
             assertEquals(listOf(tier), Files.list(cache.resolve("libraries")).use { s -> s.toList() })
             assertEquals(compiledAt, Files.getLastModifiedTime(archive), "the libraries were compiled again")
@@ -480,7 +480,7 @@ class PreviewResourceLinkerTest {
         val STRINGS = """
             <?xml version="1.0" encoding="utf-8"?>
             <resources>
-                <string name="app_name">CodeAssist Demo</string>
+                <string name="app_name">CodeFlash Demo</string>
             </resources>
         """
 

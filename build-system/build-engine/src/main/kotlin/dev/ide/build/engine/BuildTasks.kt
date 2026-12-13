@@ -135,7 +135,7 @@ fun directModuleDeps(module: Module, byId: Map<ModuleId, Module>): List<Module> 
  * Does [dependency] have to be built before the module declaring it?
  *
  * Only if it reaches that module's compile or runtime classpath. A **test-only** module dependency
- * (Gradle's `testImplementation project(":fixtures")`) reaches neither: a CodeAssist module is one
+ * (Gradle's `testImplementation project(":fixtures")`) reaches neither: a CodeFlash module is one
  * compilation, and the test sources that would consume it are not part of it.
  *
  * Keeping such an edge is not merely redundant, it makes correct projects unbuildable. `testImplementation`
@@ -143,7 +143,7 @@ fun directModuleDeps(module: Module, byId: Map<ModuleId, Module>): List<Module> 
  * fixtures it provides, and that module's own tests depend back on the fixtures — because in Gradle the
  * edge runs test→main and never main→main. Treated as a compile edge it closes a loop, and the build fails
  * to configure with a cyclic-dependency error naming modules that do not actually depend on each other.
- * (This is the shape of CodeAssist's own `:test-support`.)
+ * (This is the shape of CodeFlash's own `:test-support`.)
  *
  * An off-classpath scope ([DependencyScope.NATIVES]) is excluded for the same reason: nothing in it is
  * compiled or run against.

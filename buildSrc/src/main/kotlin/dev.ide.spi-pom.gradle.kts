@@ -44,55 +44,55 @@ if (jitpack && jitpackGroup != null && jitpackRepo != null && jitpackVersion != 
 publishing {
     publications.withType<MavenPublication>().configureEach {
         pom {
-            name.set("CodeAssist ${project.name}")
+            name.set("CodeFlash ${project.name}")
             description.set(
                 when (project.name) {
                     "plugin-api" ->
-                        "The CodeAssist plugin SPI: the Plugin entry point, its manifest, the " +
+                        "The CodeFlash plugin SPI: the Plugin entry point, its manifest, the " +
                             "registration API, and the action model."
                     "plugin-ui-api" ->
-                        "The CodeAssist plugin UI SPI: what a plugin implements to contribute a tool " +
+                        "The CodeFlash plugin UI SPI: what a plugin implements to contribute a tool " +
                             "window, a screen, or an overlay, and the context those bodies render against."
                     "model-api" ->
-                        "The platform-free core of the CodeAssist SPI: the symbol model, the neutral " +
+                        "The platform-free core of the CodeFlash SPI: the symbol model, the neutral " +
                             "syntax tree, VirtualFile, and the content digest they are keyed by. " +
                             "Multiplatform, and exposed by every other SPI artifact."
                     "platform-core" ->
-                        "The CodeAssist platform substrate the plugin SPI exposes: extension points, " +
+                        "The CodeFlash platform substrate the plugin SPI exposes: extension points, " +
                             "scoped services, the message bus, logging, and the settings model."
                     "project-model-api" ->
-                        "The CodeAssist project model: module types, project templates, facets and " +
+                        "The CodeFlash project model: module types, project templates, facets and " +
                             "their codecs, and file icons."
                     "language-api" ->
-                        "The CodeAssist language SPI: the neutral syntax tree, resolution, file types, " +
+                        "The CodeFlash language SPI: the neutral syntax tree, resolution, file types, " +
                             "completion, formatting, folding, and a language's compilation context."
                     "analysis-api" ->
-                        "The CodeAssist analysis SPI: analyzers, the diagnostic model, quick fixes, and " +
+                        "The CodeFlash analysis SPI: analyzers, the diagnostic model, quick fixes, and " +
                             "editor action providers."
                     "index-api" ->
-                        "The CodeAssist index SPI: persisted, incrementally maintained project indexes."
+                        "The CodeFlash index SPI: persisted, incrementally maintained project indexes."
                     "build-api" ->
-                        "The CodeAssist build SPI: build systems, build plugins, source generators, and " +
+                        "The CodeFlash build SPI: build systems, build plugins, source generators, and " +
                             "run tasks."
                     "vfs-api" ->
-                        "The CodeAssist virtual file system, which the other SPI artifacts expose."
+                        "The CodeFlash virtual file system, which the other SPI artifacts expose."
                     "interp-api" ->
-                        "The CodeAssist interpreter SPI: lowering a project's Kotlin and running it, or its " +
+                        "The CodeFlash interpreter SPI: lowering a project's Kotlin and running it, or its " +
                             "compiled classes, from a plugin, for a preview or a run of the plugin's own."
                     "vcs-api" ->
-                        "The CodeAssist version-control SPI: the repository, branch, commit and status " +
+                        "The CodeFlash version-control SPI: the repository, branch, commit and status " +
                             "model, the provider extension point a checkout is resolved through, and the " +
                             "account, credential and forge ports a sign-in flow is built on."
                     "agent-api" ->
-                        "The CodeAssist coding-agent SPI: the tools an agent can call, the workspace it " +
+                        "The CodeFlash coding-agent SPI: the tools an agent can call, the workspace it " +
                             "reads and edits, and the provider-neutral LLM interface behind it."
                     "block-api" ->
-                        "The CodeAssist block-editor SPI: the projection of a language's syntax tree onto " +
+                        "The CodeFlash block-editor SPI: the projection of a language's syntax tree onto " +
                             "a block surface, and the mapping a language contributes to define it."
                     "plugin-bom" ->
-                        "Versions for everything a CodeAssist plugin compiles against: the SPI artifacts " +
+                        "Versions for everything a CodeFlash plugin compiles against: the SPI artifacts " +
                             "and the Compose the IDE provides at runtime."
-                    else -> "A CodeAssist plugin SPI artifact."
+                    else -> "A CodeFlash plugin SPI artifact."
                 }
             )
             url.set(projectUrl)
@@ -102,7 +102,7 @@ publishing {
                     url.set("$projectUrl/blob/main/LICENSE-EXCEPTION")
                     distribution.set("repo")
                     comments.set(
-                        "CodeAssist is GPL-3.0-or-later. This module adds the Classpath exception so a " +
+                        "CodeFlash is GPL-3.0-or-later. This module adds the Classpath exception so a " +
                             "plugin that links against it may be released under any license."
                     )
                 }

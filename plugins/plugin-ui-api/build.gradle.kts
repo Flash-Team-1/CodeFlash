@@ -41,7 +41,7 @@ kotlin {
 
     sourceSets {
         commonMain.dependencies {
-            // `ServiceKey`, for `UiContext.service`. This is the one CodeAssist module this artifact depends on, and
+            // `ServiceKey`, for `UiContext.service`. This is the one CodeFlash module this artifact depends on, and
             // it is deliberate: a plugin's UI facet resolves the plugin's OWN service, and the key it resolves by has
             // to be the same type the engine facet registered with. Declaring a second key type here instead would
             // mean a plugin holding two keys for one service. `platform-core` is published, is already on every

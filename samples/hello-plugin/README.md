@@ -1,6 +1,6 @@
 # Hello Plugin
 
-A CodeAssist plugin shipped as its own Android app. The IDE finds it through the package manager, reads its
+A CodeFlash plugin shipped as its own Android app. The IDE finds it through the package manager, reads its
 packaged manifest, and loads its classes off the installed APK. The full explanation of the model is in
 [docs/writing-plugins.md](../../docs/writing-plugins.md); this is the smallest complete example of it.
 
@@ -64,7 +64,7 @@ bare code container.
 ./gradlew :samples:hello-plugin:installDebug
 ```
 
-Then open **Settings > Plugins** in CodeAssist. Plugins load at startup, so a freshly installed plugin (or a
+Then open **Settings > Plugins** in CodeFlash. Plugins load at startup, so a freshly installed plugin (or a
 new build installed over an old one) is not live yet: the screen lists it as waiting and its **Restart now**
 button applies it. After the restart the plugin is under the **Installed** tab. Its palette command is under
 **Hello: say hello**, its settings category appears once a project is open, and its tool window is on the
@@ -106,7 +106,7 @@ dependencies {
 Declare `apiVersion = 4` in the manifest to match, as this sample's own does: `PLUGIN_API_VERSION` is `4`
 for SPI `3.0.0` and `3.1.0`, and the loader compares the manifest's value with the host's on strict equality.
 
-The Compose *compiler* needs no declaration when the project is built by CodeAssist: it applies the plugin to
+The Compose *compiler* needs no declaration when the project is built by CodeFlash: it applies the plugin to
 any module whose classpath carries the Compose runtime. Building with Gradle, apply
 `org.jetbrains.kotlin.plugin.compose` (this module does).
 
@@ -154,7 +154,7 @@ with `kotlin.compiler.runViaBuildToolsApi=true` in `gradle.properties`. Without 
   versions, not privileges.
 - Your plugin's own license is yours to choose. The published SPI modules are GPL-3.0-or-later **with** the
   Classpath exception (see [LICENSE-EXCEPTION](../../LICENSE-EXCEPTION)), so linking against them does not
-  make your plugin a derivative work of CodeAssist.
+  make your plugin a derivative work of CodeFlash.
 - Enabling or disabling a plugin takes effect on the IDE's next launch. The manager loads once at startup and
   does not hot-swap.
 - A plugin that contributes only a settings page has no visible surface until a project is open, because

@@ -11,7 +11,7 @@ import dev.ide.model.FacetKey
  * runtime through a generated `Res` object whose accessors carry the qualifiers (language, region, density,
  * theme) each file was declared under. The Compose Gradle plugin generates that object; nothing else does,
  * so a module built without it compiles its own `import <package>.Res` to an unresolved reference. This
- * facet is what tells CodeAssist's build to generate it instead (see [ComposeResourcesPlugin]).
+ * facet is what tells CodeFlash's build to generate it instead (see [ComposeResourcesPlugin]).
  */
 data class ComposeResourcesFacet(
     /** Package of the generated `Res` object: the Gradle plugin's `packageOfResClass`. */

@@ -35,7 +35,7 @@ class RunBridgeSkewTest {
             val message = e.message.orEmpty()
             assertTrue("runBlockingK" in message, "the original failure survives: $message")
             assertTrue("kotlinx-coroutines-core 9.9.9" in message, "name the project's copy: $message")
-            assertTrue("CodeAssist ships" in message, "and say which copy actually runs: $message")
+            assertTrue("CodeFlash ships" in message, "and say which copy actually runs: $message")
             hostCoroutinesVersion()?.let {
                 assertTrue("($it)" in message, "the IDE's own version is worth naming when known: $message")
             }
@@ -54,7 +54,7 @@ class RunBridgeSkewTest {
                 bridge.invokeStatic("kotlinx/coroutines/BuildersKt", "notAMethod", "()V", emptyList())
             }
 
-            assertTrue("CodeAssist ships" !in e.message.orEmpty(), "nothing to explain: ${e.message}")
+            assertTrue("CodeFlash ships" !in e.message.orEmpty(), "nothing to explain: ${e.message}")
         }
     }
 
@@ -68,7 +68,7 @@ class RunBridgeSkewTest {
                 bridge.invokeStatic("java/lang/System", "notAMethod", "()V", emptyList())
             }
 
-            assertTrue("CodeAssist ships" !in e.message.orEmpty(), "nothing to explain: ${e.message}")
+            assertTrue("CodeFlash ships" !in e.message.orEmpty(), "nothing to explain: ${e.message}")
         }
     }
 

@@ -10,7 +10,7 @@ import org.objectweb.asm.Opcodes
  * into the app: `InputStream.readAllBytes()`, `readNBytes(int)`, `readNBytes(byte[], int, int)`,
  * `transferTo(OutputStream)`, `InputStream.nullInputStream()` and `OutputStream.nullOutputStream()`.
  *
- * All six are Java 9 or Java 11 methods. CodeAssist's `minSdk` is 26 and core-library desugaring does not
+ * All six are Java 9 or Java 11 methods. CodeFlash's `minSdk` is 26 and core-library desugaring does not
  * cover `java.io`, so on an API 26 to 32 device the calls throw [NoSuchMethodError]. Two bundled libraries
  * reach them:
  *

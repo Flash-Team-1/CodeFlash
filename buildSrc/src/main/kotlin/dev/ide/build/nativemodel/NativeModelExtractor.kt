@@ -11,7 +11,7 @@ import org.gradle.api.attributes.Category
 import java.io.File
 
 /**
- * Reads the configured Gradle build into the neutral dump CodeAssist's own project model is bootstrapped
+ * Reads the configured Gradle build into the neutral dump CodeFlash's own project model is bootstrapped
  * from (`.platform/gradle-model.json`). This is the Gradle half of self-hosting: Gradle is the only thing
  * that can evaluate this build's scripts, so it exports what it resolved, and the IDE imports the result
  * without ever parsing a `.gradle.kts` (which is what `GradleImport`'s tolerant reader tries to do, and
@@ -19,11 +19,11 @@ import java.io.File
  *
  * What it exports is the *declared* model, not the resolved dependency graph: direct coordinates with the
  * versions the catalog gave them, module-to-module edges with their scopes, and the source roots that exist
- * on disk. CodeAssist resolves transitives itself, the same way it does for any project, so exporting the
+ * on disk. CodeFlash resolves transitives itself, the same way it does for any project, so exporting the
  * flattened graph here would replace its resolver rather than feed it.
  *
  * ### Targets
- * A Kotlin Multiplatform module has several compilations; a CodeAssist module has one. [target] picks which
+ * A Kotlin Multiplatform module has several compilations; a CodeFlash module has one. [target] picks which
  * one the dump describes (`android` for the APK, `desktop` for the JVM shells), and the source sets and
  * dependency configurations of exactly that target (plus the shared ones) are what get emitted. A module
  * built for `android` therefore carries `commonMain` + `jvmShared` + `androidMain` and none of Skiko.
@@ -89,7 +89,7 @@ internal object NativeModelExtractor {
         val app = p.plugins.hasPlugin("com.android.application")
         val androidLib = p.plugins.hasPlugin("com.android.kotlin.multiplatform.library") ||
             p.plugins.hasPlugin("com.android.library")
-        // A module that compiles no JVM code at all builds nothing CodeAssist understands. `java-library`
+        // A module that compiles no JVM code at all builds nothing CodeFlash understands. `java-library`
         // counts: a module can be plain Java, or produce its artifact from a task rather than from sources
         // (this repository has both), and dropping it here would leave a hole its dependents point into.
         val kotlinJvm = p.plugins.hasPlugin("org.jetbrains.kotlin.jvm")
@@ -168,7 +168,7 @@ internal object NativeModelExtractor {
 
     /**
      * The `src/<set>/composeResources` roots plus the `compose.resources { }` configuration the Compose
-     * Gradle plugin would generate the `Res` class from, which CodeAssist's own generator reproduces.
+     * Gradle plugin would generate the `Res` class from, which CodeFlash's own generator reproduces.
      * Null for a module with no such roots.
      */
     private fun composeResources(p: Project, sets: List<String>): Map<String, Any?>? {

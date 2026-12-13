@@ -1,4 +1,4 @@
-CodeAssist é uma IDE Android para o seu celular e tablet. Escreva Kotlin e Java, veja as prévias do Jetpack Compose atualizarem enquanto você digita e compile, assine e instale apps Android de verdade no próprio aparelho. Sem PC, sem servidor de build na nuvem, sem daemon do Gradle.
+CodeFlash é uma IDE Android para o seu celular e tablet. Escreva Kotlin e Java, veja as prévias do Jetpack Compose atualizarem enquanto você digita e compile, assine e instale apps Android de verdade no próprio aparelho. Sem PC, sem servidor de build na nuvem, sem daemon do Gradle.
 
 É uma IDE Android completa, não um playground de código: abra projetos Android com vários módulos, adicione bibliotecas do Maven e gere um APK ou App Bundle para instalar ou publicar.
 
@@ -45,5 +45,5 @@ CodeAssist é uma IDE Android para o seu celular e tablet. Escreva Kotlin e Java
 • Temas claro e escuro com cores do Material You
 
 <b>Gratuito e de código aberto</b>
-CodeAssist é uma IDE Android gratuita e de código aberto, licenciada sob a GNU General Public License v3.0. Ela mostra alguns anúncios pequenos, e você pode desativá-los no app sem custo. Código-fonte, issues e versões estão no GitHub:
-https://github.com/tyron12233/CodeAssist
+CodeFlash é uma IDE Android gratuita e de código aberto, licenciada sob a GNU General Public License v3.0. Ela mostra alguns anúncios pequenos, e você pode desativá-los no app sem custo. Código-fonte, issues e versões estão no GitHub:
+https://github.com/Flash-Team-1/CodeFlash

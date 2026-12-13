@@ -11,7 +11,7 @@
 // drift. `:plugin-bom` publishes that whole set of versions as one coordinate.
 //
 // Every published module is GPL-3.0-or-later WITH Classpath-exception-2.0 (see LICENSE-EXCEPTION), which is
-// what lets a plugin linking against them choose its own license. The rest of CodeAssist stays plain
+// what lets a plugin linking against them choose its own license. The rest of CodeFlash stays plain
 // GPL-3.0-or-later, so applying this plugin to a module is also the decision to license it that way.
 
 plugins {

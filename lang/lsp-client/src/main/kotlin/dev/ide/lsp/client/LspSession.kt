@@ -738,7 +738,7 @@ class LspSession(
 
     private fun initializeParams(): JsonObject = buildJsonObject {
         put("processId", JsonNull)
-        putJsonObject("clientInfo") { put("name", "CodeAssist"); put("version", clientVersion) }
+        putJsonObject("clientInfo") { put("name", "CodeFlash"); put("version", clientVersion) }
         put("locale", java.util.Locale.getDefault().toLanguageTag())
         put("rootPath", context.root.toString())
         put("rootUri", uriOf(context.root))

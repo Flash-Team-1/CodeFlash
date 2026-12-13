@@ -8,7 +8,7 @@ import org.objectweb.asm.ClassVisitor
  * The Kotlin compiler (`kotlin-compiler-embeddable`, K2/2.4.0 here) is built for a desktop JVM and uses a
  * handful of APIs that are absent or behave differently on Android's ART runtime — `sun.misc.Unsafe`, the
  * NIO `jar:`/zip `FileSystemProvider`, JDK-internal reflection, class-file versions newer than the device's
- * ART verifier accepts, `MethodHandle`/`invokedynamic` shapes, etc. CodeAssist's original `build-tools/kotlinc`
+ * ART verifier accepts, `MethodHandle`/`invokedynamic` shapes, etc. CodeFlash's original `build-tools/kotlinc`
  * solved this by hand-maintaining patched *source* copies of the broken classes and shadowing them on the
  * classpath. We do it as **surgical ASM rewrites** applied during the Android build instead, so there is no
  * forked source to keep in sync with the compiler version.

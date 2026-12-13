@@ -389,7 +389,7 @@ private fun defaultProperty(name: String): String? = when (name) {
     "path.separator" -> ":"
     "java.version" -> "17"
     "java.specification.version" -> "17"
-    "os.name" -> "CodeAssist VM"
+    "os.name" -> "CodeFlash VM"
     else -> null
 }
 

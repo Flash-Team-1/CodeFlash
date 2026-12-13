@@ -114,7 +114,7 @@ internal class RunBridge(
             if (host != null && host == project.version) throw e
             throw VmUnsupportedException(
                 "${e.message}. ${project.description} is on the project's classpath, but a console run executes " +
-                    "${owner.replace('/', '.')} with the copy CodeAssist ships${host?.let { " ($it)" }.orEmpty()}, " +
+                    "${owner.replace('/', '.')} with the copy CodeFlash ships${host?.let { " ($it)" }.orEmpty()}, " +
                     "not the project's, so a member added after that version is not there. " +
                     "Pin a version whose API it has.",
             )

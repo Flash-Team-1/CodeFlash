@@ -1,4 +1,4 @@
-CodeAssist 是一款运行在手机和平板上的安卓 IDE（Android IDE）。用 Kotlin 和 Java 写代码，边打字边看 Jetpack Compose 预览实时更新，并直接在设备上构建、签名和安装真正的 Android 应用。不需要电脑，不需要云端构建服务器，也不需要 Gradle 守护进程。
+CodeFlash 是一款运行在手机和平板上的安卓 IDE（Android IDE）。用 Kotlin 和 Java 写代码，边打字边看 Jetpack Compose 预览实时更新，并直接在设备上构建、签名和安装真正的 Android 应用。不需要电脑，不需要云端构建服务器，也不需要 Gradle 守护进程。
 
 它是完整的 Android 开发环境，而不只是代码练习工具：打开多模块 Android 项目，从 Maven 添加依赖库，生成可以安装或发布的 APK 或 App Bundle。
 
@@ -45,5 +45,5 @@ CodeAssist 是一款运行在手机和平板上的安卓 IDE（Android IDE）。
 • 浅色和深色主题，支持 Material You 动态配色
 
 <b>免费且开源</b>
-CodeAssist 是一款免费、开源的 Android IDE，采用 GNU General Public License v3.0 许可。应用内会显示少量小广告，你可以在应用内免费关闭。源代码、问题反馈和版本发布都在 GitHub：
-https://github.com/tyron12233/CodeAssist
+CodeFlash 是一款免费、开源的 Android IDE，采用 GNU General Public License v3.0 许可。应用内会显示少量小广告，你可以在应用内免费关闭。源代码、问题反馈和版本发布都在 GitHub：
+https://github.com/Flash-Team-1/CodeFlash

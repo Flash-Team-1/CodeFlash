@@ -11,7 +11,7 @@ import java.io.OutputStream;
  * {@link InputStream#readNBytes(byte[], int, int)}, {@link InputStream#transferTo(OutputStream)},
  * {@link InputStream#nullInputStream()} and {@link OutputStream#nullOutputStream()}.
  *
- * <p>CodeAssist's {@code minSdk} is 26, and core-library desugaring does not cover {@code java.io}, so on an
+ * <p>CodeFlash's {@code minSdk} is 26, and core-library desugaring does not cover {@code java.io}, so on an
  * API 26 to 32 device these calls resolve to nothing and throw {@link NoSuchMethodError} at runtime. Two
  * bundled libraries are built for a desktop JVM and reach them on their first use:
  *
