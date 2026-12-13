@@ -36,7 +36,7 @@ class ProjectSharingSnapshot {
         description = "A sample snack-ordering app built with Jetpack Compose, Material 3 and a shared " +
             "element transition between the feed and the snack detail screen.",
         author = "Ada Lovelace",
-        createdBy = "CodeAssist",
+        createdBy = "CodeFlash",
         isAndroid = true,
         packageName = "com.example.jetsnack",
         moduleCount = 3,

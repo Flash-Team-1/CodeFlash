@@ -88,7 +88,7 @@ class StoreItemScreenSnapshot {
         category = "Java",
         iconId = "java",
         tags = listOf("parser", "console"),
-        author = "CodeAssist",
+        author = "CodeFlash",
         language = "Java",
         templateId = "sample-calculator",
         highlights = listOf("Recursive-descent expression parser", "Runs with no SDK or network"),
@@ -127,7 +127,7 @@ class StoreItemScreenSnapshot {
             override suspend fun pluginDownloads() = dev.ide.ui.backend.UiPluginDownloads(
                 listOf(
                     dev.ide.ui.backend.UiPluginDownload(
-                        "dev.codeassist.dart", "Dart & Flutter", "", "", "CodeAssist", "0.3.0", null,
+                        "dev.codeassist.dart", "Dart & Flutter", "", "", "CodeFlash", "0.3.0", null,
                         "https://example.com/dart.apk", null, emptyList(), "Dart",
                     ),
                 ),

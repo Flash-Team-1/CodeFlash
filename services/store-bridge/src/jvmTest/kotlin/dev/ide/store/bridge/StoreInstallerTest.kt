@@ -232,7 +232,7 @@ class StoreInstallerTest {
         val seen = mutableListOf<UiInstallProgress>()
 
         val result = StoreInstaller(FakeSource(bytes))
-            .install(payload(bytes), root.absolutePath, adopt = { "That download isn't a project CodeAssist can open" }) { seen += it }
+            .install(payload(bytes), root.absolutePath, adopt = { "That download isn't a project CodeFlash can open" }) { seen += it }
 
         assertFalse(result.success)
         assertTrue(result.message.contains("isn't a project"), result.message)

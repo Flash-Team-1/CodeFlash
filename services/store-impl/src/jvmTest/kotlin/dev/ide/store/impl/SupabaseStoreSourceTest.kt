@@ -32,7 +32,7 @@ class SupabaseStoreSourceTest {
          "description":"Reads expressions from standard input.",
          "category":"java","language":"Java","tags":["java","parser","console"],
          "highlights":["Recursive-descent expression parser","Runs with no SDK or network"],
-         "author":"CodeAssist","featured":true,"installs":0,"ratingCount":0,
+         "author":"CodeFlash","featured":true,"installs":0,"ratingCount":0,
          "templateId":"sample-calculator","updatedAt":"2026-09-01T06:39:56.982132+00:00"}
       ],
       "sections": [

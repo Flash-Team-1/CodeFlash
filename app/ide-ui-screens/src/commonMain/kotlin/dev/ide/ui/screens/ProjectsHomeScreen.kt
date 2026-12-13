@@ -871,7 +871,7 @@ private fun LocalProjectCard(
 /**
  * The import route, back on the surface.
  *
- * The design has no slot for it, but it is the only way into an existing **CodeAssist folder or Gradle
+ * The design has no slot for it, but it is the only way into an existing **CodeFlash folder or Gradle
  * build**, and burying that a sheet deep made the second-most-common way to start invisible. Styled as a
  * tonal row so it reads as a secondary action beside the New-project button, not a third project card.
  */
@@ -1283,7 +1283,7 @@ private fun kindLabel(project: ProjectInfo): String = stringResource(
     when {
         project.isAndroid -> Res.string.project_kind_android
         project.compatibility -> Res.string.project_kind_gradle
-        // A cloned folder nothing recognized is listed so the user can reach it, but calling it a CodeAssist
+        // A cloned folder nothing recognized is listed so the user can reach it, but calling it a CodeFlash
         // project would be the same claim that made a clone confusing in the first place.
         project.unrecognized -> Res.string.project_kind_files
         else -> Res.string.project_kind_codeassist

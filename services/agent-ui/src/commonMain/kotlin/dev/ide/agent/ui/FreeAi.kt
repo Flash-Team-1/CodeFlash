@@ -62,7 +62,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
-/** The provider id of CodeAssist Free AI (agent-impl's `CodeAssistFreeProvider.ID`). */
+/** The provider id of CodeFlash Free AI (agent-impl's `CodeAssistFreeProvider.ID`). */
 internal const val FREE_AI_PROVIDER = "codeassist"
 
 /** Where the rewarded-ad button stands, between the tap and the server's credit. */
@@ -265,7 +265,7 @@ internal fun WatchAdButton(backend: IdeBackend, state: UiFreeAiState, compact: B
 private const val LOW_POINTS = 15
 
 /**
- * The chat's empty state while CodeAssist Free AI is selected and nobody is signed in: what the free tier is,
+ * The chat's empty state while CodeFlash Free AI is selected and nobody is signed in: what the free tier is,
  * the sign-in buttons, and a way out to bring-your-own-key for someone who would rather not sign in.
  */
 @Composable

@@ -13,7 +13,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * CodeAssist Free AI: the Anthropic wire, sent to the proxy, with the session's token as the key.
+ * CodeFlash Free AI: the Anthropic wire, sent to the proxy, with the session's token as the key.
  */
 class CodeAssistFreeProviderTest {
 

@@ -61,6 +61,9 @@ import dev.ide.ui.screens.NotificationsSheet
 import dev.ide.ui.screens.PublisherProfileScreen
 import dev.ide.ui.screens.YouScreen
 import dev.ide.ui.screens.PaymentScreen
+import dev.ide.ui.screens.PremiumHubScreen
+import dev.ide.ui.screens.PublisherStudioScreen
+import dev.ide.ui.screens.CollabTeamsScreen
 import dev.ide.ui.screens.PublishingGuideScreen
 import dev.ide.ui.screens.ChallengeBoardScreen
 import dev.ide.ui.screens.ChallengePlayerScreen
@@ -490,6 +493,8 @@ private fun AppRoute(
                 null
             },
             onOpenPayment = { app.openVerificationPayment() },
+            onOpenPremium = if (backend.store.verifiedPlusAvailable()) ({ app.openPremium() }) else null,
+            onOpenCollabTeams = if (backend.store.collabAvailable()) ({ app.openCollabTeams() }) else null,
             // Signing out from here lands back on the store, so the only way this renders signed out is
             // a session that expired while it was open. Offering sign-in is the whole of that case.
             onSignIn = { app.navigateTo(Screen.Projects) },
@@ -501,6 +506,30 @@ private fun AppRoute(
         Screen.VerificationPayment -> PaymentScreen(
             backend = backend,
             onBack = app::navigateBack,
+        )
+
+        Screen.Premium -> PremiumHubScreen(
+            backend = backend,
+            onBack = app::navigateBack,
+            onOpenStudio = { app.openPublisherStudio() },
+            onOpenPayment = { app.openVerificationPayment() },
+        )
+
+        Screen.PublisherStudio -> PublisherStudioScreen(
+            backend = backend,
+            onBack = app::navigateBack,
+        )
+
+        Screen.CollabTeams -> CollabTeamsScreen(
+            backend = backend,
+            onBack = app::navigateBack,
+            onOpenProject = { project ->
+                // Join the live room for the currently open project, then land in the editor
+                // where presence avatars + instant sync take over.
+                if (state.joinCollabProject(project.id, project.name)) {
+                    app.navigateTo(Screen.Editor)
+                }
+            },
         )
 
         Screen.Moderation -> ModerationScreen(

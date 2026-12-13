@@ -1043,7 +1043,7 @@ class CodeAssistAppStateTest {
     }
 
     /**
-     * A CodeAssist workspace is adopted as-is: no importer translates it, and the compatibility/convert
+     * A CodeFlash workspace is adopted as-is: no importer translates it, and the compatibility/convert
      * question is meaningless for it. Before this it was rejected as "not an importable Gradle project", so a
      * project folder that had dropped out of the picker could not be brought back.
      */
@@ -1172,7 +1172,7 @@ class CodeAssistAppStateTest {
         advanceUntilIdle()
         app.chooseArchiveProject(mine)
         advanceUntilIdle()
-        assertFalse(app.showImportModeChoice, "a CodeAssist project has no mode to choose")
+        assertFalse(app.showImportModeChoice, "a CodeFlash project has no mode to choose")
         assertEquals(listOf(mine.path), backend.imported)
         assertEquals(Screen.Editor, app.screen)
     }

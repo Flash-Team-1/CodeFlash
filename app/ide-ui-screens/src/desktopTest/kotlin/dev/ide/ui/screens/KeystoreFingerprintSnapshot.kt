@@ -29,7 +29,7 @@ class KeystoreFingerprintSnapshot {
             name = "Release key",
             fileName = "release.p12",
             keyAlias = "upload",
-            certSubject = "CN=Tyron Scott, O=CodeAssist, C=PH",
+            certSubject = "CN=Tyron Scott, O=CodeFlash, C=PH",
             sha256 = "A8:1B:F0:E5:3D:77:F4:DD:13:61:A1:AB:FB:B2:42:8B:5C:0E:9A:21:44:7D:3B:90:C1:6F:2E:88:04:D9:AA:17",
             validUntilEpochMs = 2_500_000_000_000L,
             sha1 = "5C:0E:9A:21:44:7D:3B:90:C1:6F:2E:88:04:D9:AA:17:13:61:A1:AB",

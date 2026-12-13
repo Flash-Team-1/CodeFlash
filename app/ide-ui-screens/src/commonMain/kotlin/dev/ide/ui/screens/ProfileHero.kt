@@ -39,6 +39,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ide.ui.backend.IdeBackend
+import dev.ide.ui.generated.resources.Res
+import dev.ide.ui.generated.resources.profile_verified_mark
+import org.jetbrains.compose.resources.stringResource
 import dev.ide.ui.icons.CaSymbols
 import dev.ide.ui.theme.Symbol
 
@@ -94,13 +97,25 @@ internal fun ProfileHero(
                     modifier = Modifier.align(Alignment.TopCenter).offset(x = (-24).dp, y = 18.dp).rotate(-8f),
                 )
             }
-            ProfileAvatar(
-                backend = backend,
-                name = displayName,
-                avatarUrl = avatarUrl,
-                size = AvatarSize,
-                modifier = Modifier.align(Alignment.BottomStart).padding(start = 16.dp),
-            )
+            // Premium frame: verified publishers get a gradient ring around the avatar so the
+            // badge reads at a glance, in the same container roles as the banner.
+            Box(
+                Modifier.align(Alignment.BottomStart).padding(start = 16.dp)
+                    .then(
+                        if (verified) Modifier
+                            .clip(CircleShape)
+                            .background(Brush.linearGradient(listOf(c.primary, c.tertiary)))
+                            .padding(3.dp)
+                        else Modifier
+                    ),
+            ) {
+                ProfileAvatar(
+                    backend = backend,
+                    name = displayName,
+                    avatarUrl = avatarUrl,
+                    size = AvatarSize,
+                )
+            }
             Row(
                 Modifier.align(Alignment.BottomEnd).padding(end = 4.dp, bottom = 2.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -120,7 +135,11 @@ internal fun ProfileHero(
                     modifier = Modifier.weight(1f, fill = false),
                 )
                 if (verified) {
-                    Symbol(CaSymbols.verified, contentDescription = null, size = 22.dp, tint = c.primary, filled = true)
+                    Symbol(
+                        CaSymbols.verified,
+                        contentDescription = stringResource(Res.string.profile_verified_mark),
+                        size = 22.dp, tint = c.primary, filled = true,
+                    )
                 }
             }
             Text("@$handle", style = MaterialTheme.typography.bodyLarge, color = c.onSurfaceVariant)

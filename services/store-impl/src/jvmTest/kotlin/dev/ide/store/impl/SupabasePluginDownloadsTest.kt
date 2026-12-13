@@ -10,7 +10,7 @@ class SupabasePluginDownloadsTest {
     @Test
     fun aRowBecomesAPluginDownload() {
         val body = """[{"id":"dev.codeassist.ndk","name":"NDK (C/C++)","tagline":"C and C++","description":"Compiles C.",
-            "publisher":"CodeAssist","version":"1.3.0","min_host_version":"3.21.0","size_bytes":47354399,
+            "publisher":"CodeFlash","version":"1.3.0","min_host_version":"3.21.0","size_bytes":47354399,
             "download_url":"https://github.com/x/releases/download/v3.35.1/ndk.apk","page_url":"https://github.com/x/releases/tag/v3.35.1",
             "icon_url":null,"capabilities":["fs.read","lang.backend"],"languages":"C/C++","sort":10,"visible":true}]"""
         val d = service.parse(body).single()

@@ -11,7 +11,7 @@ import java.nio.file.Paths
 import java.util.concurrent.CountDownLatch
 
 /**
- * The standalone stdio entry point for the CodeAssist MCP server.
+ * The standalone stdio entry point for the CodeFlash MCP server.
  *
  * Usage:
  * ```
@@ -90,7 +90,7 @@ fun main(args: Array<String>) {
         val servers = mutableListOf<AutoCloseable>()
         if (httpPort != null) {
             val server = CodeAssistMcpServer.startHttpServer(workspace, port = httpPort, gate = gate)
-            System.err.println("CodeAssist MCP server ready over HTTP (project: $root, port: ${server.port})")
+            System.err.println("CodeFlash MCP server ready over HTTP (project: $root, port: ${server.port})")
             System.err.println("Mutating tools: ${if (autoAccept) "auto-accepted" else "denied"}.")
             servers += server
         }
@@ -103,7 +103,7 @@ fun main(args: Array<String>) {
     }
 
     // MCP output MUST be the only thing on stdout; anything else a client parses as a protocol message.
-    System.err.println("CodeAssist MCP server ready (project: $root)")
+    System.err.println("CodeFlash MCP server ready (project: $root)")
     System.err.println("Mutating tools: ${if (autoAccept) "auto-accepted" else "denied"}. Waiting for protocol messages on stdin.")
 
     val mapper = McpJson.mapper

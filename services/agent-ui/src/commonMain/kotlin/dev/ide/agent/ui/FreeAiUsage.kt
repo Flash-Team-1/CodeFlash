@@ -43,7 +43,7 @@ import dev.ide.ui.backend.UiFreeAiStep
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * The Usage sheet's body on CodeAssist Free AI: the balance, today's allowance and daily limit as bars, ads, the last
+ * The Usage sheet's body on CodeFlash Free AI: the balance, today's allowance and daily limit as bars, ads, the last
  * 7 days by model, and the most recent steps with what each cost. Every number comes from our own server.
  */
 @Composable

@@ -159,12 +159,20 @@ fun StoreSearchScreen(
             }
         }
 
-        if (state.categories.isNotEmpty()) {
+        run {
             LazyRow(
                 Modifier.fillMaxWidth().padding(bottom = 10.dp),
                 contentPadding = PaddingValues(horizontal = 20.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                item("verified-only") {
+                    PillChip(
+                        label = stringResource(Res.string.ann_audience_verified),
+                        selected = state.verifiedOnly,
+                        leadingGlyph = CaSymbols.verified,
+                        onClick = { state.setVerifiedOnly(!state.verifiedOnly) },
+                    )
+                }
                 itemsKeyed(state.categories, key = { it.id }) { cat ->
                     PillChip(
                         label = cat.title,
@@ -176,7 +184,11 @@ fun StoreSearchScreen(
             }
         }
 
+        // Verified boost: stable partition so verified publishers surface first within the
+        // fetched results without disturbing the server's order inside each group.
         val results = state.results
+            .filter { !state.verifiedOnly || it.verified }
+            .sortedByDescending { it.verified }
         when {
             results.isEmpty() && state.loading -> Box(Modifier.fillMaxSize(), Alignment.Center) {
                 CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp)
@@ -263,6 +275,10 @@ internal class StoreSearchState(
         private set
     var category: String? by mutableStateOf(initialCategory)
         private set
+    /** Premium discovery: only projects from verified publishers. Client-side over fetched pages;
+     *  the server ranking is unchanged, verified rows are additionally boosted within a page. */
+    var verifiedOnly: Boolean by mutableStateOf(false)
+        private set
     var categories: List<UiStoreCategory> by mutableStateOf(emptyList())
         private set
     var results: List<UiStoreItem> by mutableStateOf(emptyList())
@@ -307,6 +323,8 @@ internal class StoreSearchState(
     fun updateQuery(value: String) { query = value }
 
     fun selectCategory(value: String?) { category = value }
+
+    fun setVerifiedOnly(value: Boolean) { verifiedOnly = value }
 
     /** Read the next page, if there is one and nothing else is already reading it. */
     fun loadMore() {

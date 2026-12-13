@@ -85,14 +85,14 @@ class PluginsScreenSnapshot {
                 UiPluginDownload(
                     "dev.codeassist.ndk", "NDK (C/C++)", "C and C++ on your phone, with clang and lld built in.",
                     "Compiles C and C++ on the device with a bundled clang and lld for Android arm64: fast completion and errors, semantic highlighting, Run for console programs, JNI checks and templates.",
-                    "CodeAssist", "1.4.0", 47_354_399, "https://example.com/ndk.apk", "https://example.com/release",
+                    "CodeFlash", "1.4.0", 47_354_399, "https://example.com/ndk.apk", "https://example.com/release",
                     listOf("ui.action", "ui.editorLanguage", "lang.backend", "build.task", "fs.read", "fs.write"), "C/C++",
                     installedVersion = "1.3.0", updateAvailable = true,
                 ),
                 UiPluginDownload(
                     "dev.codeassist.dart", "Dart & Flutter", "Dart and Flutter apps, with hot reload and live previews.",
                     "Dart on the device, with a bundled Dart SDK and Flutter for Android arm64.",
-                    "CodeAssist", "0.1.0", 82_333_586, "https://example.com/dart.apk", "https://example.com/release",
+                    "CodeFlash", "0.1.0", 82_333_586, "https://example.com/dart.apk", "https://example.com/release",
                     listOf("lang.server", "model.moduleType", "build.runTask", "ui.editorPreview", "fs.read", "net"), "Dart · Flutter",
                     needsHost = "3.40.0",
                 ),

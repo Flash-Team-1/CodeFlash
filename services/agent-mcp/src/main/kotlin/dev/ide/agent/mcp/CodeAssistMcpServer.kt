@@ -21,10 +21,10 @@ import io.modelcontextprotocol.spec.McpServerTransportProvider
 import kotlinx.coroutines.runBlocking
 
 /**
- * Turns CodeAssist's agent tool layer into an MCP server. Every tool in the registry is advertised over the
+ * Turns CodeFlash's agent tool layer into an MCP server. Every tool in the registry is advertised over the
  * wire (its JSON schema carried verbatim) and routed through the same [AgentPermissionGate] the in-IDE
  * agent uses, so mutating tools are authorized before they run and read tools never prompt. Two read-only
- * resources expose the project's live overview and agent memory, and a prompt returns the CodeAssist agent
+ * resources expose the project's live overview and agent memory, and a prompt returns the CodeFlash agent
  * grounding for a client that wants it.
  *
  * The [McpServerTransportProvider] is injected so a host can serve over stdio (the [runStdioServer]
@@ -63,7 +63,7 @@ object CodeAssistMcpServer {
     }
 
     private val INSTRUCTIONS = """
-        These tools act on the project open in CodeAssist, an IDE for Android, Java and Kotlin that runs on the
+        These tools act on the project open in CodeFlash, an IDE for Android, Java and Kotlin that runs on the
         user's phone (and on desktop). The user sees every change in their editor as you make it.
 
         - Start with project_overview: it lists the modules, their types, source roots and dependencies.
@@ -74,7 +74,7 @@ object CodeAssistMcpServer {
           real behavior use run_program (a console main) or run_task (see list_tasks) to build.
         - A call that takes longer than about a minute and a half returns a job id instead of a result: call
           task_status with it until it finishes. Builds, especially a first build, often do.
-        - CodeAssist builds without Gradle and runs programs by interpreting bytecode on its own VM, on Android's
+        - CodeFlash builds without Gradle and runs programs by interpreting bytecode on its own VM, on Android's
           runtime. There is no shell. A program runs single-threaded, invokedynamic bootstraps are unsupported,
           and the device's minimum SDK applies. Do not assume desktop tooling is available.
         - To add a library use search_dependency, then add_dependency.
@@ -266,7 +266,7 @@ object CodeAssistMcpServer {
         tools: AgentToolRegistry,
     ): McpServerFeatures.SyncPromptSpecification {
         val prompt = McpSchema.Prompt.builder(AGENT_PROMPT)
-            .description("The CodeAssist agent grounding: what this IDE is and how to work in it.")
+            .description("The CodeFlash agent grounding: what this IDE is and how to work in it.")
             .build()
         return McpServerFeatures.SyncPromptSpecification(prompt) { _, _ ->
             // An MCP client gets both halves in one blob: this is a one-shot prompt resource, not a running
@@ -281,7 +281,7 @@ object CodeAssistMcpServer {
                 ).build(),
             )
             McpSchema.GetPromptResult.builder(messages)
-                .description("CodeAssist agent grounding and working rules.")
+                .description("CodeFlash agent grounding and working rules.")
                 .build()
         }
     }

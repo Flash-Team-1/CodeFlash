@@ -42,7 +42,7 @@ import kotlin.test.assertTrue
 class McpClientTest {
 
     @Test
-    fun `streamable HTTP client talks to the CodeAssist MCP server`() {
+    fun `streamable HTTP client talks to the CodeFlash MCP server`() {
         val fake = CodeAssistMcpServerTest.FakeWorkspace(mutableMapOf("src/Main.kt" to "fun main() { println(\"hi\") }"))
         val server = CodeAssistMcpServer.startHttpServer(fake, port = 0, tools = SimpleToolRegistry(builtinTools(fake)), gate = AllowAllGate)
         val client = McpClient(StreamableHttpTransport("http://127.0.0.1:${server.port}/mcp"))

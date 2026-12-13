@@ -74,7 +74,7 @@ internal fun AppOverlays(
         onDecline = onDeclineAnalytics,
         onLearnMore = if (fileActions.canOpenUrl) ({ fileActions.openUrl(BetaInfo.PRIVACY_URL) }) else null,
     )
-    // After the first-launch sheets: the one-time offer of the hands-on CodeAssist lessons.
+    // After the first-launch sheets: the one-time offer of the hands-on CodeFlash lessons.
     if (showLearnTourOffer && !showOnboarding && !showAnalytics && !showMigration && onPicker) {
         LearnTourOffer(onStart = onStartLearnTour, onDismiss = onDismissLearnTour)
     }
@@ -108,7 +108,7 @@ internal fun AppOverlays(
     BusyOverlay(visible = importBusy) { stringResource(Res.string.import_gradle_busy) }
 }
 
-/** "Learn CodeAssist in a few minutes": offered once, right after onboarding. */
+/** "Learn CodeFlash in a few minutes": offered once, right after onboarding. */
 @Composable
 private fun LearnTourOffer(onStart: () -> Unit, onDismiss: () -> Unit) {
     dev.ide.ui.dialog.AlertDialog(

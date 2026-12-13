@@ -305,7 +305,7 @@ class GitHubClient(
          */
         const val SCOPES: String = "repo read:user"
 
-        private const val USER_AGENT = "CodeAssist"
+        private const val USER_AGENT = "CodeFlash"
 
         private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
         private val FORM_MEDIA = "application/x-www-form-urlencoded".toMediaType()

@@ -1,7 +1,7 @@
 package dev.ide.store
 
 /**
- * CodeAssist Free AI: Claude through the project's own proxy, paid for out of a points wallet.
+ * CodeFlash Free AI: Claude through the project's own proxy, paid for out of a points wallet.
  *
  * Lives beside the store because it shares everything the store already has: the Supabase project, the
  * GitHub/Google sign-in, and the session that keeps it alive. One point is $0.001 of model usage; a day's
@@ -113,10 +113,10 @@ interface AiCreditsService {
     fun refreshAccessToken(stale: String?): String? = null
 
     /** The signed-in caller's wallet. Creates it, with its sign-up bonus, on the first call. */
-    fun wallet(): StoreResult<AiWallet> = StoreResult.Unavailable("CodeAssist Free AI is not available in this build")
+    fun wallet(): StoreResult<AiWallet> = StoreResult.Unavailable("CodeFlash Free AI is not available in this build")
 
     /** The signed-in caller's usage summary. */
-    fun usage(): StoreResult<AiUsage> = StoreResult.Unavailable("CodeAssist Free AI is not available in this build")
+    fun usage(): StoreResult<AiUsage> = StoreResult.Unavailable("CodeFlash Free AI is not available in this build")
 
     companion object {
         val Unsupported: AiCreditsService = object : AiCreditsService {}

@@ -227,6 +227,9 @@ fun StoreItemScreen(
         return
     }
     val scope = rememberCoroutineScope()
+    // Publisher analytics (premium benefit): one project_view per listing open. Fire-and-forget;
+    // the server resolves the owner and dedupes/rate-limits ingestion.
+    LaunchedEffect(item.id) { backend.store.recordPublisherAnalytics("project_view", projectId = item.id) }
     // The install's state belongs to the engine, not to this screen: leaving the page mid-download and
     // coming back has to find the same download still running, and the byte progress is only knowable
     // where the bytes are. Only this item's entry is read here, so another item's download does not
@@ -708,7 +711,7 @@ private fun DetailHero(
                         )
                         if (item.author != null) {
                             // Tappable only when there is a handle to open: a bundled item's "author" is
-                            // CodeAssist itself, which has no profile, and a dead tap target is worse than
+                            // CodeFlash itself, which has no profile, and a dead tap target is worse than
                             // plain text.
                             val handle = item.authorHandle
                             Row(

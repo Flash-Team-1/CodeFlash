@@ -64,7 +64,7 @@ class ProjectsStoreScreenSnapshot {
             id = id,
             kind = if (template) UiStoreItemKind.Template else UiStoreItemKind.Sample,
             title = title, summary = summary, category = category, iconId = icon,
-            language = language, author = "CodeAssist", rating = rating, installs = installs,
+            language = language, author = "CodeFlash", rating = rating, installs = installs,
             featured = template, templateId = if (template) id else null, tags = tags,
             previewKey = previewKey,
         )

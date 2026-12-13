@@ -239,7 +239,7 @@ fun ChatDrawer(
     val usageLimits by backend.agent.usageLimits.collectAsState()
     // The agent's ask_user questions, answered in a card over the composer while the turn waits.
     val question by backend.agent.questionRequest.collectAsState()
-    // CodeAssist Free AI selected with nobody signed in: the chat prompts for a sign-in instead of a key. For the
+    // CodeFlash Free AI selected with nobody signed in: the chat prompts for a sign-in instead of a key. For the
     // free tier "configured" IS "signed in", so this reads the same snapshot as the rest of the drawer.
     val freeAi by backend.agent.freeAi.collectAsState()
     val needsFreeSignIn = cfg.selectedProvider == FREE_AI_PROVIDER && !cfg.configured
@@ -732,7 +732,7 @@ private fun ModelPickerOverlay(
     // Read once per opening: a pick or a star made inside it changes both.
     var favorites by remember { mutableStateOf(agent.favoriteModels()) }
     val recents = remember { agent.recentModels() }
-    // On CodeAssist Free AI each model is labelled with what a step costs in points.
+    // On CodeFlash Free AI each model is labelled with what a step costs in points.
     val freeAi by agent.freeAi.collectAsState()
     val onFreeAi = cfg.selectedProvider == FREE_AI_PROVIDER
     val pointsLabel = stringResource(Res.string.free_ai_model_points)

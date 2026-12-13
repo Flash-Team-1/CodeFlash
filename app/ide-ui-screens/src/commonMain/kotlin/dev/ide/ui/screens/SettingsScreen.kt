@@ -470,7 +470,7 @@ private fun InspectionsCard(backend: IdeBackend) {
 @Composable
 private fun InspectionRow(
     insp: UiInspection,
-    /** Set when CodeAssist switched this (installed plugin's) inspection off for the session. Its switch still
+    /** Set when CodeFlash switched this (installed plugin's) inspection off for the session. Its switch still
      *  reads on, since the user never turned it off, so the row says why it is not running. */
     autoOff: UiAutoDisabledInspection?,
     onTurnBackOn: () -> Unit,

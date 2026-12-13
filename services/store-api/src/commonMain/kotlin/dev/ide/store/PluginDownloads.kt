@@ -12,7 +12,7 @@ data class PluginDownload(
     val description: String = "",
     val publisher: String = "",
     val version: String,
-    /** The oldest CodeAssist the plugin loads in, or null for any. */
+    /** The oldest CodeFlash the plugin loads in, or null for any. */
     val minHostVersion: String? = null,
     val sizeBytes: Long? = null,
     /**

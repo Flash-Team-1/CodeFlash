@@ -58,7 +58,7 @@ class StoreInstaller(
         projectsRoot: String,
         /**
          * Make the unpacked directory a real project (build its model if the archive did not carry one).
-         * Returns null on success, or the reason it is not a project CodeAssist can open. A rejected
+         * Returns null on success, or the reason it is not a project CodeFlash can open. A rejected
          * directory is deleted here, so a failed install leaves the workspace exactly as it was.
          */
         adopt: (String) -> String?,

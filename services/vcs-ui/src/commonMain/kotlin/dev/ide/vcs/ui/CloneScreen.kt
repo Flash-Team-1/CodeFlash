@@ -74,7 +74,7 @@ import org.jetbrains.compose.resources.stringResource
 /**
  * Clone a repository into a new project: paste a URL, or pick one of the signed-in account's repositories.
  *
- * A clone always lands as a listable project, but a repository is not a CodeAssist project, so the result
+ * A clone always lands as a listable project, but a repository is not a CodeFlash project, so the result
  * says which of the three cases it was. A recognized one opens straight away and the shell lands on it, so
  * this screen does not navigate itself. One nothing recognized stops here instead, behind a notice: the files
  * are saved and listed either way, and the user decides whether to open an editor that cannot build them.

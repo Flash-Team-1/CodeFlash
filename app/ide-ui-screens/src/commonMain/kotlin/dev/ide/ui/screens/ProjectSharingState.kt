@@ -30,7 +30,7 @@ internal sealed interface ExportPhase {
 }
 
 /**
- * What the export writes. A `.caproj` is the lossless form another CodeAssist reads back; a Gradle project
+ * What the export writes. A `.caproj` is the lossless form another CodeFlash reads back; a Gradle project
  * is the way out to Android Studio or a `gradle` build, generated from the project model and therefore best
  * effort (see [dev.ide.ui.backend.UiGradleExport]).
  */

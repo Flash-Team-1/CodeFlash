@@ -162,7 +162,7 @@ class CodeAssistMcpServerTest {
             val systemMessage = prompt.messages().first()
             assertEquals(McpSchema.Role.USER, systemMessage.role())
             val body = (systemMessage.content() as McpSchema.TextContent).text()
-            assertTrue("CodeAssist" in body)
+            assertTrue("CodeFlash" in body)
             assertTrue("read_file" in body)
         } finally {
             client.closeGracefully()

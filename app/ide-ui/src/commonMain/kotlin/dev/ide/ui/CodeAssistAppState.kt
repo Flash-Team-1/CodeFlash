@@ -1046,7 +1046,7 @@ class CodeAssistAppState(
     /**
      * The picker's "Import project" action. Picks the folder FIRST and asks what it is, because the only
      * follow-up question -- compatibility vs convert -- applies to a foreign build system and not to a
-     * CodeAssist workspace. Asking first (as this did) meant a CodeAssist project folder had to answer a
+     * CodeFlash workspace. Asking first (as this did) meant a CodeFlash project folder had to answer a
      * question about Gradle conversion that meant nothing for it, before being rejected anyway.
      */
     fun requestProjectImport() {
@@ -1356,7 +1356,7 @@ class CodeAssistAppState(
     private fun navigatesAsStack(s: Screen): Boolean = when (s) {
         Screen.StoreItem, Screen.PublisherProfile, Screen.You,
         Screen.SubmitProject, Screen.PublishingGuide, Screen.Moderation,
-        Screen.PluginScreen, Screen.VerificationPayment,
+        Screen.PluginScreen, Screen.VerificationPayment, Screen.Premium, Screen.PublisherStudio, Screen.CollabTeams,
         Screen.LearnDiscussion, Screen.LearnThread, Screen.LearnAsk, Screen.LearnSolutions -> true
 
         else -> false
@@ -1518,6 +1518,24 @@ class CodeAssistAppState(
         screen = Screen.VerificationPayment
     }
 
+    /** The premium benefits hub: verified status, benefit catalogue, profile editor. */
+    fun openPremium() {
+        pushEntry()
+        screen = Screen.Premium
+    }
+
+    /** Publisher Studio: analytics, announcements, teams, GitHub and the rest of the publisher tools. */
+    fun openPublisherStudio() {
+        pushEntry()
+        screen = Screen.PublisherStudio
+    }
+
+    /** Collaborative teams: create/invite/roles/shared projects, then join a project's live room. */
+    fun openCollabTeams() {
+        pushEntry()
+        screen = Screen.CollabTeams
+    }
+
 
     /**
      * Act on a tapped notification.
@@ -1581,17 +1599,17 @@ class CodeAssistAppState(
     fun dismissOnboarding() {
         showOnboarding = false
         backend.settings.setPreference(ONBOARDING_SEEN_PREF, "true")
-        // A first-time user, just through the welcome tour: offer the hands-on CodeAssist lessons once.
+        // A first-time user, just through the welcome tour: offer the hands-on CodeFlash lessons once.
         if (backend.learn.learnAvailable() && backend.settings.preference(LEARN_TOUR_OFFERED_PREF) != "true") {
             showLearnTourOffer = true
         }
     }
 
-    /** The one-time "Learn CodeAssist" offer, raised after onboarding. */
+    /** The one-time "Learn CodeFlash" offer, raised after onboarding. */
     var showLearnTourOffer: Boolean by mutableStateOf(false)
         private set
 
-    /** Take the offer: the first CodeAssist lesson, which moves into the editor on its own. */
+    /** Take the offer: the first CodeFlash lesson, which moves into the editor on its own. */
     fun startLearnTour() {
         dismissLearnTourOffer()
         homeTab = HomeTab.Learn

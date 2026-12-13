@@ -79,7 +79,7 @@ private const val WARN_FRACTION = 0.8f
 @Composable
 internal fun AgentUsageSheet(backend: IdeBackend, onClose: () -> Unit) {
     val limits by backend.agent.usageLimits.collectAsState()
-    // CodeAssist Free AI has no provider-reported limits: its numbers come from our own server.
+    // CodeFlash Free AI has no provider-reported limits: its numbers come from our own server.
     val onFreeAi = remember { backend.agent.config().selectedProvider == FREE_AI_PROVIDER }
     val refresh = {
         if (onFreeAi) {

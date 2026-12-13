@@ -23,7 +23,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * The editor notice for a plugin inspection CodeAssist switched off: what it says and which choice it leads
+ * The editor notice for a plugin inspection CodeFlash switched off: what it says and which choice it leads
  * with, the first time and the second, and for several at once. Also writes the strip at a phone width to
  * `build/snapshots` to be looked at.
  */

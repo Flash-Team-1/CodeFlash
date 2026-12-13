@@ -167,7 +167,7 @@ internal fun ModelPickerDialog(
     onPick: (String) -> Unit,
     onToggleFavorite: (String, Boolean) -> Unit,
     onDismiss: () -> Unit,
-    /** A price label per model id (CodeAssist Free AI's points per step); models without one show none. */
+    /** A price label per model id (CodeFlash Free AI's points per step); models without one show none. */
     prices: Map<String, String> = emptyMap(),
     /** Shown under the title when [prices] is not empty: what the unit means. */
     priceNote: String? = null,

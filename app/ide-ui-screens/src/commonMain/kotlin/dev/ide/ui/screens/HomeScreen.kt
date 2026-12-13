@@ -203,7 +203,7 @@ private fun HomeSidebar(
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Text(
-                "CodeAssist",
+                "CodeFlash",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = c.onSurface,

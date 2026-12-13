@@ -269,7 +269,7 @@ fun LessonBanner(
                         onAskForHelp = if (community && onAskForHelp != null) ({
                             onAskForHelp(exercise.id, code(), result?.takeIf { !it.passed }?.let(::describeFailure))
                         }) else null,
-                        // A hands-on CodeAssist step has nothing to share: its "solution" is what the learner did in the IDE.
+                        // A hands-on CodeFlash step has nothing to share: its "solution" is what the learner did in the IDE.
                         onOpenSolutions = if (community && onOpenSolutions != null && state.canAdvance && !exercise.language.startsWith("ide-")) ({ onOpenSolutions(exercise.id) }) else null,
                     )
                 }

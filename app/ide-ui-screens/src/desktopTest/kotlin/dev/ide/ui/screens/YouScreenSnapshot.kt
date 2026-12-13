@@ -41,7 +41,7 @@ class YouScreenSnapshot {
     private val profile = UiMyProfile(
         handle = "tyronscott",
         displayName = "Tyron Scott",
-        bio = "Building CodeAssist, an IDE that fits in your pocket.",
+        bio = "Building CodeFlash, an IDE that fits in your pocket.",
         location = "Manila",
         linkUrl = "github.com/tyron12233",
         verified = true,
@@ -172,7 +172,7 @@ class YouScreenSnapshot {
             averageRating = 4.6f,
             joinedAt = "2026-09-02T08:00:00.000000+00:00",
             items = listOf(
-                publicItem("libgdx", "CodeAssist libGDX", "Make 2D games with libGDX, right on your phone.", installs = 693,
+                publicItem("libgdx", "CodeFlash libGDX", "Make 2D games with libGDX, right on your phone.", installs = 693,
                     likes = 4, rating = 4.7f, ratingCount = 12, published = "2026-09-05T00:00:00Z", icon = "i/prism.png"),
                 publicItem("strings", "Hardcoded Compose Strings", "Finds Text(\"...\") literals and moves them to resources.",
                     installs = 142, likes = 3, rating = 5f, ratingCount = 4, published = "2026-10-28T00:00:00Z", plugin = true),

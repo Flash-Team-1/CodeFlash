@@ -98,7 +98,7 @@ import org.jetbrains.compose.resources.stringResource
 
 /**
  * The AI provider / key manager, as a full-screen page (the app's [ExpressiveScaffold], over the whole window rather
- * than inside the chat panel). CodeAssist Free AI leads as its own card: the sign-in, or the points and the
+ * than inside the chat panel). CodeFlash Free AI leads as its own card: the sign-in, or the points and the
  * rewarded-ad button. The bring-your-own-key providers follow as selectable cards; the active one expands to its key
  * fields (and, for the custom gateway, a base URL + model). Everything auto-saves through
  * [dev.ide.ui.backend.AgentService], so the back arrow is the only way out it needs.
@@ -179,7 +179,7 @@ internal fun AgentProvidersPage(backend: IdeBackend, onClose: () -> Unit) {
 }
 
 /**
- * CodeAssist Free AI's card: what it is, then the sign-in (signed out) or the wallet and the rewarded-ad button
+ * CodeFlash Free AI's card: what it is, then the sign-in (signed out) or the wallet and the rewarded-ad button
  * (signed in), and a button to switch to it while another provider is in use.
  */
 @Composable
@@ -234,7 +234,7 @@ private fun ProviderCard(
     signIn: (@Composable () -> Unit)? = null,
 ) {
     val isGateway = provider.id == "gateway"
-    // CodeAssist Free AI runs on the store sign-in, not a key: its card shows the wallet instead of key fields.
+    // CodeFlash Free AI runs on the store sign-in, not a key: its card shows the wallet instead of key fields.
     val keyless = provider.id == FREE_AI_PROVIDER
     // Keyed on the stored key too: a browser sign-in replaces it while the sheet is open.
     var key by remember(provider.id, provider.apiKey) { mutableStateOf(provider.apiKey) }

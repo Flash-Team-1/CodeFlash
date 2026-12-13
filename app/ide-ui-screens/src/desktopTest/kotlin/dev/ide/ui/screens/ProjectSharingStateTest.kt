@@ -55,7 +55,7 @@ class ProjectSharingStateTest {
     }
 
     private fun preview(name: String = "Sample") = UiImportPreview(
-        name = name, description = "", author = "", createdBy = "CodeAssist", isAndroid = false,
+        name = name, description = "", author = "", createdBy = "CodeFlash", isAndroid = false,
         packageName = null, moduleCount = 1,
         modules = listOf(UiPackagedModule("app", "java-lib", 3, 128)),
         fileCount = 3, uncompressedSizeBytes = 128, hasBundledDeps = false, icon = null,

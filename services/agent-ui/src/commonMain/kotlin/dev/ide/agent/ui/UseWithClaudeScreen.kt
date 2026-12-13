@@ -77,7 +77,7 @@ import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * CodeAssist as a server for Claude: the hosted relay that claude.ai and the Claude app reach, and the local MCP
+ * CodeFlash as a server for Claude: the hosted relay that claude.ai and the Claude app reach, and the local MCP
  * server that Claude Code and Claude Desktop reach. A screen of its own, opened from the chat's menu, `/claude`,
  * the editor's menu and status chip, Settings and Home, because the direction is the reverse of the chat's
  * Connections (tools for this app's agent): here another AI works on the project.

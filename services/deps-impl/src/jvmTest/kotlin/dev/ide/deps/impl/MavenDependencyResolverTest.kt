@@ -770,7 +770,7 @@ class MavenDependencyResolverTest {
 
     @Test
     fun aKmpLibraryWithNoAndroidVariantResolvesItsJvmOneForAnAndroidConsumer() {
-        // The shape CodeAssist's OWN SPI publishes in from 3.0.0, and the one a plugin project on device
+        // The shape CodeFlash's OWN SPI publishes in from 3.0.0, and the one a plugin project on device
         // resolves: `model-api` and `platform-core` are Kotlin Multiplatform with jvm + iOS targets and NO
         // android target, while the consumer is an Android module (the plugin ships as an APK).
         //

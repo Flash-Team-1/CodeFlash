@@ -42,7 +42,16 @@ import dev.ide.ui.generated.resources.history_back
 import dev.ide.ui.generated.resources.history_empty
 import dev.ide.ui.generated.resources.history_restore
 import dev.ide.ui.generated.resources.history_same
+import dev.ide.ui.generated.resources.history_author_remote
+import dev.ide.ui.generated.resources.history_author_you
 import dev.ide.ui.generated.resources.history_title
+import dev.ide.ui.generated.resources.profile_verified_mark
+import dev.ide.ui.icons.CaSymbols
+import dev.ide.ui.theme.Symbol
+import androidx.compose.foundation.layout.Arrangement as RowArrangement
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.ui.text.font.FontWeight
 import dev.ide.ui.generated.resources.notif_days
 import dev.ide.ui.generated.resources.notif_hours
 import dev.ide.ui.generated.resources.notif_just_now
@@ -105,16 +114,59 @@ internal fun LocalHistorySheet(state: IdeUiState, file: OpenFile, onDismiss: () 
                     )
                     else -> LazyColumn(Modifier.heightIn(max = 520.dp)) {
                         itemsKeyed(list, key = { it.id }) { v ->
-                            Row(
-                                Modifier.fillMaxWidth().clickable { picked = v }.padding(horizontal = 24.dp, vertical = 14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
+                            Column(
+                                Modifier.fillMaxWidth().clickable { picked = v }
+                                    .padding(horizontal = 24.dp, vertical = 12.dp),
                             ) {
-                                Text(ago(v.timeMs), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                                Text(
-                                    "${(v.sizeChars + 512) / 1024} KB".takeIf { v.sizeChars >= 1024 } ?: "${v.sizeChars} B",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(ago(v.timeMs), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                                    Text(
+                                        "${(v.sizeChars + 512) / 1024} KB".takeIf { v.sizeChars >= 1024 } ?: "${v.sizeChars} B",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                // Collaborative attribution: who made this change, avatar + name
+                                // under the version, exactly where the eye lands after the time.
+                                val authorLabel = v.authorLabel
+                                if (authorLabel != null) {
+                                    Spacer(Modifier.size(6.dp))
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = RowArrangement.spacedBy(8.dp),
+                                    ) {
+                                        ProfileAvatar(
+                                            backend = state.backend,
+                                            name = authorLabel,
+                                            avatarUrl = v.authorAvatarUrl,
+                                            size = 26.dp,
+                                        )
+                                        Text(
+                                            if (v.authorRemote) authorLabel
+                                            else stringResource(Res.string.history_author_you),
+                                            style = MaterialTheme.typography.bodyMedium.copy(
+                                                fontWeight = FontWeight.SemiBold,
+                                            ),
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                        )
+                                        if (v.authorVerified) {
+                                            Symbol(
+                                                CaSymbols.verified,
+                                                contentDescription = stringResource(Res.string.profile_verified_mark),
+                                                size = 16.dp,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                filled = true,
+                                            )
+                                        }
+                                        if (v.authorRemote) {
+                                            Text(
+                                                stringResource(Res.string.history_author_remote),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                    }
+                                }
                             }
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                         }

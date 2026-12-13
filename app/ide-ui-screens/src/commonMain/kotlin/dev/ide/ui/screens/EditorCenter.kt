@@ -194,7 +194,7 @@ internal fun EditorCenter(
     // changes when the project gains a module, which re-opens the editor anyway.
     val unrecognizedInfo = remember(project.rootPath) { state.backend.projects.unrecognizedProjectInfo() }
     var showUnrecognizedBanner by remember(project.rootPath) { mutableStateOf(unrecognizedInfo != null) }
-    // One-shot: an import where "Convert to CodeAssist project" was chosen at the picker. Now that the editor
+    // One-shot: an import where "Convert to CodeFlash project" was chosen at the picker. Now that the editor
     // is open (so the reader's notes are known), run the convert flow — the confirm dialog is the gate when
     // `gradle.convert.warnUnresolved` is on (default); otherwise convert straight away. Waits for the first
     // compat read, so a compat project isn't mistaken for a native one.
