@@ -98,9 +98,6 @@ interface OverlayContext {
 
     /** Open [path] in the editor with the caret at [offset]. See [ToolWindowContext.openFile]. */
     fun openFile(path: String, offset: Int = 0) {}
-
-    /** Open the contributed screen [id]. See [ToolWindowContext.openScreen]. */
-    fun openScreen(id: String) {}
 }
 
 /**
