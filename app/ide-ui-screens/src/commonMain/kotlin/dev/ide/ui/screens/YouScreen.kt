@@ -456,7 +456,7 @@ private fun YouPage(
         }
         item("verified-plus") {
             VerifiedPlusCard(backend)
-            PublisherStudioPanel(backend, isModerator = profile.isModerator)
+            PublisherStudioPanel(backend)
         }
         if (onModerate != null) {
             item("moderation") {
@@ -817,7 +817,7 @@ private fun VerifiedPlusCard(backend: IdeBackend) {
 
 
 @Composable
-private fun PublisherStudioPanel(backend: IdeBackend, isModerator: Boolean) {
+private fun PublisherStudioPanel(backend: IdeBackend) {
     val c = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
     val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
@@ -842,7 +842,6 @@ private fun PublisherStudioPanel(backend: IdeBackend, isModerator: Boolean) {
     var githubConnectionId by rememberSaveable { mutableStateOf("") }
     var githubStoreItemSlug by rememberSaveable { mutableStateOf("") }
     var githubAssetName by rememberSaveable { mutableStateOf("") }
-    var adminClaims by remember { mutableStateOf<List<dev.ide.ui.backend.UiProjectOwnershipClaim>>(emptyList()) }
     var teamName by rememberSaveable { mutableStateOf("") }
     var teamSlug by rememberSaveable { mutableStateOf("") }
     var collectionId by rememberSaveable { mutableStateOf("") }
@@ -892,7 +891,6 @@ private fun PublisherStudioPanel(backend: IdeBackend, isModerator: Boolean) {
                 if (collectionId.isNotBlank()) collectionItems = backend.store.verifiedCollectionItems(collectionId)
                 githubConnections = backend.store.githubConnections()
                 claims = backend.store.publisherOwnershipClaims()
-                if (isModerator) adminClaims = backend.store.adminPublisherOwnershipClaims()
                 posts = backend.store.publisherExclusivePosts()
             } catch (t: Throwable) {
                 error = t.message ?: "تعذر تحميل بيانات Publisher Studio."
@@ -1245,20 +1243,6 @@ private fun PublisherStudioPanel(backend: IdeBackend, isModerator: Boolean) {
                     }
                 }, modifier = Modifier.fillMaxWidth()) { Text("إرسال مطالبة ملكية") }
                 claims.forEach { claim -> Text(claim.projectId + " · " + claim.status, color = c.onSurface, style = MaterialTheme.typography.bodySmall) }
-                if (isModerator) {
-                    Text("مراجعة مطالبات الملكية", style = MaterialTheme.typography.titleSmall, color = c.onSurface)
-                    adminClaims.forEach { claim ->
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(claim.projectId + " · " + claim.id, color = c.onSurface, style = MaterialTheme.typography.bodySmall)
-                            Text(claim.evidence.joinToString("\n"), color = c.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                TextButton(onClick = { scope.launch { error = backend.store.reviewPublisherOwnershipClaim(claim.id,true); adminClaims = backend.store.adminPublisherOwnershipClaims() } }) { Text("قبول") }
-                                TextButton(onClick = { scope.launch { error = backend.store.reviewPublisherOwnershipClaim(claim.id,false); adminClaims = backend.store.adminPublisherOwnershipClaims() } }) { Text("رفض") }
-                            }
-                        }
-                    }
-                }
-
                 androidx.compose.material3.HorizontalDivider()
                 Text("Exclusive Posts", style = MaterialTheme.typography.titleMedium, color = c.onSurface)
                 OutlinedTextField(postTitle, { postTitle = it }, Modifier.fillMaxWidth(), label = { Text("العنوان") }, singleLine = true)

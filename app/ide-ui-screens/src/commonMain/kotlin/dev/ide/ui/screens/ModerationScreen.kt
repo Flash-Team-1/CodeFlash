@@ -141,6 +141,7 @@ fun ModerationScreen(
     var adminLog by remember { mutableStateOf<List<UiAdminLogEntry>>(emptyList()) }
     var announcements by remember { mutableStateOf<List<UiStoreAnnouncement>>(emptyList()) }
     var verifiedPlusRequests by remember { mutableStateOf<List<dev.ide.ui.backend.UiVerificationReviewRequest>>(emptyList()) }
+    var verifiedPlusClaims by remember { mutableStateOf<List<dev.ide.ui.backend.UiProjectOwnershipClaim>>(emptyList()) }
     // A refusal, kept as the backend wrote it: "was already approved" is what a second moderator sees, and
     // paraphrasing it would lose the only part that explains anything.
     var notice by remember { mutableStateOf<String?>(null) }
@@ -181,6 +182,7 @@ fun ModerationScreen(
         adminLog = runCatching { backend.store.actionLog() }.getOrDefault(emptyList())
         announcements = runCatching { backend.store.announcements() }.getOrDefault(emptyList())
         verifiedPlusRequests = runCatching { backend.store.adminVerifiedPlusRequests() }.getOrDefault(emptyList())
+        verifiedPlusClaims = runCatching { backend.store.adminPublisherOwnershipClaims() }.getOrDefault(emptyList())
     }
 
     /** Run an action, show a refusal if there is one, and reload either way: the queue moved regardless. */
@@ -265,7 +267,7 @@ fun ModerationScreen(
                     onWaiting = { tab = ModerationTab.Queue },
                     onReports = { tab = ModerationTab.Reports },
                 )
-                ModerationTabs(tab, pending.size, reports.size, learnReports.size, renewals.size, payments.size, verifiedPlusRequests.size) { tab = it }
+                ModerationTabs(tab, pending.size, reports.size, learnReports.size, renewals.size, payments.size, verifiedPlusRequests.size + verifiedPlusClaims.size) { tab = it }
                 if (queue.loading || working) LinearProgressIndicator(Modifier.fillMaxWidth())
                 (notice ?: decided?.let { decidedText(it) })?.let { text ->
                     ReviewNotice(text, onDismiss = { notice = null; decided = null }, error = notice != null)
@@ -405,9 +407,11 @@ fun ModerationScreen(
                     ModerationTab.VerifiedPlus -> VerifiedPlusAdminPanel(
                         users = users,
                         requests = verifiedPlusRequests,
+                        claims = verifiedPlusClaims,
                         enabled = !working,
                         onRefreshRequests = { verifiedPlusRequests = runCatching { backend.store.adminVerifiedPlusRequests() }.getOrDefault(emptyList()) },
                         onReview = { id, approved -> decide { backend.store.adminReviewVerifiedPlusRequest(id, approved, if (approved) null else "Rejected by moderator") } },
+                        onReviewClaim = { id, approved -> decide { backend.store.reviewPublisherOwnershipClaim(id, approved) } },
                         onGrant = { userId, feature, expiry -> decide { backend.store.adminGrantVerifiedPlus(userId, feature, expiry) } },
                         onRevoke = { id -> decide { backend.store.adminRevokeVerifiedPlus(id, "Revoked by moderator") } },
                         onLoadEntitlements = { userId -> backend.store.adminVerifiedPlusEntitlements(userId) },
@@ -443,9 +447,11 @@ private fun decidedText(d: Decided): String =
 private fun VerifiedPlusAdminPanel(
     users: List<UiAdminUser>,
     requests: List<dev.ide.ui.backend.UiVerificationReviewRequest>,
+    claims: List<dev.ide.ui.backend.UiProjectOwnershipClaim>,
     enabled: Boolean,
     onRefreshRequests: () -> Unit,
     onReview: (String, Boolean) -> Unit,
+    onReviewClaim: (String, Boolean) -> Unit,
     onGrant: (String, String, String?) -> Unit,
     onRevoke: (String) -> Unit,
     onLoadEntitlements: suspend (String) -> List<dev.ide.ui.backend.UiPublisherEntitlement>,
@@ -524,6 +530,27 @@ private fun VerifiedPlusAdminPanel(
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(enabled = enabled, onClick = { onReview(request.id, true) }) { Text("قبول التوثيق") }
                             OutlinedButton(enabled = enabled, onClick = { onReview(request.id, false) }) { Text("رفض") }
+                        }
+                    }
+                }
+            }
+        }
+        if (claims.isNotEmpty()) {
+            androidx.compose.material3.HorizontalDivider()
+            Text("مطالبات ملكية المشاريع", style = MaterialTheme.typography.titleMedium, color = c.onSurface)
+            claims.forEach { claim ->
+                Surface(shape = RoundedCornerShape(16.dp), color = c.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Text("المشروع: ${claim.projectId}", style = MaterialTheme.typography.titleSmall, color = c.onSurface)
+                        Text("الحالة: ${claim.status}", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+                        claim.evidence.forEach { evidence ->
+                            Text(evidence, style = MaterialTheme.typography.bodySmall, color = c.primary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
+                        if (claim.status == "pending") {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(enabled = enabled, onClick = { onReviewClaim(claim.id, true) }) { Text("قبول الملكية") }
+                                OutlinedButton(enabled = enabled, onClick = { onReviewClaim(claim.id, false) }) { Text("رفض المطالبة") }
+                            }
                         }
                     }
                 }
