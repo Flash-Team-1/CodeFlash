@@ -318,7 +318,7 @@ class SupabaseVerifiedPlusService(
         if (!available()) return StoreResult.Unavailable("Verified+ is not configured")
         if (userId.isBlank()) return StoreResult.Failed("Choose a publisher account")
         val token = session.bearer() ?: return StoreResult.Failed("Sign in to manage entitlements", 401)
-        val body = "{\\"p_user_id\\":" + SupabaseStoreSource.jsonStr(userId) + "}"
+        val body = "{\"p_user_id\":" + SupabaseStoreSource.jsonStr(userId) + "}"
         return when (val result = rpc("cf_admin_list_verified_plus_entitlements", body, token)) {
             is StoreResult.Ok -> {
                 val rows = JsonReader.arr(JsonReader.parseOrNull(result.value))
