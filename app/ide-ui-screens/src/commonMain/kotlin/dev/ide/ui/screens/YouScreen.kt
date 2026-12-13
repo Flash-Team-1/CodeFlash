@@ -854,8 +854,55 @@ private fun VerifiedPlusCard(backend: IdeBackend, isModerator: Boolean) {
                 Text("منح ميزة لحساب", style = MaterialTheme.typography.titleSmall, color = c.onSurface)
                 OutlinedTextField(value = adminUserId, onValueChange = { adminUserId = it }, modifier = Modifier.fillMaxWidth(),
                     label = { Text("User UUID") }, singleLine = true)
-                OutlinedTextField(value = adminFeature, onValueChange = { adminFeature = it.trim() }, modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Feature key") }, singleLine = true)
+                val adminFeatureOptions = listOf(
+                    "premium_profile" to "الملف الشخصي المميز",
+                    "profile_themes" to "ثيمات الملف الشخصي",
+                    "publisher_studio" to "استوديو الناشر",
+                    "developer_portfolio" to "معرض أعمال المطور",
+                    "featured_content" to "المحتوى المثبّت والمميز",
+                    "advanced_analytics" to "التحليلات المتقدمة",
+                    "download_insights" to "إحصائيات التنزيلات",
+                    "publisher_announcements" to "إعلانات الناشر",
+                    "team_management" to "إدارة فريق الناشر",
+                    "exclusive_posts" to "المنشورات الحصرية",
+                    "priority_messages" to "أولوية الرسائل",
+                    "developer_api" to "واجهة Developer API",
+                    "github_sync" to "مزامنة GitHub",
+                    "release_manager" to "إدارة الإصدارات",
+                    "verified_collections" to "المجموعات الموثقة",
+                    "ownership_protection" to "حماية ملكية المشاريع",
+                    "creator_spotlight" to "إبراز صانع المحتوى",
+                    "early_access" to "الوصول المبكر",
+                    "priority_support" to "الدعم ذي الأولوية",
+                )
+                var featureMenuExpanded by remember { mutableStateOf(false) }
+                Box {
+                    OutlinedButton(onClick = { featureMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            adminFeatureOptions.firstOrNull { it.first == adminFeature }?.second
+                                ?: adminFeature,
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = featureMenuExpanded,
+                        onDismissRequest = { featureMenuExpanded = false },
+                    ) {
+                        adminFeatureOptions.forEach { (key, title) ->
+                            DropdownMenuItem(
+                                text = { Text(title) },
+                                onClick = {
+                                    adminFeature = key
+                                    featureMenuExpanded = false
+                                },
+                            )
+                        }
+                    }
+                }
+                Text(
+                    "اختار ميزة واحدة فقط لكل عملية منح. قبول التوثيق لا يفعّل أي ميزة تلقائيًا.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = c.onSurfaceVariant,
+                )
                 OutlinedTextField(value = adminExpiry, onValueChange = { adminExpiry = it }, modifier = Modifier.fillMaxWidth(),
                     label = { Text("Expiry ISO-8601 (اختياري)") }, singleLine = true)
                 Button(
