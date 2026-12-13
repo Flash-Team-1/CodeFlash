@@ -106,12 +106,12 @@ object KotlinSymbols {
         // then properties, then constructors, and the protobuf writes constructors first.
         for (declaration in info.declarations) {
             if (declaration.kind != KotlinDeclaration.Kind.FUNCTION) continue
-            functionSymbol(declaration, owner, scope, classFqn, composable)
+            functionSymbol(declaration, owner, scope, classFqn, composable, info.typeParameters)
                 .let { if (it.isExtension) extensions.add(it) else own.add(it) }
         }
         for (declaration in info.declarations) {
             if (declaration.kind != KotlinDeclaration.Kind.PROPERTY) continue
-            propertySymbol(declaration, owner, scope, classFqn)
+            propertySymbol(declaration, owner, scope, classFqn, info.typeParameters)
                 .let { if (it.isExtension) extensions.add(it) else own.add(it) }
         }
         for (declaration in info.declarations) {
@@ -204,10 +204,11 @@ object KotlinSymbols {
         outerScope: Map<Int, String>,
         declaringFqn: String?,
         composable: Set<String>,
+        classParameters: List<KotlinTypeParameter> = emptyList(),
     ): Symbol {
         val scope = outerScope + declaration.typeParameters.associate { it.id to it.name }
         val receiver = declaration.receiverType
-        val receiverFqn = receiver?.let { receiverInfo(it, declaration.typeParameters) }
+        val receiverFqn = receiver?.let { receiverInfo(it, declaration.typeParameters + classParameters) }
         val parameters = declaration.parameters.joinToString(", ") {
             "${it.name}: ${typeText(it.varargElementType ?: it.type, scope)}"
         }
@@ -244,10 +245,11 @@ object KotlinSymbols {
         owner: Symbol?,
         outerScope: Map<Int, String>,
         declaringFqn: String?,
+        classParameters: List<KotlinTypeParameter> = emptyList(),
     ): Symbol {
         val scope = outerScope + declaration.typeParameters.associate { it.id to it.name }
         val receiver = declaration.receiverType
-        val receiverFqn = receiver?.let { receiverInfo(it, declaration.typeParameters) }
+        val receiverFqn = receiver?.let { receiverInfo(it, declaration.typeParameters + classParameters) }
         return Symbol(
             name = declaration.name,
             kind = SymbolKind.FIELD,
