@@ -871,9 +871,6 @@ private fun VerifiedPlusCard(backend: IdeBackend, isModerator: Boolean) {
                     "release_manager" to "إدارة الإصدارات",
                     "verified_collections" to "المجموعات الموثقة",
                     "ownership_protection" to "حماية ملكية المشاريع",
-                    "creator_spotlight" to "إبراز صانع المحتوى",
-                    "early_access" to "الوصول المبكر",
-                    "priority_support" to "الدعم ذي الأولوية",
                 )
                 var featureMenuExpanded by remember { mutableStateOf(false) }
                 Box {

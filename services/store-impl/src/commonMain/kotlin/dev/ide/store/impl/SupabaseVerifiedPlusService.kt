@@ -977,9 +977,9 @@ class SupabaseVerifiedPlusService(
         private val ALLOWED_FEATURES = setOf(
             "premium_profile", "advanced_analytics", "featured_content", "profile_themes",
             "publisher_studio", "release_manager", "download_insights", "publisher_announcements",
-            "team_management", "exclusive_posts", "priority_messages", "creator_spotlight",
-            "developer_portfolio", "developer_api", "github_sync", "early_access",
-            "priority_support", "verified_collections", "ownership_protection",
+            "team_management", "exclusive_posts", "priority_messages",
+            "developer_portfolio", "developer_api", "github_sync",
+            "verified_collections", "ownership_protection",
         )
     }
 }
