@@ -33,14 +33,14 @@ Deno.serve(async (req) => {
     if (type === "profile_view") {
       const requestedPublisher = String(body.publisher_id ?? "");
       if (!UUID.test(requestedPublisher)) return fail("invalid_publisher_id");
-      const { data, error } = await admin.from("cf_publisher_profiles")
-        .select("user_id").eq("user_id", requestedPublisher).maybeSingle();
+      const { data, error } = await admin.from("store_publishers")
+        .select("id").eq("id", requestedPublisher).eq("banned", false).maybeSingle();
       if (error) return fail("publisher_profile_unavailable", 503);
-      publisherId = data?.user_id ?? null;
+      publisherId = data?.id ?? null;
     } else {
       const isUuid = UUID.test(projectId!);
       const query = admin.from("store_items").select("publisher_id")
-        .is("removed_at", null);
+        .eq("status", "approved").is("removed_at", null).is("owner_hidden_at", null).eq("archived", false);
       const { data, error } = isUuid
         ? await query.eq("id", projectId!).maybeSingle()
         : await query.eq("slug", projectId!).maybeSingle();

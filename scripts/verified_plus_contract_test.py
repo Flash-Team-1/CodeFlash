@@ -50,7 +50,8 @@ for fn in ["verified-plus-analytics/index.ts", "verified-plus-api/index.ts", "ve
         source = path.read_text(encoding="utf-8")
         require("SUPABASE_SERVICE_ROLE_KEY" in source, f"{fn} must use server-side service role")
         if fn == "verified-plus-analytics/index.ts":
-            require("cf_publisher_profiles" in source and "store_items" in source, "Analytics events must resolve the content owner from canonical records")
+            require("store_publishers" in source and "store_items" in source, "Analytics events must resolve the content owner from canonical Store records")
+            require('.eq("status", "approved")' in source and '.eq("archived", false)' in source, "Project analytics must ignore unapproved, archived or hidden Store items")
             require("p_publisher_id: publisherId" in source and "authData.user.id" not in source, "Analytics must not attribute views to the viewer")
         require("Deno.serve" in source, f"{fn} does not register an HTTP handler")
         if fn == "verified-plus-github/index.ts":
