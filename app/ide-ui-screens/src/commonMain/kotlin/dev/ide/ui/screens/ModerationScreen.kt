@@ -441,7 +441,6 @@ private fun decidedText(d: Decided): String =
 
 @Composable
 private fun VerifiedPlusAdminPanel(
-    backend: IdeBackend,
     users: List<UiAdminUser>,
     requests: List<dev.ide.ui.backend.UiVerificationReviewRequest>,
     enabled: Boolean,

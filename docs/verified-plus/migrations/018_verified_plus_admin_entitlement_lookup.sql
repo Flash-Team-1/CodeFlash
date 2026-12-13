@@ -29,9 +29,6 @@ begin
     select e.id, e.feature_key, e.grant_source, e.starts_at, e.expires_at, e.revoked_at
       from public.cf_publisher_entitlements e
      where e.user_id = p_user_id
-       and e.revoked_at is null
-       and e.starts_at <= now()
-       and (e.expires_at is null or e.expires_at > now())
      order by e.created_at desc;
 end;
 $$;

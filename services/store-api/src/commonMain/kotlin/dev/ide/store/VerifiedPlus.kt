@@ -50,7 +50,6 @@ data class PublisherEntitlement(
     val startsAt: String,
     val expiresAt: String? = null,
     val revokedAt: String? = null,
-    val id: String = "",
 ) {
     val revoked: Boolean
         get() = revokedAt != null

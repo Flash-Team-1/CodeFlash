@@ -224,7 +224,7 @@ class SupabaseVerifiedPlusService(
     override fun adminGrantEntitlement(userId: String, featureKey: String, expiresAt: String?): StoreResult<String> {
         val token = session.bearer() ?: return StoreResult.Failed("Sign in to manage entitlements", 401)
         if (featureKey !in ALLOWED_FEATURES) return StoreResult.Failed("Unknown Verified+ feature")
-        val body = "{\"p_user_id\":" + SupabaseStoreSource.jsonStr(userId) + ",\"p_feature_key\":" + SupabaseStoreSource.jsonStr(featureKey) + ",\"p_expires_at\":" + (expiresAt?.let { SupabaseStoreSource.jsonStr(it) } ?: "null") + "}"
+        val body = "{\"p_user_id\":" + SupabaseStoreSource.jsonStr(userId) + "}"
         return when (val result = rpc("cf_admin_grant_entitlement", body, token)) {
             is StoreResult.Ok -> {
                 val parsed = JsonReader.parseOrNull(result.value)
