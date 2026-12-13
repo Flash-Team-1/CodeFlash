@@ -496,6 +496,7 @@ private fun AppRoute(
             // Null in a build with no moderation transport; the screen additionally draws it only for
             // an account the profile says moderates.
             onModerate = if (backend.store.moderationAvailable()) ({ app.openModeration() }) else null,
+            onOpenUrl = if (fileActions.canOpenUrl) ({ url: String -> fileActions.openUrl(url) }) else null,
         )
 
         Screen.VerificationPayment -> PaymentScreen(
