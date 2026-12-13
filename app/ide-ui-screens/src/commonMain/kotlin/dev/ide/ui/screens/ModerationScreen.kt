@@ -411,6 +411,7 @@ fun ModerationScreen(
                         onGrant = { userId, feature, expiry -> decide { backend.store.adminGrantVerifiedPlus(userId, feature, expiry) } },
                         onRevoke = { id -> decide { backend.store.adminRevokeVerifiedPlus(id, "Revoked by moderator") } },
                         onLoadEntitlements = { userId -> backend.store.adminVerifiedPlusEntitlements(userId) },
+                        onSearchUsers = { query -> backend.store.adminUsers(query) },
                         reloadKey = epoch,
                     )
                     ModerationTab.Log -> LogList(entries = adminLog)
@@ -448,6 +449,7 @@ private fun VerifiedPlusAdminPanel(
     onGrant: (String, String, String?) -> Unit,
     onRevoke: (String) -> Unit,
     onLoadEntitlements: suspend (String) -> List<dev.ide.ui.backend.UiPublisherEntitlement>,
+    onSearchUsers: suspend (String?) -> List<UiAdminUser>,
     reloadKey: Int,
 ) {
     val c = MaterialTheme.colorScheme
@@ -457,6 +459,9 @@ private fun VerifiedPlusAdminPanel(
     var expiry by remember { mutableStateOf("") }
     var entitlements by remember { mutableStateOf<List<dev.ide.ui.backend.UiPublisherEntitlement>>(emptyList()) }
     var loadingGrants by remember { mutableStateOf(false) }
+    var searchResults by remember { mutableStateOf<List<UiAdminUser>>(emptyList()) }
+    var searchingUsers by remember { mutableStateOf(false) }
+    var searchedUsers by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val options = listOf(
         Triple("premium_profile", "الملف الشخصي المميز", "بانر وثيم ونبذة وروابط ومعرض أعمال."),
@@ -528,7 +533,7 @@ private fun VerifiedPlusAdminPanel(
         Text("إدارة مميزات حساب", style = MaterialTheme.typography.titleMedium, color = c.onSurface)
         OutlinedTextField(
             value = query,
-            onValueChange = { query = it; selected = null },
+            onValueChange = { query = it; selected = null; searchedUsers = false },
             modifier = Modifier.fillMaxWidth(),
             label = { Text("ابحث باسم المستخدم") },
             placeholder = { Text("@username") },
@@ -536,14 +541,28 @@ private fun VerifiedPlusAdminPanel(
             enabled = enabled,
         )
         if (query.isNotBlank() && selected == null) {
-            val matches = users.filter {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Button(
+                    enabled = !searchingUsers,
+                    onClick = {
+                        scope.launch {
+                            searchingUsers = true
+                            searchedUsers = true
+                            searchResults = runCatching { onSearchUsers(query.removePrefix("@").trim()) }.getOrDefault(emptyList())
+                            searchingUsers = false
+                        }
+                    },
+                ) { Text(if (searchingUsers) "جارٍ البحث..." else "بحث عن المستخدم") }
+                Text("اكتب اسم المستخدم أو جزءًا منه", style = MaterialTheme.typography.labelSmall, color = c.onSurfaceVariant)
+            }
+            val matches = if (searchedUsers) searchResults else users.filter {
                 it.handle.contains(query.removePrefix("@"), ignoreCase = true) ||
                     it.displayName.contains(query, ignoreCase = true)
             }.take(8)
-            if (matches.isEmpty()) {
+            if (searchedUsers && matches.isEmpty()) {
                 Text("مفيش حساب مطابق لاسم المستخدم ده.", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
             } else {
-                matches.forEach { user ->
+                matches.take(8).forEach { user ->
                     Surface(
                         onClick = { selected = user; query = "@${user.handle}" },
                         shape = RoundedCornerShape(14.dp),
