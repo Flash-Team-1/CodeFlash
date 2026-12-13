@@ -1,6 +1,6 @@
-# Adding a language to CodeAssist
+# Adding a language to CodeFlash
 
-Every editing feature in CodeAssist reaches source code through one of a handful of SPIs, and none of them
+Every editing feature in CodeFlash reaches source code through one of a handful of SPIs, and none of them
 names a specific parser. Java, Kotlin, and XML are three implementations of the same contracts, registered the
 same way a language you add would be. This guide covers the whole surface: claiming a file type, parsing into
 the neutral DOM, resolution, code completion, indexing, diagnostics and quick-fixes, synthetic classes, the
@@ -62,7 +62,7 @@ large piece of work, so read [Step 2: choose your tier](#4-step-2-choose-your-ti
 
 | Requirement | Why |
 | --- | --- |
-| The CodeAssist repository, buildable locally | A language is a set of Gradle modules in the same build |
+| The CodeFlash repository, buildable locally | A language is a set of Gradle modules in the same build |
 | [writing-plugins.md](writing-plugins.md) | Every contribution here is registered through the plugin SPI |
 | An error-tolerant parser for your language | Non-negotiable for a backend. See [The error-tolerance contract](#63-the-error-tolerance-contract) |
 

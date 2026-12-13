@@ -1,6 +1,6 @@
 # Self-hosting
 
-Building CodeAssist with CodeAssist's own build system. No Gradle, no AGP.
+Building CodeFlash with CodeFlash's own build system. No Gradle, no AGP.
 
 ```bash
 ./gradlew generateNativeModel      # Gradle exports what it configured
@@ -9,7 +9,7 @@ codeassist --task build:platform-core
 ```
 
 The first command is the only one that needs Gradle, and only because Gradle is the only thing that can
-evaluate this repository's build scripts. Everything after it is CodeAssist building CodeAssist.
+evaluate this repository's build scripts. Everything after it is CodeFlash building CodeFlash.
 
 ## Why the model is exported rather than read
 
@@ -28,7 +28,7 @@ accessors arrive as real coordinates, so `api(compose.material3)` exports as
 
 [`GradleModelImporter`](../app/ide-core/src/main/kotlin/dev/ide/core/gradle/GradleModelImporter.kt) reads that
 back into an ordinary native workspace. It detects with a higher confidence than the script reader, so a
-project carrying an export is imported from it. The result is a normal CodeAssist project: `.platform/` plus
+project carrying an export is imported from it. The result is a normal CodeFlash project: `.platform/` plus
 a `module.toml` per module, which the IDE owns from then on.
 
 This is not specific to this repository. Any Gradle project willing to run one task gets an import with the
@@ -36,7 +36,7 @@ fidelity of the real thing rather than of a text scrape.
 
 ### Targets
 
-A Kotlin Multiplatform module has several compilations; a CodeAssist module has one. The export picks which:
+A Kotlin Multiplatform module has several compilations; a CodeFlash module has one. The export picks which:
 
 ```bash
 ./gradlew generateNativeModel                            # android (the APK's shape), the default
@@ -60,7 +60,7 @@ Self-hosting found four things that were wrong for every project, not just this 
 | Test-only module edges | `testImplementation project(":test-support")` closed a cycle and the build refused to configure | `directModuleDeps` keeps only dependencies that reach the compile or runtime classpath |
 | Test source sets | `src/test` compiled into the main output, where its assertion library is not on the classpath | `sourceRootDirs` skips source sets whose scope is test-only |
 | Generated Kotlin | a module whose sources are *all* generated got no `compileKotlin` task, because it had no `.kt` when the graph was built | the task is registered whenever a Kotlin compiler is available, and is a no-op when there is nothing to compile |
-| Shared `build/` | CodeAssist read Gradle's generated sources as its own and packaged Gradle's classes | a module can move its output (`ModifiableModule.outputRelPath`); the import puts CodeAssist's under `build/codeassist/` |
+| Shared `build/` | CodeFlash read Gradle's generated sources as its own and packaged Gradle's classes | a module can move its output (`ModifiableModule.outputRelPath`); the import puts CodeFlash's under `build/codeassist/` |
 
 ## What the build system gained
 

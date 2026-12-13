@@ -1,6 +1,6 @@
 # Writing custom build plugins
 
-Build logic in CodeAssist is contributed, not hard-coded. The native Java and Android pipelines are
+Build logic in CodeFlash is contributed, not hard-coded. The native Java and Android pipelines are
 themselves `Plugin`s over a task container, registered through the same interfaces a plugin uses, so a step
 you add is not a second-class citizen: it is registered the same way, realized in the same graph, and gets
 the same up-to-date checking, parallel scheduling, cancellation, and console output as `compileJava`.
@@ -707,7 +707,7 @@ Then restart the IDE, allow the plugin, and build any project: the console's Ste
 A real contribution in the Android pipeline, and a good illustration of why this seam exists at all.
 
 The Firebase Crashlytics runtime reads a build id out of a string resource. Nothing in a project's build files
-names that resource: applying the Crashlytics **Gradle plugin** is what normally writes it, and CodeAssist has
+names that resource: applying the Crashlytics **Gradle plugin** is what normally writes it, and CodeFlash has
 no Gradle plugins. Without it, every app that merely has `firebase-crashlytics` on its classpath dies at
 startup, before any user code runs, because `FirebaseInitProvider` initialises Crashlytics from a `<provider>`
 in the merged manifest and `CrashlyticsCore.onPreExecute` throws.

@@ -1,6 +1,6 @@
-# Writing CodeAssist plugins
+# Writing CodeFlash plugins
 
-CodeAssist is built as a plugin platform, and the IDE's own features are the first consumers of that
+CodeFlash is built as a plugin platform, and the IDE's own features are the first consumers of that
 platform. Java support, Kotlin support, the block editor, the AI agent and Git are not privileged host code:
 each is a plugin that registers through the same SPI available to you. This guide walks through that SPI end
 to end and builds up to two complete, shipping examples you can read in the repository.
@@ -52,7 +52,7 @@ By the end of this guide you will be able to write a plugin that:
 
 | Requirement | Why |
 | --- | --- |
-| The CodeAssist repository, buildable locally | Plugins are Gradle modules in the same build |
+| The CodeFlash repository, buildable locally | Plugins are Gradle modules in the same build |
 | Kotlin, and Compose Multiplatform if you contribute UI | The SPI is Kotlin; UI contributions carry `@Composable` bodies |
 | An Android SDK on the machine | The Compose shells (`:ide-ui`, `:ide-core`, launchers) apply AGP and need it even to configure. CI sets `CI_CORE_ONLY=true` to build only the framework; leave it unset locally. See [settings.gradle.kts](../settings.gradle.kts) |
 
@@ -83,7 +83,7 @@ Before this model existed, the IDE wired its own features in a ~270-line imperat
 extensibility was a separate, weaker mechanism alongside it. That arrangement decays: the host's path is the
 one that gets maintained, and the plugin path falls behind.
 
-CodeAssist inverts it. [`ApplicationEnvironment`](../ide-core/src/main/kotlin/dev/ide/core/ApplicationEnvironment.kt)
+CodeFlash inverts it. [`ApplicationEnvironment`](../ide-core/src/main/kotlin/dev/ide/core/ApplicationEnvironment.kt)
 builds a [`PluginManager`](../plugin-impl/src/main/kotlin/dev/ide/plugin/impl/PluginManager.kt) over the
 application registry and loads a list of plugins, and that list is the IDE. If a capability cannot be expressed
 as a plugin contribution, that is treated as a gap in the SPI, not as a reason to add host wiring.
@@ -1610,7 +1610,7 @@ production example: three text fields, one of them `advanced`, persisting under 
 
 ## 9. Add actions
 
-CodeAssist has a hybrid action model. Choosing the right half is the main decision:
+CodeFlash has a hybrid action model. Choosing the right half is the main decision:
 
 | | Engine action (`IdeAction`) | UI host action (`UiHostAction`) |
 | --- | --- | --- |
@@ -1838,7 +1838,7 @@ Point the language's token types at it with `EditorLanguageProfile.tokenColorKey
 ### 10.2 How a UI facet gets loaded
 
 ```
-BuiltInPlugins        ApplicationEnvironment          IdeBackend            CodeAssistApp
+BuiltInPlugins        ApplicationEnvironment          IdeBackend            CodeFlashApp
 BuiltInPlugin(     →  loads enabled engine facets  →  uiPlugins()      →   UiPluginHost.register(it)
   engine, ui)         exposes enabledUiPlugins                             UiPluginHost.ensureLoaded()
 ```
@@ -2993,12 +2993,12 @@ A complete, buildable example of everything in this section is
 [README](../samples/hello-plugin/README.md) also covers what changes when the plugin is a project of its own
 rather than a module of this build.
 
-You can also write one inside CodeAssist itself. **New project > Plugin > CodeAssist Plugin** scaffolds
+You can also write one inside CodeFlash itself. **New project > Plugin > CodeFlash Plugin** scaffolds
 everything below, wired up: it asks for a plugin id and what to contribute (a command, a settings page, both,
 or a **tool window panel**), then generates the packaged manifest, the marker activity, and the entry point,
 with the SPI already declared as a `compileOnly` dependency. Choosing the panel generates a UI facet instead,
 and adds `plugin-ui-api` plus the Compose artifacts the IDE bundles, pinned; the Compose compiler needs no
-declaration, since CodeAssist applies it to any module whose classpath carries the Compose runtime. While
+declaration, since CodeFlash applies it to any module whose classpath carries the Compose runtime. While
 editing `codeassist_plugin.toml` the IDE runs the same checks the loader makes (a malformed id, an
 `apiVersion` this build does not load, a `minHostVersion` newer than the running IDE, an entry point that
 names no class or a class that does not implement `Plugin` / `UiPlugin`, a missing marker activity), and
@@ -3015,7 +3015,7 @@ id, and **Settings > Plugins** offers **Logs** on an installed plugin's row, whi
 filtered to that plugin. That is the difference between reading your own output and reading the whole IDE's.
 
 **Trying a build in the plugin sandbox.** A plugin project's Run picker offers **Run plugin in sandbox** first
-(on device). It builds the APK and opens a second copy of CodeAssist, in its own process and with its own
+(on device). It builds the APK and opens a second copy of CodeFlash, in its own process and with its own
 projects and settings, that loads this build straight from the output: nothing is installed, nothing asks for
 consent, and the IDE you are working in is untouched. The sandbox's status bar is amber and names the plugin, so
 the two windows are never confused.
@@ -3052,7 +3052,7 @@ The sandbox ends itself before Android records either one, so testing a broken b
 IDE's crash or ANR rate on Google Play. A native crash in your plugin's own `.so` is the exception: it goes
 straight to the system.
 
-**What happens to an installed plugin that crashes the IDE.** CodeAssist names a crash after the topmost frame
+**What happens to an installed plugin that crashes the IDE.** CodeFlash names a crash after the topmost frame
 whose class came from a plugin's own APK. A crash that takes the IDE down turns that plugin off for the next
 launch, and the user is told which plugin it was and why. It turns back on when a new version is installed
 (any reinstall while the IDE runs counts, so your next build is tried again), or when the user switches it back
@@ -3225,7 +3225,7 @@ compileOnly("io.github.tyron12233:block-api")         // block-editor mappings
 ```
 
 Take only the ones you use; each brings the ones below it transitively (`plugin-ui-api` brings nothing: it
-depends on no other CodeAssist module).
+depends on no other CodeFlash module).
 
 The Compose UI surfaces are reachable, but through a **different, narrower model** than the built-in one in
 [section 10](#10-contribute-ui): see part 4 below and [section 10.11](#1011-an-installed-plugins-ui-facet).
@@ -3255,7 +3255,7 @@ older plugin is refused at the gate instead of failing mid-session, and recompil
 migration. From `1.x`, read [Migrating a plugin to SPI 2.0.0](plugin-spi-2.0-migration.md) first.
 
 Those two modules are GPL-3.0-or-later **with** the Classpath exception, which is what lets your plugin carry
-whatever license you choose; the rest of CodeAssist is plain GPL-3.0-or-later. The SPI version is independent
+whatever license you choose; the rest of CodeFlash is plain GPL-3.0-or-later. The SPI version is independent
 of the IDE's, and `PLUGIN_SPI_VERSION` in `plugin-api` is the value a scaffolded project is generated with.
 
 Compile with the Kotlin version the IDE was built with, or the SPI's metadata is unreadable. Under AGP 9

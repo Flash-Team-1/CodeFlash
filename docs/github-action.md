@@ -1,6 +1,6 @@
-# Building CodeAssist projects in CI
+# Building CodeFlash projects in CI
 
-CodeAssist's build system is not Gradle. A project written on a phone has no `build.gradle`, no AGP and no
+CodeFlash's build system is not Gradle. A project written on a phone has no `build.gradle`, no AGP and no
 wrapper; it has a `.platform/workspace.json`, a `module.toml` per module, and an engine that goes
 resolve → aapt2 → javac/K2 → D8 → apksigner. That engine is plain JVM code, so it runs on a CI runner
 exactly as it runs on a device.
@@ -23,7 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: tyron12233/CodeAssist@v1
+      - uses: tyron12233/CodeFlash@v1
         id: build
         with:
           variant: debug
@@ -31,7 +31,7 @@ jobs:
       - run: echo "Built ${{ steps.build.outputs.apk }} in ${{ steps.build.outputs.elapsed-ms }}ms"
 ```
 
-The project must be a CodeAssist project, meaning its `.platform/` directory is committed. That directory
+The project must be a CodeFlash project, meaning its `.platform/` directory is committed. That directory
 is the model (modules, source roots, facets, declared dependencies); it is meant to be version-controlled,
 the way a `build.gradle` is. `.platform/caches/` is not, and the default `.gitignore` a new project gets
 already excludes it.
@@ -109,6 +109,6 @@ Two things worth knowing about the shape of this:
 - The distribution is around 220 MB unpacked (it carries the K2 compiler, the IntelliJ platform the parsers
   use, ecj, and the Compose desktop jars `:ide-core` api-exposes). The action caches it per release tag, so
   only the first run on a runner pays for the download.
-- Because the action lives in this repository, `uses: tyron12233/CodeAssist@v1` checks out the whole
+- Because the action lives in this repository, `uses: tyron12233/CodeFlash@v1` checks out the whole
   repository (~73 MB) to get one `action.yml`. Splitting it into its own repository would make that a few
   kilobytes, and is the obvious next step if the action gets used widely.

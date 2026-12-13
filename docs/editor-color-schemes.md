@@ -59,7 +59,7 @@ granularity without setting it up yourself.
 
 The caret, selection, current line, gutter and diagnostic colors track the active Material scheme — including
 Material You wallpaper color. Making them scheme attributes with fixed defaults would have severed that, so
-they are attributes with *no* default: `CodeAssistTheme` supplies the live theme's value through
+they are attributes with *no* default: `CodeFlashTheme` supplies the live theme's value through
 `SchemeDefaults`, and a scheme only overrides it if it wants to. An untouched install therefore renders
 exactly as it did before schemes existed, while Solarized brings its own paper.
 
@@ -138,7 +138,7 @@ colorScheme.ids          comma-separated user scheme ids
 colorScheme.def.<id>     the scheme's JSON
 ```
 
-The presets (`CodeAssist`, `Darcula`, `One`, `Solarized`, `GitHub`) are code, not storage. They are read-only;
+The presets (`CodeFlash`, `Darcula`, `One`, `Solarized`, `GitHub`) are code, not storage. They are read-only;
 editing one duplicates it first, which is what keeps "Reset" meaningful.
 
 Schemes a plugin ships (`UiRegistration.colorScheme`, SPI 3.4.0) sit between the two: listed after the presets

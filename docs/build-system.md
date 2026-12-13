@@ -489,7 +489,7 @@ project from its scripts.
 
 ### Kotlin Multiplatform modules
 
-A module applying `org.jetbrains.kotlin.multiplatform` is read by **`GradleKmp`**. A CodeAssist module is
+A module applying `org.jetbrains.kotlin.multiplatform` is read by **`GradleKmp`**. A CodeFlash module is
 one compilation and a KMP module is several, so the import models ONE target per module: its Android target
 (`androidTarget()`, `android()`, AGP's `androidLibrary { }`) or its JVM target (`jvm()`, `jvm("desktop")`),
 else only its common code. iOS/JS/Wasm targets, and whichever of Android/JVM lost, are named in the sync
@@ -569,7 +569,7 @@ plain coordinates, with `exported`/`compile-only`/`runtime-only`, and `dependenc
 modeled platform. Verified on JetBrains' `codeviewer` sample (Android APK and desktop build).
 
 To try a project from the wild end to end, `ExternalProjectBuildTest` (opt-in) imports a checkout, resolves
-it and runs a task on CodeAssist's engine:
+it and runs a task on CodeFlash's engine:
 `RUN_EXT_BUILD=1 EXT_SRC=<checkout> EXT_KMP_TARGET=android ./gradlew :ide-core:test --tests '*ExternalProjectBuildTest'`.
 
 - **All targets recorded.** A module that can be imported for both Android and the JVM is read both ways, and
@@ -578,7 +578,7 @@ it and runs a task on CodeAssist's engine:
 
 ### Multiplatform in the native model
 
-A CodeAssist module is one compilation, so a multiplatform module is shaped for one target at a time, but its
+A CodeFlash module is one compilation, so a multiplatform module is shaped for one target at a time, but its
 `[kotlin]` facet records all of them: what every target shares (`shared` roots, test roots, Compose resource roots)
 and what each adds (`targets`: type, roots, common roots, dependencies, and the facet tables it owns while
 inactive, such as `[android]`). `KmpShapes` is the one implementation, over the importer's `ExternalModule`

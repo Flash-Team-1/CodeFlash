@@ -406,7 +406,7 @@ A working plugin app is in [`samples/hello-plugin`](../samples/hello-plugin), bu
 repository so it cannot drift from the SPI it compiles against.
 
 **Authoring one in the IDE.** The `plugin-development` built-in plugin contributes the Create-Project
-template (`CodeAssistPluginTemplate`), the manifest checks (`PluginManifestAnalyzer`) and the manifest
+template (`CodeFlashPluginTemplate`), the manifest checks (`PluginManifestAnalyzer`) and the manifest
 completion (`PluginManifestCompletion`). A module counts as a plugin when it packages a
 `res/raw/codeassist_plugin.toml`, which `PluginProject` decides: the packaged manifest is what discovery
 reads on another install, so it is the one marker that cannot disagree with reality, and a facet recording

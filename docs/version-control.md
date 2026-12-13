@@ -1,6 +1,6 @@
 # Version control
 
-CodeAssist tracks projects with Git on device. The working copy, the branches, the history, and the GitHub
+CodeFlash tracks projects with Git on device. The working copy, the branches, the history, and the GitHub
 account a remote authenticates with are all handled in-process: there is no `git` binary on Android, and the
 engine never shells out to one.
 

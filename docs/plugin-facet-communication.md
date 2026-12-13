@@ -474,7 +474,7 @@ The container owns the lifetime, so a project service dies with its project and 
 happen. IntelliJ in fact documents static plugin state as a **defect**: it retains the plugin classloader and
 is the usual reason a plugin fails to unload dynamically.
 
-CodeAssist's **built-in** tier already works the IntelliJ way. `ToolWindowContext.backend` is a locator handed
+CodeFlash's **built-in** tier already works the IntelliJ way. `ToolWindowContext.backend` is a locator handed
 to the body, which is why the Git panel does `ctx.backend.vcs` and holds no statics (see
 [section 8](#8-built-ins-the-same-problem-a-different-channel)).
 

@@ -1,6 +1,6 @@
 # Usage analytics
 
-CodeAssist collects **opt-in, anonymous performance metrics and feature-usage counts** to see what's slow,
+CodeFlash collects **opt-in, anonymous performance metrics and feature-usage counts** to see what's slow,
 what's failing, and which features people rely on (build, indexing, completion and preview timings; crashes;
 how many times each feature was used; which of our plugins are installed and how they perform). It is off by default; nothing is collected until the user explicitly taps **Allow** on the first-launch consent
 prompt, and it can be turned off again anytime from the project picker.
