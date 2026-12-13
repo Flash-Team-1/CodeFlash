@@ -27,6 +27,7 @@ import dev.ide.core.STORE_CATALOG_SOURCE
 import dev.ide.core.STORE_MODERATION_SERVICE
 import dev.ide.core.STORE_REVIEW_SERVICE
 import dev.ide.core.STORE_SUBMISSION_SERVICE
+import dev.ide.core.STORE_VERIFIED_PLUS_SERVICE
 import dev.ide.core.IdeServicesBackend
 import dev.ide.core.project.ProjectManager
 import dev.ide.core.settings.BuiltInSettingsPages
@@ -198,6 +199,13 @@ object AndroidIde {
         manager.applicationContainer.registerServiceIfAbsent(STORE_ACCOUNT_SERVICE) { storeAccounts }
         manager.applicationContainer.registerServiceIfAbsent(STORE_SUBMISSION_SERVICE) {
             buildStoreSubmissions(supabaseAccounts)
+        }
+        manager.applicationContainer.registerServiceIfAbsent(STORE_VERIFIED_PLUS_SERVICE) {
+            if (supabaseAccounts == null || BuildConfig.SUPABASE_URL.isBlank() || BuildConfig.SUPABASE_KEY.isBlank()) {
+                dev.ide.store.VerifiedPlusService.Unsupported
+            } else {
+                dev.ide.store.impl.SupabaseVerifiedPlusService(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_KEY, supabaseAccounts)
+            }
         }
         // Reviews: readable signed out, writable signed in, so it takes the account service when there is
         // one and still works without.

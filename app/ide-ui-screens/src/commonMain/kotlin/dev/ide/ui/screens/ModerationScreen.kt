@@ -140,6 +140,8 @@ fun ModerationScreen(
     var items by remember { mutableStateOf<List<UiAdminStoreItem>>(emptyList()) }
     var adminLog by remember { mutableStateOf<List<UiAdminLogEntry>>(emptyList()) }
     var announcements by remember { mutableStateOf<List<UiStoreAnnouncement>>(emptyList()) }
+    var verifiedPlusRequests by remember { mutableStateOf<List<dev.ide.ui.backend.UiVerificationReviewRequest>>(emptyList()) }
+    var verifiedPlusClaims by remember { mutableStateOf<List<dev.ide.ui.backend.UiProjectOwnershipClaim>>(emptyList()) }
     // A refusal, kept as the backend wrote it: "was already approved" is what a second moderator sees, and
     // paraphrasing it would lose the only part that explains anything.
     var notice by remember { mutableStateOf<String?>(null) }
@@ -179,6 +181,8 @@ fun ModerationScreen(
         items = runCatching { backend.store.adminItems() }.getOrDefault(emptyList())
         adminLog = runCatching { backend.store.actionLog() }.getOrDefault(emptyList())
         announcements = runCatching { backend.store.announcements() }.getOrDefault(emptyList())
+        verifiedPlusRequests = runCatching { backend.store.adminVerifiedPlusRequests() }.getOrDefault(emptyList())
+        verifiedPlusClaims = runCatching { backend.store.adminPublisherOwnershipClaims() }.getOrDefault(emptyList())
     }
 
     /** Run an action, show a refusal if there is one, and reload either way: the queue moved regardless. */
@@ -263,7 +267,7 @@ fun ModerationScreen(
                     onWaiting = { tab = ModerationTab.Queue },
                     onReports = { tab = ModerationTab.Reports },
                 )
-                ModerationTabs(tab, pending.size, reports.size, learnReports.size, renewals.size, payments.size) { tab = it }
+                ModerationTabs(tab, pending.size, reports.size, learnReports.size, renewals.size, payments.size, verifiedPlusRequests.size + verifiedPlusClaims.size) { tab = it }
                 if (queue.loading || working) LinearProgressIndicator(Modifier.fillMaxWidth())
                 (notice ?: decided?.let { decidedText(it) })?.let { text ->
                     ReviewNotice(text, onDismiss = { notice = null; decided = null }, error = notice != null)
@@ -400,6 +404,20 @@ fun ModerationScreen(
                         onToggle = { notice -> decide { backend.store.setAnnouncementActive(notice.id, !notice.active) } },
                     )
 
+                    ModerationTab.VerifiedPlus -> VerifiedPlusAdminPanel(
+                        users = users,
+                        requests = verifiedPlusRequests,
+                        claims = verifiedPlusClaims,
+                        enabled = !working,
+                        onRefreshRequests = { verifiedPlusRequests = runCatching { backend.store.adminVerifiedPlusRequests() }.getOrDefault(emptyList()) },
+                        onReview = { id, approved -> decide { backend.store.adminReviewVerifiedPlusRequest(id, approved, if (approved) null else "Rejected by moderator") } },
+                        onReviewClaim = { id, approved -> decide { backend.store.reviewPublisherOwnershipClaim(id, approved) } },
+                        onGrant = { userId, feature, expiry -> decide { backend.store.adminGrantVerifiedPlus(userId, feature, expiry) } },
+                        onRevoke = { id -> decide { backend.store.adminRevokeVerifiedPlus(id, "Revoked by moderator") } },
+                        onLoadEntitlements = { userId -> backend.store.adminVerifiedPlusEntitlements(userId) },
+                        onSearchUsers = { query -> backend.store.adminUsers(query) },
+                        reloadKey = epoch,
+                    )
                     ModerationTab.Log -> LogList(entries = adminLog)
                 }
             }
@@ -425,7 +443,243 @@ private data class Decided(val approved: Boolean, val title: String, val version
 private fun decidedText(d: Decided): String =
     stringResource(if (d.approved) Res.string.mod_done_approved else Res.string.mod_done_rejected, d.title, d.version)
 
-private enum class ModerationTab { Queue, Reports, Learn, History, Verify, Requests, Payments, Features, Updates, Plugins, Users, Items, Announcements, Log }
+@Composable
+private fun VerifiedPlusAdminPanel(
+    users: List<UiAdminUser>,
+    requests: List<dev.ide.ui.backend.UiVerificationReviewRequest>,
+    claims: List<dev.ide.ui.backend.UiProjectOwnershipClaim>,
+    enabled: Boolean,
+    onRefreshRequests: () -> Unit,
+    onReview: (String, Boolean) -> Unit,
+    onReviewClaim: (String, Boolean) -> Unit,
+    onGrant: (String, String, String?) -> Unit,
+    onRevoke: (String) -> Unit,
+    onLoadEntitlements: suspend (String) -> List<dev.ide.ui.backend.UiPublisherEntitlement>,
+    onSearchUsers: suspend (String?) -> List<UiAdminUser>,
+    reloadKey: Int,
+) {
+    val c = MaterialTheme.colorScheme
+    var query by remember { mutableStateOf("") }
+    var selected by remember { mutableStateOf<UiAdminUser?>(null) }
+    var feature by remember { mutableStateOf("premium_profile") }
+    var expiry by remember { mutableStateOf("") }
+    var entitlements by remember { mutableStateOf<List<dev.ide.ui.backend.UiPublisherEntitlement>>(emptyList()) }
+    var loadingGrants by remember { mutableStateOf(false) }
+    var searchResults by remember { mutableStateOf<List<UiAdminUser>>(emptyList()) }
+    var searchingUsers by remember { mutableStateOf(false) }
+    var searchedUsers by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val options = listOf(
+        Triple("premium_profile", "الملف الشخصي المميز", "بانر وثيم ونبذة وروابط ومعرض أعمال."),
+        Triple("advanced_analytics", "التحليلات المتقدمة", "إحصائيات أداء الحساب والمشاريع."),
+        Triple("featured_content", "المحتوى المميز", "إبراز المشاريع والمحتوى في صفحات الناشر."),
+        Triple("profile_themes", "ثيمات الملف الشخصي", "تخصيص ألوان ومظهر صفحة الناشر."),
+        Triple("publisher_studio", "استوديو الناشر", "لوحة إدارة أدوات الناشر."),
+        Triple("release_manager", "إدارة الإصدارات", "ربط وإدارة إصدارات المشاريع."),
+        Triple("download_insights", "إحصائيات التنزيلات", "تفاصيل التنزيلات الفريدة والإجمالية."),
+        Triple("publisher_announcements", "إعلانات الناشر", "نشر إعلانات ومتابعة قراءاتها."),
+        Triple("team_management", "إدارة الفريق", "دعوة أعضاء وتحديد أدوار وصلاحيات."),
+        Triple("exclusive_posts", "المنشورات الحصرية", "نشر محتوى حصري لجمهور محدد."),
+        Triple("priority_messages", "أولوية الرسائل", "أولوية في مسار الرسائل والدعم داخل التطبيق."),
+        Triple("developer_portfolio", "معرض أعمال المطور", "صفحة Portfolio عامة للمطور."),
+        Triple("developer_api", "واجهة Developer API", "مفاتيح API ونطاقات وصول."),
+        Triple("github_sync", "مزامنة GitHub", "ربط المستودعات ومزامنة الإصدارات العامة."),
+        Triple("verified_collections", "المجموعات الموثقة", "إنشاء مجموعات مشاريع موثقة وترتيبها."),
+        Triple("ownership_protection", "حماية ملكية المشاريع", "طلبات إثبات ملكية ومراجعتها."),
+    )
+    LaunchedEffect(selected?.userId, reloadKey) {
+        val userId = selected?.userId
+        if (userId == null) {
+            entitlements = emptyList()
+        } else {
+            loadingGrants = true
+            entitlements = runCatching { onLoadEntitlements(userId) }.getOrDefault(emptyList())
+            loadingGrants = false
+        }
+    }
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Surface(shape = RoundedCornerShape(24.dp), color = c.primaryContainer, modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Verified+ Control Center", style = MaterialTheme.typography.titleLarge, color = c.onPrimaryContainer)
+                Text("مراجعة طلبات التوثيق وإدارة صلاحيات كل ناشر بشكل مستقل.", style = MaterialTheme.typography.bodyMedium, color = c.onPrimaryContainer)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Chip("16 ميزة متاحة", fill = c.surface, textColor = c.onSurface)
+                    Chip("${requests.size} طلب معلّق", fill = c.surface, textColor = c.onSurface)
+                }
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("طلبات التوثيق", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f), color = c.onSurface)
+            TextButton(onClick = onRefreshRequests, enabled = enabled) { Text("تحديث") }
+        }
+        if (requests.isEmpty()) {
+            Text("مفيش طلبات توثيق معلّقة حاليًا.", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+        } else {
+            requests.forEach { request ->
+                val user = users.firstOrNull { it.userId == request.userId }
+                val handle = request.handle ?: user?.handle
+                val displayName = request.displayName ?: user?.displayName ?: "حساب CodeFlash"
+                Surface(shape = RoundedCornerShape(18.dp), color = c.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(if (handle != null) "@${handle} · ${displayName}" else displayName, style = MaterialTheme.typography.titleSmall, color = c.onSurface)
+                        Text("نوع التوثيق: ${request.requestedRole.uppercase()}", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+                        request.evidence.forEach { link ->
+                            Text(link, style = MaterialTheme.typography.bodySmall, color = c.primary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(enabled = enabled, onClick = { onReview(request.id, true) }) { Text("قبول التوثيق") }
+                            OutlinedButton(enabled = enabled, onClick = { onReview(request.id, false) }) { Text("رفض") }
+                        }
+                    }
+                }
+            }
+        }
+        if (claims.isNotEmpty()) {
+            androidx.compose.material3.HorizontalDivider()
+            Text("مطالبات ملكية المشاريع", style = MaterialTheme.typography.titleMedium, color = c.onSurface)
+            claims.forEach { claim ->
+                Surface(shape = RoundedCornerShape(16.dp), color = c.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Text("المشروع: ${claim.projectId}", style = MaterialTheme.typography.titleSmall, color = c.onSurface)
+                        Text("الحالة: ${claim.status}", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+                        claim.evidence.forEach { evidence ->
+                            Text(evidence, style = MaterialTheme.typography.bodySmall, color = c.primary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
+                        if (claim.status == "pending") {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(enabled = enabled, onClick = { onReviewClaim(claim.id, true) }) { Text("قبول الملكية") }
+                                OutlinedButton(enabled = enabled, onClick = { onReviewClaim(claim.id, false) }) { Text("رفض المطالبة") }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        androidx.compose.material3.HorizontalDivider()
+        Text("إدارة مميزات حساب", style = MaterialTheme.typography.titleMedium, color = c.onSurface)
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it; selected = null; searchedUsers = false },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("ابحث باسم المستخدم") },
+            placeholder = { Text("@username") },
+            singleLine = true,
+            enabled = enabled,
+        )
+        if (query.isNotBlank() && selected == null) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Button(
+                    enabled = !searchingUsers,
+                    onClick = {
+                        scope.launch {
+                            searchingUsers = true
+                            searchedUsers = true
+                            searchResults = runCatching { onSearchUsers(query.removePrefix("@").trim()) }.getOrDefault(emptyList())
+                            searchingUsers = false
+                        }
+                    },
+                ) { Text(if (searchingUsers) "جارٍ البحث..." else "بحث عن المستخدم") }
+                Text("اكتب اسم المستخدم أو جزءًا منه", style = MaterialTheme.typography.labelSmall, color = c.onSurfaceVariant)
+            }
+            val matches = if (searchedUsers) searchResults else users.filter {
+                it.handle.contains(query.removePrefix("@"), ignoreCase = true) ||
+                    it.displayName.contains(query, ignoreCase = true)
+            }.take(8)
+            if (searchedUsers && matches.isEmpty()) {
+                Text("مفيش حساب مطابق لاسم المستخدم ده.", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+            } else {
+                matches.take(8).forEach { user ->
+                    Surface(
+                        onClick = { selected = user; query = "@${user.handle}" },
+                        shape = RoundedCornerShape(14.dp),
+                        color = c.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(user.displayName, style = MaterialTheme.typography.titleSmall, color = c.onSurface)
+                                Text("@${user.handle}", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+                            }
+                            if (user.verified) Chip("موثق")
+                        }
+                    }
+                }
+            }
+        }
+        selected?.let { user ->
+            Surface(shape = RoundedCornerShape(18.dp), color = c.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("الحساب المحدد", style = MaterialTheme.typography.labelMedium, color = c.onSecondaryContainer)
+                    Text(user.displayName, style = MaterialTheme.typography.titleMedium, color = c.onSecondaryContainer)
+                    Text("@${user.handle}", style = MaterialTheme.typography.bodyMedium, color = c.onSecondaryContainer)
+                    Text(if (user.verified) "شارة الناشر ظاهرة كموثقة" else "الخادم يتحقق من حالة طلب Verified+ قبل أي منح", style = MaterialTheme.typography.bodySmall, color = c.onSecondaryContainer)
+                }
+            }
+            Text("اختار الميزة المطلوب منحها", style = MaterialTheme.typography.titleSmall, color = c.onSurface)
+            options.forEach { (key, title, description) ->
+                val chosen = feature == key
+                Surface(
+                    onClick = { feature = key },
+                    shape = RoundedCornerShape(16.dp),
+                    color = if (chosen) c.primaryContainer else c.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(title, style = MaterialTheme.typography.titleSmall, color = if (chosen) c.onPrimaryContainer else c.onSurface)
+                            Text(description, style = MaterialTheme.typography.bodySmall, color = if (chosen) c.onPrimaryContainer else c.onSurfaceVariant)
+                            Text(key, style = MaterialTheme.typography.labelSmall, color = if (chosen) c.onPrimaryContainer else c.onSurfaceVariant)
+                        }
+                        Text(if (chosen) "✓" else "○", style = MaterialTheme.typography.titleLarge, color = if (chosen) c.primary else c.onSurfaceVariant)
+                    }
+                }
+            }
+            OutlinedTextField(
+                value = expiry,
+                onValueChange = { expiry = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("تاريخ انتهاء الصلاحية ISO-8601 (اختياري)") },
+                placeholder = { Text("فارغ = بدون انتهاء") },
+                singleLine = true,
+                enabled = enabled,
+            )
+            Button(
+                onClick = { onGrant(user.userId, feature, expiry.trim().takeIf { it.isNotBlank() }) },
+                enabled = enabled,
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("منح الميزة المحددة") }
+            androidx.compose.material3.HorizontalDivider()
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("صلاحيات الحساب الحالية", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f), color = c.onSurface)
+                TextButton(onClick = { scope.launch { loadingGrants = true; entitlements = onLoadEntitlements(user.userId); loadingGrants = false } }, enabled = enabled) { Text("تحديث") }
+            }
+            if (loadingGrants) LinearProgressIndicator(Modifier.fillMaxWidth())
+            val active = entitlements.filter { it.revokedAt == null }
+            if (active.isEmpty() && !loadingGrants) {
+                Text("لا توجد مميزات مفعّلة لهذا الحساب.", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+            }
+            active.forEach { grant ->
+                val label = options.firstOrNull { it.first == grant.featureKey }?.second ?: grant.featureKey
+                Surface(shape = RoundedCornerShape(14.dp), color = c.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+                    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(label, style = MaterialTheme.typography.titleSmall, color = c.onSurface)
+                            Text(if (grant.expiresAt == null) "دائمة" else "تنتهي: ${grant.expiresAt.take(10)}", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+                        }
+                        TextButton(enabled = enabled && grant.id.isNotBlank(), onClick = { onRevoke(grant.id) }) { Text("سحب") }
+                    }
+                }
+            }
+        }
+        Text("ملاحظة: الموافقة على التوثيق لا تمنح أي ميزة تلقائيًا. كل ميزة تُمنح أو تُسحب بشكل مستقل، والخادم يعيد التحقق من صلاحيات المشرف وحالة التوثيق.", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+private enum class ModerationTab { Queue, Reports, Learn, History, Verify, Requests, Payments, Features, Updates, Plugins, Users, Items, Announcements, VerifiedPlus, Log }
 
 /**
  * The three figures a moderator opens this screen for: how much is waiting, how long the oldest has waited,
@@ -462,6 +716,7 @@ private fun ModerationTabs(
     learnReports: Int,
     requests: Int,
     payments: Int,
+    verifiedPlusRequests: Int,
     onSelect: (ModerationTab) -> Unit,
 ) {
     LazyRow(
@@ -478,6 +733,7 @@ private fun ModerationTabs(
                 ModerationTab.Learn -> learnReports
                 ModerationTab.Requests -> requests
                 ModerationTab.Payments -> payments
+                ModerationTab.VerifiedPlus -> verifiedPlusRequests
                 else -> 0
             }
             val label = when (t) {
@@ -494,6 +750,7 @@ private fun ModerationTabs(
                 ModerationTab.Users -> stringResource(Res.string.ctl_tab_users)
                 ModerationTab.Items -> stringResource(Res.string.ctl_tab_items)
                 ModerationTab.Announcements -> stringResource(Res.string.ann_tab)
+                ModerationTab.VerifiedPlus -> "Verified+"
                 ModerationTab.Log -> stringResource(Res.string.ctl_tab_log)
             }
             PillChip(

@@ -6,6 +6,7 @@ import dev.ide.core.STORE_CATALOG_SOURCE
 import dev.ide.core.STORE_MODERATION_SERVICE
 import dev.ide.core.STORE_REVIEW_SERVICE
 import dev.ide.core.STORE_SUBMISSION_SERVICE
+import dev.ide.core.STORE_VERIFIED_PLUS_SERVICE
 import dev.ide.core.project.ProjectManager
 import dev.ide.store.StoreAuth
 import dev.ide.store.StoreProvider
@@ -15,6 +16,7 @@ import dev.ide.store.impl.SupabaseModerationService
 import dev.ide.store.impl.SupabaseReviewService
 import dev.ide.store.impl.SupabaseStoreSource
 import dev.ide.store.impl.SupabaseSubmissionService
+import dev.ide.store.impl.SupabaseVerifiedPlusService
 import java.nio.file.Path
 
 /**
@@ -51,6 +53,7 @@ internal fun registerDesktopStore(manager: ProjectManager, sessionFile: Path): L
     services.registerServiceIfAbsent(STORE_ACCOUNT_SERVICE) { signIn }
     // These take the concrete account service: they need its live session, not just the port.
     services.registerServiceIfAbsent(STORE_SUBMISSION_SERVICE) { SupabaseSubmissionService(url, key, accounts) }
+    services.registerServiceIfAbsent(STORE_VERIFIED_PLUS_SERVICE) { SupabaseVerifiedPlusService(url, key, accounts) }
     services.registerServiceIfAbsent(STORE_REVIEW_SERVICE) { SupabaseReviewService(url, key, accounts) }
     // Registered for everyone: whether this account may moderate is `store_admins`' answer, not the build's.
     services.registerServiceIfAbsent(STORE_MODERATION_SERVICE) { SupabaseModerationService(url, key, accounts) }

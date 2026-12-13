@@ -1,0 +1,47 @@
+name: Verified+ contract checks
+
+on:
+  push:
+    branches: [ feature/verified-plus ]
+    paths:
+      - "docs/verified-plus/**"
+      - "supabase/functions/**"
+      - "scripts/verified_plus_contract_test.py"
+      - "services/store-api/**"
+      - "services/store-impl/**"
+      - "app/ide-ui-api/**"
+      - "app/ide-core/**"
+      - "app/ide-ui-screens/**"
+      - ".github/workflows/verified-plus-contract.yml"
+  pull_request:
+    paths:
+      - "docs/verified-plus/**"
+      - "supabase/functions/**"
+      - "scripts/verified_plus_contract_test.py"
+      - "services/store-api/**"
+      - "services/store-impl/**"
+      - "app/ide-ui-api/**"
+      - "app/ide-core/**"
+      - "app/ide-ui-screens/**"
+      - ".github/workflows/verified-plus-contract.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate Verified+ security contracts
+        run: python scripts/verified_plus_contract_test.py
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check Edge Functions
+        run: deno check supabase/functions/verified-plus-analytics/index.ts supabase/functions/verified-plus-api/index.ts supabase/functions/verified-plus-github/index.ts supabase/functions/verified-plus-maintenance/index.ts

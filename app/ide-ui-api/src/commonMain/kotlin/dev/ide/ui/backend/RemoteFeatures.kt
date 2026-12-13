@@ -5,7 +5,7 @@ package dev.ide.ui.backend
  * A feature missing from the map is off. Only the server turns a feature on, never the app itself.
  */
 object RemoteFeatures {
-    @Volatile
+    @kotlin.concurrent.Volatile
     private var flags: Map<String, Boolean> = emptyMap()
 
     /** Replaces every switch with what the server just said. */

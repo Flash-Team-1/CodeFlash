@@ -1381,6 +1381,110 @@ interface StoreService {
     /** Whether [handle] is free, for the edit form to answer while it is being typed. */
     suspend fun handleAvailable(handle: String): Boolean? = null
 
+    // ---- Verified+ ----
+
+    /** Whether the authenticated Verified+ transport is configured on this host. */
+    fun verifiedPlusAvailable(): Boolean = false
+
+    /** The signed-in account's verification state and premium capabilities. */
+    suspend fun myVerifiedPlus(): UiVerifiedPlusAccount? = null
+
+    suspend fun myVerifiedPlusProfile(): UiVerifiedPlusProfile? = null
+
+    /** Save premium profile fields. Null on success, otherwise a user-facing error. */
+    suspend fun saveVerifiedPlusProfile(profile: UiVerifiedPlusProfile): String? =
+        "Premium profile editing is not available in this build"
+
+    /** Submit an identity/role review request. Null on success, otherwise a user-facing error. */
+    suspend fun requestVerifiedPlusVerification(role: String, evidence: List<String>): String? =
+        "Verified+ requests are not available in this build"
+
+    /** Pending requests; only the backend's moderator check can authorize the data. */
+    suspend fun adminVerifiedPlusRequests(): List<UiVerificationReviewRequest> = emptyList()
+
+    suspend fun adminReviewVerifiedPlusRequest(id: String, approved: Boolean, note: String? = null): String? =
+        "Verified+ moderation is not available in this build"
+
+    suspend fun adminGrantVerifiedPlus(userId: String, featureKey: String, expiresAt: String? = null): String? =
+        "Entitlement management is not available in this build"
+
+    suspend fun adminRevokeVerifiedPlus(id: String, note: String? = null): String? =
+        "Entitlement management is not available in this build"
+
+    /** Read a selected publisher’s grants. The backend re-checks moderator privileges. */
+    suspend fun adminVerifiedPlusEntitlements(userId: String): List<UiPublisherEntitlement> = emptyList()
+
+
+    // Publisher Studio tools. Every operation delegates to the authenticated, RLS-protected store service.
+    suspend fun publisherAnalytics(): UiPublisherAnalytics? = null
+    suspend fun publisherApiKeys(): List<UiPublisherApiKey> = emptyList()
+    suspend fun createPublisherApiKey(name: String, scopes: List<String>, expiresAt: String? = null): UiCreatedPublisherApiKey? = null
+    suspend fun revokePublisherApiKey(id: String): String? = "API key management is not available in this build"
+
+    suspend fun publisherFeaturedItems(): List<UiPublisherFeaturedItem> = emptyList()
+    suspend fun addPublisherFeaturedItem(itemType: String, itemId: String, position: Int): String? =
+        "Featured content is not available in this build"
+    suspend fun removePublisherFeaturedItem(id: String): String? =
+        "Featured content is not available in this build"
+
+    suspend fun publisherAnnouncements(): List<UiPublisherAnnouncement> = emptyList()
+    suspend fun savePublisherAnnouncement(id: String?, title: String, body: String, linkUrl: String?, scheduledAt: String?): String? =
+        "Publisher announcements are not available in this build"
+    suspend fun setPublisherAnnouncementActive(id: String, active: Boolean): String? =
+        "Publisher announcements are not available in this build"
+
+    suspend fun verifiedCollections(): List<UiVerifiedCollection> = emptyList()
+    suspend fun createVerifiedCollection(title: String, description: String, visibility: String): String? =
+        "Verified collections are not available in this build"
+    suspend fun deleteVerifiedCollection(id: String): String? =
+        "Verified collections are not available in this build"
+    suspend fun addVerifiedCollectionItem(collectionId: String, projectId: String, position: Int): String? =
+        "Collection items are not available in this build"
+    suspend fun removeVerifiedCollectionItem(collectionId: String, projectId: String): String? =
+        "Collection items are not available in this build"
+
+    suspend fun publisherTeams(): List<UiPublisherTeam> = emptyList()
+    suspend fun createPublisherTeam(name: String, slug: String): String? =
+        "Team creation is not available in this build"
+    suspend fun publisherTeamInvitations(): List<UiPublisherTeamInvitation> = emptyList()
+    suspend fun invitePublisherTeamMember(teamId: String, userId: String, role: String): String? =
+        "Team management is not available in this build"
+    suspend fun respondPublisherTeamInvitation(invitationId: String, accept: Boolean): String? =
+        "Team invitations are not available in this build"
+    suspend fun removePublisherTeamMember(teamId: String, userId: String): String? =
+        "Team management is not available in this build"
+    suspend fun setPublisherTeamProject(teamId: String, projectId: String, permission: String): String? =
+        "Team project management is not available in this build"
+    suspend fun publisherTeamMembers(teamId: String): List<UiPublisherTeamMember> = emptyList()
+    suspend fun setPublisherTeamMemberRole(teamId: String, userId: String, role: String): String? = "Team role management is not available"
+    suspend fun publisherTeamAudit(teamId: String): List<UiPublisherTeamAuditEntry> = emptyList()
+    suspend fun verifiedCollectionItems(collectionId: String): List<UiVerifiedCollectionItem> = emptyList()
+    suspend fun reorderVerifiedCollectionItems(collectionId: String, projectIds: List<String>): String? = "Collection ordering is not available"
+    suspend fun startGitHubAuthorization(): String? = null
+    suspend fun githubRepositories(): List<UiGitHubRepository> = emptyList()
+    suspend fun connectGitHubRepository(repositoryId: Long, fullName: String): String? = "GitHub integration is not available"
+    suspend fun githubConnections(): List<UiGitHubConnection> = emptyList()
+    suspend fun githubReleaseSnapshots(connectionId: String): List<UiGitHubReleaseSnapshot> = emptyList()
+    suspend fun syncGitHubReleases(connectionId: String): String? = "GitHub release sync is not available"
+    suspend fun approveGitHubRelease(connectionId: String, releaseId: Long): String? = "GitHub release approval is not available"
+    suspend fun prepareGitHubStoreSubmission(connectionId: String, releaseId: Long, itemSlug: String, assetName: String): String? = "GitHub Store handoff is not available"
+    suspend fun revokeGitHub(): String? = "GitHub integration is not available"
+
+    suspend fun publisherOwnershipClaims(): List<UiProjectOwnershipClaim> = emptyList()
+    suspend fun adminPublisherOwnershipClaims(): List<UiProjectOwnershipClaim> = emptyList()
+    suspend fun submitPublisherOwnershipClaim(projectId: String, evidence: List<String>): String? =
+        "Ownership claims are not available in this build"
+    suspend fun reviewPublisherOwnershipClaim(id: String, approved: Boolean, note: String? = null): String? =
+        "Ownership claim review is not available in this build"
+
+    suspend fun publisherExclusivePosts(): List<UiPublisherExclusivePost> = emptyList()
+    suspend fun savePublisherExclusivePost(
+        id: String?, title: String, body: String, audience: String,
+        requiredFeature: String? = null, teamId: String? = null,
+    ): String? = "Exclusive posts are not available in this build"
+    suspend fun deletePublisherExclusivePost(id: String): String? =
+        "Exclusive posts are not available in this build"
+
     // ---- ratings and reviews ----
 
     // ---- launch notification ----

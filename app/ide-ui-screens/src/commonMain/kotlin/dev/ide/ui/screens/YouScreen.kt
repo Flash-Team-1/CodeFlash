@@ -454,6 +454,10 @@ private fun YouPage(
                 ),
             )
         }
+        item("verified-plus") {
+            VerifiedPlusCard(backend)
+            PublisherStudioPanel(backend)
+        }
         if (onModerate != null) {
             item("moderation") {
                 Spacer(Modifier.height(12.dp))
@@ -569,6 +573,705 @@ private fun YouPage(
             Spacer(Modifier.height(32.dp))
         }
     } }
+}
+
+/**
+ * Verified+ identity review and capability overview.
+ *
+ * Verification is reviewed by the team; paid capabilities are granted independently by trusted
+ * server-side administration. This card never offers a client-side purchase or self-approval path.
+ */
+@Composable
+private fun VerifiedPlusCard(backend: IdeBackend) {
+    val c = MaterialTheme.colorScheme
+    val scope = rememberCoroutineScope()
+    var account by remember { mutableStateOf<dev.ide.ui.backend.UiVerifiedPlusAccount?>(null) }
+    var loading by remember { mutableStateOf(true) }
+    var role by rememberSaveable { mutableStateOf("developer") }
+    var evidence by rememberSaveable { mutableStateOf("") }
+    var sending by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var studioTheme by rememberSaveable { mutableStateOf("default") }
+    var studioSlug by rememberSaveable { mutableStateOf("") }
+    var studioBio by rememberSaveable { mutableStateOf("") }
+    var studioBanner by rememberSaveable { mutableStateOf("") }
+    var studioSkills by rememberSaveable { mutableStateOf("") }
+    var studioLinks by rememberSaveable { mutableStateOf("") }
+    var portfolioVisible by rememberSaveable { mutableStateOf(false) }
+    var profileSaving by remember { mutableStateOf(false) }
+    var profileMessage by remember { mutableStateOf<String?>(null) }
+
+    fun refresh() {
+        scope.launch {
+            loading = true
+            account = runCatching { backend.store.myVerifiedPlus() }.getOrNull()
+            loading = false
+        }
+    }
+    LaunchedEffect(backend) { refresh() }
+    val hasPremiumProfile = account?.entitlements?.any {
+        it.featureKey == "premium_profile" && it.revokedAt == null
+    } == true
+    LaunchedEffect(backend, hasPremiumProfile) {
+        if (hasPremiumProfile) {
+            val profile = runCatching { backend.store.myVerifiedPlusProfile() }.getOrNull()
+            if (profile != null) {
+                studioTheme = profile.themeKey
+                studioSlug = profile.portfolioSlug.orEmpty()
+                studioBio = profile.bio.orEmpty()
+                studioBanner = profile.bannerUrl.orEmpty()
+                studioSkills = profile.skills.joinToString(", ")
+                studioLinks = profile.externalLinks.joinToString("\n")
+                portfolioVisible = profile.portfolioVisible
+            }
+        }
+    }
+
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = c.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+    ) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (!backend.store.verifiedPlusAvailable()) {
+                Text(
+                    "خدمات Verified+ غير مهيأة في إعدادات هذا البناء. ستظهر الأدوات، لكن العمليات لن تعمل حتى يكتمل إعداد الاتصال.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = c.error,
+                )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Verified+", style = MaterialTheme.typography.titleLarge, color = c.onSurface)
+                    Text(
+                        "توثيق المطور ومميزات الناشر المتقدمة",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = c.onSurfaceVariant,
+                    )
+                }
+                Surface(shape = RoundedCornerShape(50), color = c.primaryContainer) {
+                    Text("PLUS", style = MaterialTheme.typography.labelSmall, color = c.onPrimaryContainer,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
+                }
+            }
+            if (loading) {
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+            } else {
+                val current = account
+                if (current == null) {
+                    Text(
+                        "تعذر تحميل حالة Verified+. تأكد من اتصالك بالإنترنت ثم أعد المحاولة.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = c.onSurfaceVariant,
+                    )
+                    OutlinedButton(onClick = ::refresh) { Text("إعادة المحاولة") }
+                } else {
+                    val status = current.requestStatus
+                    Text(
+                        when {
+                            current.verified -> "حسابك موثق كـ " + (current.role ?: "ناشر")
+                            status == "pending" -> "طلب التوثيق قيد المراجعة"
+                            status == "rejected" -> "تم رفض آخر طلب. يمكنك إرسال طلب جديد."
+                            status == "suspended" -> "حالة التوثيق موقوفة حاليًا"
+                            else -> "حسابك لم يحصل على توثيق Verified+ بعد"
+                        },
+                        style = MaterialTheme.typography.titleSmall,
+                        color = if (current.verified) c.primary else c.onSurface,
+                    )
+                    if (current.entitlements.isNotEmpty()) {
+                        Text("المميزات المسجلة", style = MaterialTheme.typography.titleSmall, color = c.onSurface)
+                        current.entitlements.filter { it.revokedAt == null }.forEach { grant ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("✓", color = c.primary)
+                                Spacer(Modifier.size(8.dp))
+                                Text(grant.featureKey, style = MaterialTheme.typography.bodyMedium, color = c.onSurface)
+                                Spacer(Modifier.weight(1f))
+                                Text(grant.expiresAt?.take(10) ?: "دائم", style = MaterialTheme.typography.labelSmall,
+                                    color = c.onSurfaceVariant)
+                            }
+                        }
+                    }
+                    if (hasPremiumProfile) {
+                        androidx.compose.material3.HorizontalDivider()
+                        Text("Premium Profile", style = MaterialTheme.typography.titleMedium, color = c.onSurface)
+                        Text("خصص شكل ملفك واعرض معرض أعمالك وروابطك.", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+                        Text("الثيم", style = MaterialTheme.typography.titleSmall, color = c.onSurface)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("default", "midnight", "ocean", "sunset", "forest", "neon").forEach { theme ->
+                                if (studioTheme == theme) {
+                                    Button(onClick = { studioTheme = theme }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
+                                        Text(theme)
+                                    }
+                                } else {
+                                    OutlinedButton(onClick = { studioTheme = theme }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
+                                        Text(theme)
+                                    }
+                                }
+                            }
+                        }
+                        OutlinedTextField(value = studioSlug, onValueChange = { studioSlug = it.lowercase() },
+                            modifier = Modifier.fillMaxWidth(), label = { Text("Portfolio slug") }, singleLine = true)
+                        OutlinedTextField(value = studioBio, onValueChange = { studioBio = it },
+                            modifier = Modifier.fillMaxWidth(), label = { Text("نبذة Premium") }, minLines = 2, maxLines = 4)
+                        OutlinedTextField(value = studioBanner, onValueChange = { studioBanner = it },
+                            modifier = Modifier.fillMaxWidth(), label = { Text("Banner image URL") }, singleLine = true)
+                        OutlinedTextField(value = studioSkills, onValueChange = { studioSkills = it },
+                            modifier = Modifier.fillMaxWidth(), label = { Text("Skills — افصل بينها بفاصلة") }, minLines = 2, maxLines = 3)
+                        OutlinedTextField(value = studioLinks, onValueChange = { studioLinks = it },
+                            modifier = Modifier.fillMaxWidth(), label = { Text("External links — رابط بكل سطر") }, minLines = 2, maxLines = 4)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("إظهار Portfolio للعامة", modifier = Modifier.weight(1f), color = c.onSurface)
+                            OutlinedButton(onClick = { portfolioVisible = !portfolioVisible }) {
+                                Text(if (portfolioVisible) "ظاهر" else "مخفي")
+                            }
+                        }
+                        Button(
+                            enabled = !profileSaving,
+                            onClick = {
+                                profileSaving = true
+                                profileMessage = null
+                                val dto = dev.ide.ui.backend.UiVerifiedPlusProfile(
+                                    bannerUrl = studioBanner.trim().takeIf { it.isNotEmpty() },
+                                    themeKey = studioTheme,
+                                    portfolioSlug = studioSlug.trim().takeIf { it.isNotEmpty() },
+                                    portfolioVisible = portfolioVisible,
+                                    bio = studioBio.trim().takeIf { it.isNotEmpty() },
+                                    skills = studioSkills.split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct(),
+                                    externalLinks = studioLinks.lines().map { it.trim() }.filter { it.isNotEmpty() }.distinct(),
+                                )
+                                scope.launch {
+                                    val failure = backend.store.saveVerifiedPlusProfile(dto)
+                                    profileSaving = false
+                                    profileMessage = failure ?: "تم حفظ إعدادات Premium Profile."
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text(if (profileSaving) "جارٍ الحفظ..." else "حفظ Premium Profile") }
+                        profileMessage?.let { Text(it, color = if (it.startsWith("تم")) c.primary else c.error,
+                            style = MaterialTheme.typography.bodySmall) }
+                    } else {
+                        Text("تعديل Premium Profile يحتاج تفعيل ميزة premium_profile على حسابك.",
+                            style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+                    }
+                    if (!current.verified && status != "pending" && status != "suspended") {
+                        Text("نوع الحساب المطلوب", style = MaterialTheme.typography.titleSmall, color = c.onSurface)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("developer" to "Developer", "publisher" to "Publisher", "studio" to "Studio").forEach { (value, label) ->
+                                if (role == value) {
+                                    Button(onClick = { role = value }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
+                                        Text(label)
+                                    }
+                                } else {
+                                    OutlinedButton(onClick = { role = value }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
+                                        Text(label)
+                                    }
+                                }
+                            }
+                        }
+                        OutlinedTextField(
+                            value = evidence,
+                            onValueChange = { evidence = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("روابط أعمالك وأدلة الهوية") },
+                            placeholder = { Text("ضع كل رابط في سطر منفصل") },
+                            minLines = 2,
+                            maxLines = 5,
+                            enabled = !sending,
+                        )
+                        Text("حتى 10 روابط، كل رابط في سطر منفصل.", style = MaterialTheme.typography.labelSmall,
+                            color = c.onSurfaceVariant)
+                        Button(
+                            enabled = !sending && evidence.isNotBlank(),
+                            onClick = {
+                                val links = evidence.lines().map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+                                sending = true
+                                error = null
+                                message = null
+                                scope.launch {
+                                    val failure = backend.store.requestVerifiedPlusVerification(role, links)
+                                    sending = false
+                                    if (failure == null) {
+                                        message = "تم إرسال طلبك للمراجعة بنجاح."
+                                        refresh()
+                                    } else error = failure
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(if (sending) "جارٍ الإرسال..." else "إرسال طلب التوثيق")
+                        }
+                    }
+                }
+            }
+            message?.let { Text(it, color = c.primary, style = MaterialTheme.typography.bodySmall) }
+            error?.let { Text(it, color = c.error, style = MaterialTheme.typography.bodySmall) }
+            Text(
+                "التوثيق لا يمنح كل المميزات تلقائيًا؛ يتم تفعيل كل ميزة حسب صلاحيات الحساب من الخادم.",
+                style = MaterialTheme.typography.labelSmall,
+                color = c.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+
+@Composable
+private fun PublisherStudioPanel(backend: IdeBackend) {
+    val c = MaterialTheme.colorScheme
+    val scope = rememberCoroutineScope()
+    val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+    var expanded by rememberSaveable { mutableStateOf(true) }
+    var busy by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var notice by remember { mutableStateOf<String?>(null) }
+    var analytics by remember { mutableStateOf<dev.ide.ui.backend.UiPublisherAnalytics?>(null) }
+    var keys by remember { mutableStateOf<List<dev.ide.ui.backend.UiPublisherApiKey>>(emptyList()) }
+    var featured by remember { mutableStateOf<List<dev.ide.ui.backend.UiPublisherFeaturedItem>>(emptyList()) }
+    var announcements by remember { mutableStateOf<List<dev.ide.ui.backend.UiPublisherAnnouncement>>(emptyList()) }
+    var collections by remember { mutableStateOf<List<dev.ide.ui.backend.UiVerifiedCollection>>(emptyList()) }
+    var teams by remember { mutableStateOf<List<dev.ide.ui.backend.UiPublisherTeam>>(emptyList()) }
+    var teamInvitations by remember { mutableStateOf<List<dev.ide.ui.backend.UiPublisherTeamInvitation>>(emptyList()) }
+    var teamMembers by remember { mutableStateOf<List<dev.ide.ui.backend.UiPublisherTeamMember>>(emptyList()) }
+    var teamAudit by remember { mutableStateOf<List<dev.ide.ui.backend.UiPublisherTeamAuditEntry>>(emptyList()) }
+    var collectionItems by remember { mutableStateOf<List<dev.ide.ui.backend.UiVerifiedCollectionItem>>(emptyList()) }
+    var githubRepositories by remember { mutableStateOf<List<dev.ide.ui.backend.UiGitHubRepository>>(emptyList()) }
+    var githubConnections by remember { mutableStateOf<List<dev.ide.ui.backend.UiGitHubConnection>>(emptyList()) }
+    var githubSnapshots by remember { mutableStateOf<List<dev.ide.ui.backend.UiGitHubReleaseSnapshot>>(emptyList()) }
+    var githubConnectionId by rememberSaveable { mutableStateOf("") }
+    var githubStoreItemSlug by rememberSaveable { mutableStateOf("") }
+    var githubAssetName by rememberSaveable { mutableStateOf("") }
+    var teamName by rememberSaveable { mutableStateOf("") }
+    var teamSlug by rememberSaveable { mutableStateOf("") }
+    var collectionId by rememberSaveable { mutableStateOf("") }
+    var collectionProjectId by rememberSaveable { mutableStateOf("") }
+    var collectionPosition by rememberSaveable { mutableStateOf("0") }
+    var claims by remember { mutableStateOf<List<dev.ide.ui.backend.UiProjectOwnershipClaim>>(emptyList()) }
+    var posts by remember { mutableStateOf<List<dev.ide.ui.backend.UiPublisherExclusivePost>>(emptyList()) }
+    var secret by remember { mutableStateOf<String?>(null) }
+    var keyName by rememberSaveable { mutableStateOf("CodeFlash integration") }
+    var keyScopes by rememberSaveable { mutableStateOf("projects:read") }
+    var itemType by rememberSaveable { mutableStateOf("project") }
+    var itemId by rememberSaveable { mutableStateOf("") }
+    var itemPosition by rememberSaveable { mutableStateOf("1") }
+    var editingAnnouncementId by rememberSaveable { mutableStateOf<String?>(null) }
+    var announcementTitle by rememberSaveable { mutableStateOf("") }
+    var announcementBody by rememberSaveable { mutableStateOf("") }
+    var announcementLink by rememberSaveable { mutableStateOf("") }
+    var collectionTitle by rememberSaveable { mutableStateOf("") }
+    var collectionDescription by rememberSaveable { mutableStateOf("") }
+    var visibility by rememberSaveable { mutableStateOf("public") }
+    var teamId by rememberSaveable { mutableStateOf("") }
+    var inviteUserId by rememberSaveable { mutableStateOf("") }
+    var inviteRole by rememberSaveable { mutableStateOf("developer") }
+    var teamProjectId by rememberSaveable { mutableStateOf("") }
+    var teamPermission by rememberSaveable { mutableStateOf("read") }
+    var claimProjectId by rememberSaveable { mutableStateOf("") }
+    var claimEvidence by rememberSaveable { mutableStateOf("") }
+    var postTitle by rememberSaveable { mutableStateOf("") }
+    var postBody by rememberSaveable { mutableStateOf("") }
+    var audience by rememberSaveable { mutableStateOf("followers") }
+    var requiredFeature by rememberSaveable { mutableStateOf("") }
+    var audienceTeamId by rememberSaveable { mutableStateOf("") }
+
+    fun refresh() {
+        scope.launch {
+            loading = true
+            error = null
+            try {
+                analytics = backend.store.publisherAnalytics()
+                keys = backend.store.publisherApiKeys()
+                featured = backend.store.publisherFeaturedItems()
+                announcements = backend.store.publisherAnnouncements()
+                collections = backend.store.verifiedCollections()
+                teams = backend.store.publisherTeams()
+                teamInvitations = backend.store.publisherTeamInvitations()
+                if (teamId.isNotBlank()) { teamMembers = backend.store.publisherTeamMembers(teamId); teamAudit = backend.store.publisherTeamAudit(teamId) }
+                if (collectionId.isNotBlank()) collectionItems = backend.store.verifiedCollectionItems(collectionId)
+                githubConnections = backend.store.githubConnections()
+                claims = backend.store.publisherOwnershipClaims()
+                posts = backend.store.publisherExclusivePosts()
+            } catch (t: Throwable) {
+                error = t.message ?: "تعذر تحميل بيانات Publisher Studio."
+            } finally { loading = false }
+        }
+    }
+    LaunchedEffect(backend) { refresh() }
+    Surface(
+        shape = RoundedCornerShape(24.dp), color = c.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+    ) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            if (!backend.store.verifiedPlusAvailable()) {
+                Text(
+                    "الاتصال بخدمات Publisher Studio غير مهيأ. تظهر الأقسام للتعرّف عليها، لكن الحفظ والمزامنة يحتاجان إعداد الاتصال.",
+                    color = c.error,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Publisher Studio", style = MaterialTheme.typography.titleLarge, color = c.onSurface)
+                    Text("إدارة أدوات الناشر والمحتوى والتكاملات", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+                }
+                OutlinedButton(onClick = { expanded = !expanded; if (expanded) refresh() }) {
+                    Text(if (expanded) "إغلاق" else "فتح")
+                }
+            }
+            if (expanded) {
+                if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                error?.let { Text(it, color = c.error, style = MaterialTheme.typography.bodySmall) }
+                notice?.let { Text(it, color = c.primary, style = MaterialTheme.typography.bodySmall) }
+                analytics?.let {
+                    Text("Analytics", style = MaterialTheme.typography.titleMedium, color = c.onSurface)
+                    Text("Profile views: " + it.profileViews + " · Project views: " + it.projectViews +
+                        " · Downloads: " + it.downloads + " · Unique downloads: " + (it.uniqueDownloads ?: 0),
+                        color = c.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                }
+
+                androidx.compose.material3.HorizontalDivider()
+                Text("Developer API Keys", style = MaterialTheme.typography.titleMedium, color = c.onSurface)
+                OutlinedTextField(keyName, { keyName = it }, Modifier.fillMaxWidth(), label = { Text("اسم المفتاح") }, singleLine = true)
+                OutlinedTextField(keyScopes, { keyScopes = it }, Modifier.fillMaxWidth(),
+                    label = { Text("Scopes مفصولة بفواصل") }, singleLine = true)
+                Button(enabled = !busy && keyName.isNotBlank(), onClick = {
+                    busy = true; secret = null; error = null
+                    scope.launch {
+                        val result = backend.store.createPublisherApiKey(keyName, keyScopes.split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct())
+                        busy = false
+                        if (result == null) error = "تعذر إنشاء المفتاح. تأكد من ميزة developer_api."
+                        else { secret = result.secret; notice = "انسخ السر الآن؛ لن يظهر مرة أخرى."; keys = backend.store.publisherApiKeys() }
+                    }
+                }, modifier = Modifier.fillMaxWidth()) { Text("إنشاء API Key") }
+                secret?.let {
+                    androidx.compose.foundation.text.selection.SelectionContainer {
+                        Text("Secret (مرة واحدة): " + it, color = c.error, style = MaterialTheme.typography.bodySmall)
+                    }
+                    TextButton(onClick = { secret = null }) { Text("إخفاء السر") }
+                }
+                keys.forEach { key ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(key.name, color = c.onSurface)
+                            Text(key.scopes.joinToString(), color = c.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+                        }
+                        TextButton(enabled = !busy && key.revokedAt == null, onClick = {
+                            scope.launch { error = backend.store.revokePublisherApiKey(key.id); keys = backend.store.publisherApiKeys() }
+                        }) { Text(if (key.revokedAt == null) "إلغاء" else "ملغى") }
+                    }
+                }
+
+                androidx.compose.material3.HorizontalDivider()
+                Text("Featured Content", style = MaterialTheme.typography.titleMedium, color = c.onSurface)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedButton(onClick = { itemType = "project" }) { Text(if (itemType == "project") "✓ Project" else "Project") }
+                    OutlinedButton(onClick = { itemType = "post" }) { Text(if (itemType == "post") "✓ Post" else "Post") }
+                }
+                OutlinedTextField(itemId, { itemId = it }, Modifier.fillMaxWidth(), label = { Text("Project/Post ID") }, singleLine = true)
+                OutlinedTextField(itemPosition, { itemPosition = it.filter(Char::isDigit) }, Modifier.fillMaxWidth(), label = { Text("Position 1–5") }, singleLine = true)
+                Button(enabled = !busy && itemId.isNotBlank() && (itemPosition.toIntOrNull()?.let { it in 1..5 } == true), onClick = {
+                    busy = true
+                    scope.launch {
+                        error = backend.store.addPublisherFeaturedItem(itemType,itemId.trim(),itemPosition.toInt())
+                        busy = false; featured = backend.store.publisherFeaturedItems()
+                        if (error == null) { notice = "تمت إضافة العنصر."; itemId = "" }
+                    }
+                }, modifier = Modifier.fillMaxWidth()) { Text("إضافة عنصر مميز") }
+                featured.forEach { item ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(item.itemType + ": " + item.itemId + " · #" + item.position, Modifier.weight(1f), color = c.onSurface, style = MaterialTheme.typography.bodySmall)
+                        TextButton(onClick = { scope.launch { error = backend.store.removePublisherFeaturedItem(item.id); featured = backend.store.publisherFeaturedItems() } }) { Text("إزالة") }
+                    }
+                }
+
+                androidx.compose.material3.HorizontalDivider()
+                Text("Publisher Announcements", style = MaterialTheme.typography.titleMedium, color = c.onSurface)
+                OutlinedTextField(announcementTitle, { announcementTitle = it }, Modifier.fillMaxWidth(), label = { Text("عنوان الإعلان") }, singleLine = true)
+                OutlinedTextField(announcementBody, { announcementBody = it }, Modifier.fillMaxWidth(), label = { Text("نص الإعلان") }, minLines = 2)
+                OutlinedTextField(announcementLink, { announcementLink = it }, Modifier.fillMaxWidth(), label = { Text("رابط HTTPS اختياري") }, singleLine = true)
+                Button(enabled = !busy && announcementTitle.isNotBlank() && announcementBody.isNotBlank(), onClick = {
+                    busy = true
+                    scope.launch {
+                        error = backend.store.savePublisherAnnouncement(editingAnnouncementId,announcementTitle,announcementBody,announcementLink.ifBlank { null },null)
+                        busy = false; announcements = backend.store.publisherAnnouncements()
+                        if (error == null) { notice = "تم حفظ الإعلان كمسودة."; editingAnnouncementId = null; announcementTitle = ""; announcementBody = ""; announcementLink = "" }
+                    }
+                }, modifier = Modifier.fillMaxWidth()) { Text("حفظ إعلان") }
+                announcements.forEach { a ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(a.title, color = c.onSurface)
+                            Text(if (a.publishedAt != null && a.disabledAt == null) "منشور" else "مسودة/متوقف", color = c.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+                        }
+                        TextButton(onClick = {
+                            editingAnnouncementId = a.id
+                            announcementTitle = a.title
+                            announcementBody = a.body
+                            announcementLink = a.linkUrl.orEmpty()
+                            notice = "تعديل الإعلان المحدد."
+                        }) { Text("تعديل") }
+                        TextButton(onClick = { scope.launch {
+                            error = backend.store.setPublisherAnnouncementActive(a.id, a.publishedAt == null || a.disabledAt != null)
+                            announcements = backend.store.publisherAnnouncements()
+                        } }) { Text(if (a.publishedAt != null && a.disabledAt == null) "إيقاف" else "نشر") }
+                    }
+                }
+
+                androidx.compose.material3.HorizontalDivider()
+                Text("Verified Collections", style = MaterialTheme.typography.titleMedium, color = c.onSurface)
+                OutlinedTextField(collectionTitle, { collectionTitle = it }, Modifier.fillMaxWidth(), label = { Text("اسم المجموعة") }, singleLine = true)
+                OutlinedTextField(collectionDescription, { collectionDescription = it }, Modifier.fillMaxWidth(), label = { Text("الوصف") }, minLines = 2)
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf("public","unlisted","private").forEach { v -> OutlinedButton(onClick = { visibility = v }) { Text(if (visibility == v) "✓ " + v else v) } }
+                }
+                Button(enabled = !busy && collectionTitle.trim().length >= 2, onClick = {
+                    busy = true
+                    scope.launch {
+                        error = backend.store.createVerifiedCollection(collectionTitle,collectionDescription,visibility)
+                        busy = false; collections = backend.store.verifiedCollections()
+                        if (error == null) { notice = "تم إنشاء المجموعة."; collectionTitle = ""; collectionDescription = "" }
+                    }
+                }, modifier = Modifier.fillMaxWidth()) { Text("إنشاء مجموعة") }
+                collections.forEach { item ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(item.title + " · " + item.visibility, Modifier.weight(1f), color = c.onSurface, style = MaterialTheme.typography.bodySmall)
+                        TextButton(onClick = { collectionId = item.id; scope.launch { collectionItems = backend.store.verifiedCollectionItems(item.id) } }) { Text("اختيار") }
+                        TextButton(onClick = { scope.launch { error = backend.store.deleteVerifiedCollection(item.id); collections = backend.store.verifiedCollections() } }) { Text("حذف") }
+                    }
+                }
+                OutlinedTextField(collectionId, { collectionId = it }, Modifier.fillMaxWidth(), label = { Text("Collection UUID") }, singleLine = true)
+                OutlinedTextField(collectionProjectId, { collectionProjectId = it }, Modifier.fillMaxWidth(), label = { Text("Project ID لإضافته") }, singleLine = true)
+                OutlinedTextField(collectionPosition, { collectionPosition = it.filter(Char::isDigit) }, Modifier.fillMaxWidth(), label = { Text("ترتيب العنصر") }, singleLine = true)
+                Button(enabled = !busy && collectionId.isNotBlank() && collectionProjectId.isNotBlank(), onClick = {
+                    busy = true
+                    scope.launch {
+                        error = backend.store.addVerifiedCollectionItem(collectionId,collectionProjectId,collectionPosition.toIntOrNull() ?: 0)
+                        busy = false
+                        if (error == null) { notice = "تمت إضافة المشروع للمجموعة."; collectionProjectId = ""; collectionItems = backend.store.verifiedCollectionItems(collectionId) }
+                    }
+                }, modifier = Modifier.fillMaxWidth()) { Text("إضافة مشروع للمجموعة") }
+                if (collectionId.isNotBlank()) {
+                    Text("عناصر المجموعة المحددة", style = MaterialTheme.typography.titleSmall, color = c.onSurface)
+                    collectionItems.forEachIndexed { index, item ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("${index + 1}. ${item.projectId}", Modifier.weight(1f), color = c.onSurface, style = MaterialTheme.typography.bodySmall)
+                            TextButton(enabled = index > 0 && !busy, onClick = {
+                                val ids = collectionItems.map { it.projectId }.toMutableList()
+                                val swap = ids[index - 1]; ids[index - 1] = ids[index]; ids[index] = swap
+                                scope.launch { busy = true; error = backend.store.reorderVerifiedCollectionItems(collectionId, ids); collectionItems = backend.store.verifiedCollectionItems(collectionId); busy = false }
+                            }) { Text("↑") }
+                            TextButton(enabled = index < collectionItems.lastIndex && !busy, onClick = {
+                                val ids = collectionItems.map { it.projectId }.toMutableList()
+                                val swap = ids[index + 1]; ids[index + 1] = ids[index]; ids[index] = swap
+                                scope.launch { busy = true; error = backend.store.reorderVerifiedCollectionItems(collectionId, ids); collectionItems = backend.store.verifiedCollectionItems(collectionId); busy = false }
+                            }) { Text("↓") }
+                            TextButton(enabled = !busy, onClick = {
+                                scope.launch { busy = true; error = backend.store.removeVerifiedCollectionItem(collectionId, item.projectId); collectionItems = backend.store.verifiedCollectionItems(collectionId); busy = false }
+                            }) { Text("إزالة") }
+                        }
+                    }
+                }
+
+                androidx.compose.material3.HorizontalDivider()
+                Text("Team Management", style = MaterialTheme.typography.titleMedium, color = c.onSurface)
+                teams.forEach { team ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(team.name + " · " + team.slug + " · " + team.role, Modifier.weight(1f), color = c.onSurface, style = MaterialTheme.typography.bodySmall)
+                        TextButton(onClick = { teamId = team.id; scope.launch { teamMembers = backend.store.publisherTeamMembers(team.id); teamAudit = backend.store.publisherTeamAudit(team.id) } }) { Text("إدارة") }
+                    }
+                }
+                OutlinedTextField(teamName, { teamName = it }, Modifier.fillMaxWidth(), label = { Text("اسم الفريق") }, singleLine = true)
+                OutlinedTextField(teamSlug, { teamSlug = it.lowercase() }, Modifier.fillMaxWidth(), label = { Text("Team slug") }, singleLine = true)
+                Button(enabled = !busy && teamName.length >= 2 && teamSlug.length >= 3, onClick = {
+                    busy = true
+                    scope.launch {
+                        error = backend.store.createPublisherTeam(teamName,teamSlug)
+                        busy = false; teams = backend.store.publisherTeams()
+                        if (error == null) { notice = "تم إنشاء الفريق."; teamName = ""; teamSlug = ""; teamId = teams.firstOrNull()?.id.orEmpty() }
+                    }
+                }, modifier = Modifier.fillMaxWidth()) { Text("إنشاء فريق") }
+                OutlinedTextField(teamId, { teamId = it }, Modifier.fillMaxWidth(), label = { Text("Team UUID") }, singleLine = true)
+                if (teamId.isNotBlank()) {
+                    Text("أعضاء الفريق", style = MaterialTheme.typography.titleSmall, color = c.onSurface)
+                    teamMembers.forEach { member ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(member.userId, color = c.onSurface, style = MaterialTheme.typography.bodySmall)
+                                Text(member.role + (member.joinedAt?.let { " · " + it } ?: ""), color = c.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+                            }
+                            if (member.role != "owner") {
+                                TextButton(enabled = !busy, onClick = { scope.launch { busy = true; error = backend.store.setPublisherTeamMemberRole(teamId, member.userId, if (member.role == "admin") "developer" else "admin"); teamMembers = backend.store.publisherTeamMembers(teamId); teamAudit = backend.store.publisherTeamAudit(teamId); busy = false } }) { Text(if (member.role == "admin") "اجعله Developer" else "اجعله Admin") }
+                                TextButton(enabled = !busy, onClick = { scope.launch { busy = true; error = backend.store.removePublisherTeamMember(teamId, member.userId); teamMembers = backend.store.publisherTeamMembers(teamId); teamAudit = backend.store.publisherTeamAudit(teamId); busy = false } }) { Text("إزالة") }
+                            }
+                        }
+                    }
+                    Text("سجل نشاط الفريق", style = MaterialTheme.typography.titleSmall, color = c.onSurface)
+                    teamAudit.forEach { entry -> Text(entry.action + " · " + (entry.actorId ?: "system") + " · " + entry.createdAt, color = c.onSurfaceVariant, style = MaterialTheme.typography.labelSmall) }
+                }
+                OutlinedTextField(inviteUserId, { inviteUserId = it }, Modifier.fillMaxWidth(), label = { Text("User UUID") }, singleLine = true)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedButton(onClick = { inviteRole = "developer" }) { Text(if (inviteRole == "developer") "✓ Developer" else "Developer") }
+                    OutlinedButton(onClick = { inviteRole = "admin" }) { Text(if (inviteRole == "admin") "✓ Admin" else "Admin") }
+                }
+                Button(enabled = !busy && teamId.isNotBlank() && inviteUserId.isNotBlank(), onClick = {
+                    busy = true
+                    scope.launch { error = backend.store.invitePublisherTeamMember(teamId,inviteUserId,inviteRole); busy = false; if (error == null) notice = "تم إرسال الدعوة." }
+                }, modifier = Modifier.fillMaxWidth()) { Text("دعوة عضو") }
+                OutlinedTextField(teamProjectId, { teamProjectId = it }, Modifier.fillMaxWidth(), label = { Text("Project ID للفريق") }, singleLine = true)
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf("read","release","manage").forEach { p -> OutlinedButton(onClick = { teamPermission = p }) { Text(if (teamPermission == p) "✓ " + p else p) } }
+                }
+                Button(enabled = !busy && teamId.isNotBlank() && teamProjectId.isNotBlank(), onClick = {
+                    busy = true
+                    scope.launch {
+                        error = backend.store.setPublisherTeamProject(teamId,teamProjectId,teamPermission)
+                        busy = false
+                        if (error == null) { notice = "تم تحديث صلاحية المشروع."; teamProjectId = "" }
+                    }
+                }, modifier = Modifier.fillMaxWidth()) { Text("ربط مشروع بالفريق") }
+                teamInvitations.filter { it.status == "pending" }.forEach { invitation ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("دعوة فريق: " + invitation.teamId + " · " + invitation.role, Modifier.weight(1f), color = c.onSurface, style = MaterialTheme.typography.bodySmall)
+                        TextButton(onClick = { scope.launch { error = backend.store.respondPublisherTeamInvitation(invitation.id,true); teamInvitations = backend.store.publisherTeamInvitations() } }) { Text("قبول") }
+                        TextButton(onClick = { scope.launch { error = backend.store.respondPublisherTeamInvitation(invitation.id,false); teamInvitations = backend.store.publisherTeamInvitations() } }) { Text("رفض") }
+                    }
+                }
+
+                androidx.compose.material3.HorizontalDivider()
+                Text("GitHub Integration", style = MaterialTheme.typography.titleMedium, color = c.onSurface)
+                Text("اربط حساب GitHub، اختر مستودعًا، واستورد الإصدارات كمسودات تنتظر موافقتك قبل النشر.", color = c.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                Button(enabled = !busy, onClick = {
+                    scope.launch {
+                        busy = true
+                        val url = backend.store.startGitHubAuthorization()
+                        busy = false
+                        if (url != null && url.startsWith("https://github.com/login/oauth/authorize")) {
+                            runCatching { uriHandler.openUri(url) }.onFailure { error = it.message ?: "تعذر فتح GitHub" }
+                            notice = "أكمل تفويض CodeFlash في GitHub ثم ارجع للتطبيق."
+                        } else error = url ?: "تعذر بدء ربط GitHub. تأكد من إعداد أسرار OAuth في Supabase."
+                    }
+                }, modifier = Modifier.fillMaxWidth()) { Text("ربط حساب GitHub") }
+                Button(enabled = !busy, onClick = {
+                    scope.launch { busy = true; githubRepositories = backend.store.githubRepositories(); busy = false
+                        if (githubRepositories.isEmpty()) notice = "لا توجد مستودعات متاحة أو لم يكتمل ربط GitHub بعد."
+                    }
+                }, modifier = Modifier.fillMaxWidth()) { Text("تحميل مستودعات GitHub") }
+                githubRepositories.forEach { repository ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(repository.fullName, color = c.onSurface, style = MaterialTheme.typography.bodySmall)
+                            Text((if (repository.isPrivate) "Private" else "Public") + " · " + repository.defaultBranch, color = c.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+                        }
+                        TextButton(enabled = !busy, onClick = {
+                            scope.launch {
+                                busy = true
+                                error = backend.store.connectGitHubRepository(repository.id, repository.fullName)
+                                githubConnections = backend.store.githubConnections()
+                                busy = false
+                                if (error == null) notice = "تم ربط المستودع."
+                            }
+                        }) { Text("ربط") }
+                    }
+                }
+                Text("المستودعات المرتبطة", style = MaterialTheme.typography.titleSmall, color = c.onSurface)
+                githubConnections.forEach { connection ->
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(connection.repositoryFullName, Modifier.weight(1f), color = c.onSurface, style = MaterialTheme.typography.bodySmall)
+                            TextButton(enabled = !busy, onClick = {
+                                scope.launch {
+                                    busy = true
+                                    error = backend.store.syncGitHubReleases(connection.id)
+                                    githubSnapshots = backend.store.githubReleaseSnapshots(connection.id)
+                                    githubConnectionId = connection.id
+                                    if (error == null) notice = "تم استيراد الإصدارات كمسودات تنتظر مراجعتك."
+                                    busy = false
+                                }
+                            }) { Text("مزامنة Releases") }
+                        }
+                        if (githubConnectionId == connection.id) {
+                            OutlinedTextField(githubStoreItemSlug, { githubStoreItemSlug = it.trim().lowercase() }, Modifier.fillMaxWidth(), label = { Text("Store item slug (مشروعك المنشور)") }, singleLine = true)
+                            OutlinedTextField(githubAssetName, { githubAssetName = it }, Modifier.fillMaxWidth(), label = { Text("اسم ملف ZIP داخل GitHub Release") }, singleLine = true)
+                            githubSnapshots.forEach { snapshot ->
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(snapshot.releaseName.ifBlank { snapshot.tagName }, color = c.onSurface, style = MaterialTheme.typography.bodySmall)
+                                        Text(snapshot.tagName + " · " + snapshot.approvalStatus, color = c.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+                                    }
+                                    if (snapshot.approvalStatus == "pending") {
+                                        TextButton(enabled = !busy, onClick = {
+                                            scope.launch {
+                                                busy = true
+                                                error = backend.store.approveGitHubRelease(connection.id, snapshot.githubReleaseId)
+                                                githubSnapshots = backend.store.githubReleaseSnapshots(connection.id)
+                                                busy = false
+                                            }
+                                        }) { Text("اعتماد الاستيراد") }
+                                    } else if (snapshot.approvalStatus == "approved" && snapshot.preparedVersionId == null) {
+                                        TextButton(enabled = !busy && githubStoreItemSlug.isNotBlank() && githubAssetName.endsWith(".zip", ignoreCase = true), onClick = {
+                                            scope.launch {
+                                                busy = true
+                                                error = backend.store.prepareGitHubStoreSubmission(connection.id, snapshot.githubReleaseId, githubStoreItemSlug, githubAssetName)
+                                                githubSnapshots = backend.store.githubReleaseSnapshots(connection.id)
+                                                if (error == null) notice = "تم إرسال الإصدار إلى قائمة مراجعة المتجر."
+                                                busy = false
+                                            }
+                                        }) { Text("إرسال إصدار ZIP لمراجعة المتجر") }
+                                    } else if (snapshot.preparedVersionId != null) {
+                                        Text("تم إرسال الإصدار للمراجعة · " + snapshot.preparedVersionId.orEmpty().take(8), color = c.primary, style = MaterialTheme.typography.labelSmall)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                OutlinedButton(enabled = !busy, onClick = {
+                    scope.launch { busy = true; error = backend.store.revokeGitHub(); githubConnections = backend.store.githubConnections(); busy = false }
+                }, modifier = Modifier.fillMaxWidth()) { Text("فصل GitHub") }
+
+                androidx.compose.material3.HorizontalDivider()
+                Text("Ownership Protection", style = MaterialTheme.typography.titleMedium, color = c.onSurface)
+                OutlinedTextField(claimProjectId, { claimProjectId = it }, Modifier.fillMaxWidth(), label = { Text("Project ID") }, singleLine = true)
+                OutlinedTextField(claimEvidence, { claimEvidence = it }, Modifier.fillMaxWidth(), label = { Text("أدلة الملكية، رابط بكل سطر") }, minLines = 2)
+                Button(enabled = !busy && claimProjectId.isNotBlank() && claimEvidence.isNotBlank(), onClick = {
+                    busy = true
+                    scope.launch {
+                        error = backend.store.submitPublisherOwnershipClaim(claimProjectId,claimEvidence.lines().map { it.trim() }.filter { it.isNotEmpty() }.distinct())
+                        busy = false; claims = backend.store.publisherOwnershipClaims()
+                        if (error == null) { notice = "تم إرسال المطالبة."; claimProjectId = ""; claimEvidence = "" }
+                    }
+                }, modifier = Modifier.fillMaxWidth()) { Text("إرسال مطالبة ملكية") }
+                claims.forEach { claim -> Text(claim.projectId + " · " + claim.status, color = c.onSurface, style = MaterialTheme.typography.bodySmall) }
+                androidx.compose.material3.HorizontalDivider()
+                Text("Exclusive Posts", style = MaterialTheme.typography.titleMedium, color = c.onSurface)
+                OutlinedTextField(postTitle, { postTitle = it }, Modifier.fillMaxWidth(), label = { Text("العنوان") }, singleLine = true)
+                OutlinedTextField(postBody, { postBody = it }, Modifier.fillMaxWidth(), label = { Text("المحتوى") }, minLines = 2)
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf("followers","team","entitled").forEach { v -> OutlinedButton(onClick = { audience = v }) { Text(if (audience == v) "✓ " + v else v) } }
+                }
+                if (audience == "team") OutlinedTextField(audienceTeamId,{ audienceTeamId = it },Modifier.fillMaxWidth(),label={Text("Team UUID")},singleLine=true)
+                if (audience == "entitled") OutlinedTextField(requiredFeature,{ requiredFeature = it },Modifier.fillMaxWidth(),label={Text("Feature key")},singleLine=true)
+                Button(enabled = !busy && postTitle.isNotBlank() && postBody.isNotBlank(), onClick = {
+                    busy = true
+                    scope.launch {
+                        error = backend.store.savePublisherExclusivePost(null,postTitle,postBody,audience,
+                            requiredFeature.takeIf { audience == "entitled" && it.isNotBlank() },
+                            audienceTeamId.takeIf { audience == "team" && it.isNotBlank() })
+                        busy = false; posts = backend.store.publisherExclusivePosts()
+                        if (error == null) { notice = "تم حفظ المنشور الحصري."; postTitle = ""; postBody = "" }
+                    }
+                }, modifier = Modifier.fillMaxWidth()) { Text("حفظ منشور حصري") }
+                posts.forEach { post ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(post.title + " · " + post.audience, Modifier.weight(1f), color = c.onSurface, style = MaterialTheme.typography.bodySmall)
+                        TextButton(onClick = { scope.launch { error = backend.store.deletePublisherExclusivePost(post.id); posts = backend.store.publisherExclusivePosts() } }) { Text("حذف") }
+                    }
+                }
+                OutlinedButton(onClick = ::refresh, enabled = !loading && !busy, modifier = Modifier.fillMaxWidth()) { Text("تحديث البيانات") }
+            }
+        }
+    }
 }
 
 /**

@@ -451,6 +451,107 @@ data class UiMyProfile(
     val moderationQueue: Int = 0,
 )
 
+
+/** Safe publisher API key metadata; the one-time secret is never included in list DTOs. */
+data class UiPublisherAnalytics(
+    val profileViews: Long = 0, val projectViews: Long = 0,
+    val downloads: Long = 0, val uniqueDownloads: Long? = null,
+)
+
+data class UiPublisherApiKey(
+    val id: String, val name: String, val scopes: List<String>,
+    val lastUsedAt: String? = null, val expiresAt: String? = null,
+    val revokedAt: String? = null, val createdAt: String? = null,
+)
+
+/** Returned only by the create call; UI must display the secret once and discard it. */
+data class UiCreatedPublisherApiKey(
+    val id: String, val secret: String, val name: String,
+    val scopes: List<String>, val expiresAt: String? = null,
+)
+
+data class UiPublisherFeaturedItem(
+    val id: String, val itemType: String, val itemId: String, val position: Int,
+)
+
+data class UiPublisherAnnouncement(
+    val id: String, val title: String, val body: String,
+    val linkUrl: String? = null, val scheduledAt: String? = null,
+    val publishedAt: String? = null, val disabledAt: String? = null,
+)
+
+data class UiVerifiedCollection(
+    val id: String, val title: String, val description: String, val visibility: String,
+)
+
+data class UiPublisherTeamInvitation(
+    val id: String, val teamId: String, val invitedUserId: String,
+    val role: String, val status: String, val createdAt: String,
+)
+
+data class UiPublisherTeam(
+    val id: String, val name: String, val slug: String, val role: String,
+)
+data class UiPublisherTeamMember(val userId: String, val role: String, val invitedBy: String?, val joinedAt: String?)
+data class UiPublisherTeamAuditEntry(val id: String, val actorId: String?, val targetUserId: String?, val action: String, val details: String, val createdAt: String)
+data class UiVerifiedCollectionItem(val projectId: String, val position: Int)
+data class UiGitHubRepository(val id: Long, val fullName: String, val isPrivate: Boolean, val htmlUrl: String, val defaultBranch: String)
+data class UiGitHubConnection(val id: String, val repositoryFullName: String, val status: String, val lastSyncedAt: String?)
+data class UiGitHubReleaseSnapshot(val id: String, val connectionId: String, val githubReleaseId: Long, val tagName: String, val releaseName: String, val htmlUrl: String, val approvalStatus: String, val preparedVersionId: String? = null)
+
+data class UiProjectOwnershipClaim(
+    val id: String, val projectId: String, val status: String,
+    val createdAt: String, val reviewerNote: String? = null,
+    val evidence: List<String> = emptyList(),
+)
+
+data class UiPublisherExclusivePost(
+    val id: String, val title: String, val body: String, val audience: String,
+    val requiredFeature: String? = null, val teamId: String? = null,
+    val publishedAt: String? = null,
+)
+
+/** Premium profile fields owned by the signed-in publisher. */
+data class UiVerifiedPlusProfile(
+    val bannerUrl: String? = null,
+    val themeKey: String = "default",
+    val portfolioSlug: String? = null,
+    val portfolioVisible: Boolean = false,
+    val bio: String? = null,
+    val skills: List<String> = emptyList(),
+    val externalLinks: List<String> = emptyList(),
+)
+
+/** A pending Verified+ identity review item shown to store moderators. */
+data class UiVerificationReviewRequest(
+    val id: String,
+    val userId: String,
+    val requestedRole: String,
+    val evidence: List<String>,
+    val createdAt: String,
+    val handle: String? = null,
+    val displayName: String? = null,
+)
+
+/** One premium capability grant attached to the signed-in publisher. */
+data class UiPublisherEntitlement(
+    val featureKey: String,
+    val grantSource: String,
+    val startsAt: String,
+    val expiresAt: String? = null,
+    val revokedAt: String? = null,
+    /** Internal revocation handle; never shown in the UI. */
+    val id: String = "",
+)
+
+/** Verified+ state for the signed-in account. */
+data class UiVerifiedPlusAccount(
+    val verified: Boolean,
+    val role: String? = null,
+    val requestStatus: String? = null,
+    val entitlements: List<UiPublisherEntitlement> = emptyList(),
+)
+
 // ---- moderation ----
 
 /**

@@ -508,9 +508,14 @@ class IdeServicesBackend(
         manager?.applicationContainer?.getServiceOrNull(STORE_MODERATION_SERVICE)
             ?: dev.ide.store.StoreModerationService.Unsupported
 
+    /** Verified+ account and entitlement transport, authenticated with the same store session. */
+    private val storeVerifiedPlusService: dev.ide.store.VerifiedPlusService =
+        manager?.applicationContainer?.getServiceOrNull(STORE_VERIFIED_PLUS_SERVICE)
+            ?: dev.ide.store.VerifiedPlusService.Unsupported
+
     override val store: StoreService = StoreBackend(
         this, storeCatalogSource, storeAccountService, storeSubmissionService, notificationCenter,
-        storeModerationService, storeReviewService,
+        storeModerationService, storeReviewService, storeVerifiedPlusService,
     )
 
     /** Daily challenges, resolved like the rest of the online ports. */
