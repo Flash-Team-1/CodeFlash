@@ -1,5 +1,5 @@
 # ============================================================================
-# R8 keep rules for the shipping CodeAssist app (`release`, and `profile`, which
+# R8 keep rules for the shipping CodeFlash app (`release`, and `profile`, which
 # inherits it). See the `release` block in build.gradle.kts.
 #
 # The app HOSTS a full on-device toolchain: the Kotlin K2 compiler, the IntelliJ

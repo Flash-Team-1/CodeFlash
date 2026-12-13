@@ -518,7 +518,7 @@ internal class VcsBackend(private val ctx: BackendContext) : VcsService {
             withContext(Dispatchers.IO) {
                 git.clone(url.trim(), target, auth = auth, progress = progressSink()).close()
             }
-            // A repository is not a CodeAssist project. Adopt whatever landed so it is listable and openable,
+            // A repository is not a CodeFlash project. Adopt whatever landed so it is listable and openable,
             // and report what it turned out to be: a clone that no build system recognizes is a real outcome
             // the screen has to say out loud, not a silent one the user discovers via an empty picker.
             val kind = withContext(Dispatchers.IO) {
@@ -898,7 +898,7 @@ internal class VcsBackend(private val ctx: BackendContext) : VcsService {
         const val VCS_DIR = "vcs"
         const val SHORT_ID = 7
 
-        /** What a CodeAssist project should not track: build output, IDE metadata, and signing material. */
+        /** What a CodeFlash project should not track: build output, IDE metadata, and signing material. */
         val DEFAULT_IGNORES = listOf(
             "build/",
             ".platform/",

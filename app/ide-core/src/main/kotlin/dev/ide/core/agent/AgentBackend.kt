@@ -97,7 +97,7 @@ internal class AgentBackend(private val ctx: BackendContext) : AgentService {
 
     private val transport = OkHttpLlmTransport()
     /**
-     * CodeAssist Free AI, when the launcher wired it (a Supabase config and sign-in exist). Resolved like the store
+     * CodeFlash Free AI, when the launcher wired it (a Supabase config and sign-in exist). Resolved like the store
      * ports; absent on desktop builds without Supabase and in tests, where the provider list is BYO-key only.
      */
     private val freeAiCredits: dev.ide.store.AiCreditsService =
@@ -122,7 +122,7 @@ internal class AgentBackend(private val ctx: BackendContext) : AgentService {
 
     /**
      * Once per install, move a user whose selected provider cannot work (no key, or a gateway with no URL) onto
-     * CodeAssist Free AI. A user with a working key keeps their provider; a user who never picked one already
+     * CodeFlash Free AI. A user with a working key keeps their provider; a user who never picked one already
      * lands on the free tier, because it is first in [registry]. Recorded as done whatever the outcome, so a later
      * deliberate choice of a keyless provider (to paste a key into it) is never undone.
      */
@@ -1004,7 +1004,7 @@ internal class AgentBackend(private val ctx: BackendContext) : AgentService {
             appendError(
                 when (cfg.selectedId) {
                     GATEWAY -> "Add the gateway's base URL to use the agent. Tap the key icon to manage providers."
-                    FREE_AI -> "Sign in to use CodeAssist Free AI. Tap the key icon, then sign in with GitHub or Google."
+                    FREE_AI -> "Sign in to use CodeFlash Free AI. Tap the key icon, then sign in with GitHub or Google."
                     else -> "Add an API key to use the agent. Tap the key icon to manage providers."
                 },
             )
@@ -1676,14 +1676,14 @@ internal class AgentBackend(private val ctx: BackendContext) : AgentService {
 
         private const val INIT_PROMPT = "Explore this project and write an AGENTS.md file at the project root " +
             "for future AI sessions. Cover: what the project is, its modules and layout, how to build and run " +
-            "it in CodeAssist, the coding conventions you observe (language, style, architecture), and anything " +
+            "it in CodeFlash, the coding conventions you observe (language, style, architecture), and anything " +
             "non-obvious a newcomer would trip over. Keep it concise and factual; if an AGENTS.md already " +
             "exists, improve it rather than replacing what is still accurate."
 
         const val AI_PAGE = "ai"
         const val MODE_PREF = "agent.permissionMode"
         const val GATEWAY = "gateway"
-        /** CodeAssist Free AI ([CodeAssistFreeProvider]). */
+        /** CodeFlash Free AI ([CodeAssistFreeProvider]). */
         const val FREE_AI = CodeAssistFreeProvider.ID
         /** Stands in for the free tier's key; the provider ignores it and sends the session's access token. */
         private const val FREE_AI_SESSION_KEY = "codeassist-session"

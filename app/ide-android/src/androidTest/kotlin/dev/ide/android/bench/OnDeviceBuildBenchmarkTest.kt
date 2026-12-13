@@ -568,7 +568,7 @@ class OnDeviceBuildBenchmarkTest {
     /**
      * The headline "run a real Gradle Compose sample on device" case: takes a **Gradle project** pushed to
      * the app's external files dir (`-e gradleSrc <dir>`, default `jetsnack-src`), converts it to a native
-     * CodeAssist project with the tolerant Gradle importer ([GradleImport]), resolves its declared dependency
+     * CodeFlash project with the tolerant Gradle importer ([GradleImport]), resolves its declared dependency
      * graph (incl. the Compose BOM) from the network on-device, and assembles a debug APK ON ART — the same
      * in-process toolchain the app uses (bundled `android.jar` + native aapt2, in-process/forked D8, the K2
      * compiler + bundled Compose plugin). This is how a checked-out sample like android/compose-samples'

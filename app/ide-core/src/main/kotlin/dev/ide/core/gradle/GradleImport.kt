@@ -1047,7 +1047,7 @@ object GradleImport {
     private val UNMODELED_ANDROID = listOf("resValue", "abiFilters")
 
     /**
-     * Gradle plugins that generate code at build time which CodeAssist does not run. The project still imports
+     * Gradle plugins that generate code at build time which CodeFlash does not run. The project still imports
      * and builds while nothing uses that code (a wizard's starter does not), and then fails with an unresolved
      * reference the moment the user adds a query or a table. Said up front instead.
      */
@@ -1063,7 +1063,7 @@ object GradleImport {
         "de.jensklingenberg.ktorfit" to "Ktorfit (its API implementations)",
     )
 
-    /** Groups of the KSP processors CodeAssist bundles and runs (see `KspProcessorCatalog`). */
+    /** Groups of the KSP processors CodeFlash bundles and runs (see `KspProcessorCatalog`). */
     private val BUNDLED_KSP_GROUPS = setOf(
         "androidx.room", "androidx.room3", "com.squareup.moshi", "com.google.dagger", "com.github.bumptech.glide",
     )
@@ -1076,7 +1076,7 @@ object GradleImport {
         notes: MutableList<String>,
     ) {
         for (what in plugins.mapNotNull { UNRUN_CODEGEN_PLUGINS[it] }.distinct()) {
-            notes.add("$module: uses $what, which CodeAssist does not generate. Code that refers to it will not compile here.")
+            notes.add("$module: uses $what, which CodeFlash does not generate. Code that refers to it will not compile here.")
         }
         // KSP processors, in the two spellings scripts use: `kspAndroid(libs.x)` / `ksp("g:a:v")`, and the
         // multi-target `with(libs.x) { add("kspAndroid", this) }`.
@@ -1089,7 +1089,7 @@ object GradleImport {
             val coordinate = if (ref.startsWith("libs.")) catalog.library(ref.removePrefix("libs."))?.coordinate else ref.trim('"', '\'')
             val group = coordinate?.substringBefore(':') ?: continue
             if (group !in BUNDLED_KSP_GROUPS) notes.add(
-                "$module: the KSP processor ${coordinate.substringBeforeLast(':')} is not bundled with CodeAssist, so the " +
+                "$module: the KSP processor ${coordinate.substringBeforeLast(':')} is not bundled with CodeFlash, so the " +
                     "code it generates will not exist here. Room, Moshi, Hilt and Glide are."
             )
         }
@@ -1464,7 +1464,7 @@ object GradleImport {
 
     private fun readStripped(path: Path): String? = readOrNull(path)?.let { GradleScript.stripComments(it) }
 
-    // --- convert to a native CodeAssist project ---
+    // --- convert to a native CodeFlash project ---
 
     private const val BACKUP_DIR = "gradle-backup"
 
@@ -1514,7 +1514,7 @@ object GradleImport {
             return ConvertOutcome(false, "Conversion failed and was rolled back: ${e.message ?: e.javaClass.simpleName}")
         }
         ExternalProjectMarker.clear(root)
-        return ConvertOutcome(true, "Converted to a CodeAssist project.", canRevert = moved.isNotEmpty())
+        return ConvertOutcome(true, "Converted to a CodeFlash project.", canRevert = moved.isNotEmpty())
     }
 
     /** Restore a converted project: move the backed-up Gradle files back and re-enter compatibility mode. */

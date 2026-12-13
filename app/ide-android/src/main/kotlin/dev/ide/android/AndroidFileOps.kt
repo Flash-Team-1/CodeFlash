@@ -43,7 +43,7 @@ internal class AndroidFileOps(private val activity: ComponentActivity) {
             } else null
             activity.runOnUiThread {
                 if (!built) {
-                    Toast.makeText(activity, "CodeAssist installs only APKs its own build made. Run the app to build it.", Toast.LENGTH_LONG).show()
+                    Toast.makeText(activity, "CodeFlash installs only APKs its own build made. Run the app to build it.", Toast.LENGTH_LONG).show()
                     return@runOnUiThread
                 }
                 runCatching {
@@ -209,7 +209,7 @@ internal class AndroidFileOps(private val activity: ComponentActivity) {
     }.getOrDefault(false)
 
     /**
-     * Open the system Files app on CodeAssist's storage (served by `ProjectsDocumentsProvider`) so the user
+     * Open the system Files app on CodeFlash's storage (served by `ProjectsDocumentsProvider`) so the user
      * can browse/manage there. Best-effort across OEM file managers: first tries to deep-link to [path]'s own
      * directory (a document-URI VIEW — DocumentsUI honors it; our doc ids are absolute paths), then the
      * provider root, then a generic Files launch, and finally explains where to look.
@@ -230,7 +230,7 @@ internal class AndroidFileOps(private val activity: ComponentActivity) {
         if (runCatching { activity.startActivity(viewRoot); true }.getOrDefault(false)) return
         val browse = Intent("android.provider.action.BROWSE", rootUri)
         runCatching { activity.startActivity(browse) }.getOrElse {
-            Toast.makeText(activity, "Open the Files app → CodeAssist to browse your projects", Toast.LENGTH_LONG).show()
+            Toast.makeText(activity, "Open the Files app → CodeFlash to browse your projects", Toast.LENGTH_LONG).show()
         }
     }
 

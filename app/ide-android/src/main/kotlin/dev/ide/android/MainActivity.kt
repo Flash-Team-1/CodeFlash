@@ -594,7 +594,7 @@ open class MainActivity : ComponentActivity() {
         NotificationTargets.take(intent) { target -> target?.let { notificationTarget.value = it } }
 
     /**
-     * Claim [intent] if it is the "Back to CodeAssist" link from the OpenRouter sign-in page. Arriving here already
+     * Claim [intent] if it is the "Back to CodeFlash" link from the OpenRouter sign-in page. Arriving here already
      * brought the app forward, which is all it is for; the URI is cleared so it is never read as a file to open.
      */
     private fun takeAgentReturn(intent: Intent?): Boolean {

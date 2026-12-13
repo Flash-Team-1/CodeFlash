@@ -1368,7 +1368,7 @@ class IdeServices private constructor(
 
         // Ensure the bundled jar is actually on disk AND the `kotlin-stdlib` library points at it. [extractTo]
         // is idempotent — it reuses a present current-version copy and RE-EXTRACTS a missing one — so a
-        // `.platform` that was cleared, or a CodeAssist update that renamed the jar to a new version, heals
+        // `.platform` that was cleared, or a CodeFlash update that renamed the jar to a new version, heals
         // here instead of leaving a persisted classpath entry that dangles ("non-existent location:
         // …/kotlin-stdlib-<v>.jar"). A dangling entry silently drops the stdlib from the compile/dex classpaths
         // (the runtime `NoClassDefFoundError: kotlin/collections/CollectionsKt`); previously the library was
@@ -2171,7 +2171,7 @@ class IdeServices private constructor(
             projectPrefsDirty = false
             projectSettingsCache?.let { java.util.Properties().apply { putAll(it) } }
         } ?: return@synchronized
-        storeProps(projectSettingsFile, snapshot, "CodeAssist project settings")
+        storeProps(projectSettingsFile, snapshot, "CodeFlash project settings")
         synchronized(projectSettingsLock) { projectSettingsStamp = fileStamp(projectSettingsFile) }
     }
 
@@ -2278,7 +2278,7 @@ class IdeServices private constructor(
         for ((id, sev) in profile.severityOverrides) if (id !in profile.disabled) props.setProperty(
             id.value, sev.name
         )
-        storeProps(inspectionsFile, props, "CodeAssist inspection profile")
+        storeProps(inspectionsFile, props, "CodeFlash inspection profile")
     }
 
     private fun loadInspectionProfile(): AnalysisProfile {
@@ -2483,7 +2483,7 @@ class IdeServices private constructor(
         return projectSync.sync(SyncReason.MANUAL, recreate = changed)
     }
 
-    /** Convert this compatibility-mode project to a native CodeAssist project (see [GradleImport.convertToNative]).
+    /** Convert this compatibility-mode project to a native CodeFlash project (see [GradleImport.convertToNative]).
      *  Pure disk operation — the model is already the source of truth, so nothing needs re-resolving. */
     internal fun convertToNative(): GradleImport.ConvertOutcome = GradleImport.convertToNative(workspaceRoot)
 

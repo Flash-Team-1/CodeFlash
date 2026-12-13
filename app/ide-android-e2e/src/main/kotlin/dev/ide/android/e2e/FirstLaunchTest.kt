@@ -22,6 +22,6 @@ class FirstLaunchTest : E2eTest() {
         if (seen.isEmpty()) failWithScreen("a fresh install showed no first-run sheet at all")
     }
 
-    private fun noSheetUp() = listOf("A new build system", "A real IDE. On your phone.", "Help improve CodeAssist")
+    private fun noSheetUp() = listOf("A new build system", "A real IDE. On your phone.", "Help improve CodeFlash")
         .none { findNow(it) != null }
 }

@@ -427,7 +427,7 @@ internal class LearnBackend(
     )
 
     private fun workspaceSpec(language: String): WorkspaceSpec = when (language) {
-        // Hands-on CodeAssist lessons: their own practice projects, separate from the coding lessons', so a
+        // Hands-on CodeFlash lessons: their own practice projects, separate from the coding lessons', so a
         // tour's files (a Gson import, a renamed function) never leak into an exercise.
         "ide-kotlin" -> WorkspaceSpec("tour-kotlin", "kotlin-console", emptyMap(), "app/src/main/kotlin", "Main.kt")
         "ide-android" -> WorkspaceSpec(

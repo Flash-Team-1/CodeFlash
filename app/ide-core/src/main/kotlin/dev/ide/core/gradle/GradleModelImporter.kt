@@ -44,7 +44,7 @@ import kotlin.io.path.readText
  * what Gradle itself resolved after evaluating those scripts, so a build that assigns `projectDir` from a
  * map, spreads `include(...)` across many lines, resolves versions through a catalog, or names its
  * dependencies through plugin DSL accessors (`compose.material3`) arrives exactly as configured. That is
- * what makes CodeAssist's own repository importable, and it works for any Gradle project willing to run one
+ * what makes CodeFlash's own repository importable, and it works for any Gradle project willing to run one
  * task. The dump is detected with a higher confidence than a bare settings script, so a project carrying one
  * is imported from it rather than re-parsed.
  *
@@ -85,7 +85,7 @@ class GradleModelImporter : ProjectImporter {
         if (version > DUMP_VERSION) {
             return SyncOutcome.failed(
                 "$DUMP_PATH is version $version, newer than this build understands ($DUMP_VERSION). " +
-                    "Update CodeAssist, or re-run generateNativeModel with a matching version."
+                    "Update CodeFlash, or re-run generateNativeModel with a matching version."
             )
         }
 
@@ -110,7 +110,7 @@ class GradleModelImporter : ProjectImporter {
         return SyncOutcome(
             ExternalProjectModel(
                 name = root["name"] as? String ?: request.root.fileName?.toString() ?: "project",
-                // The model this produces is native from here on: CodeAssist's own pipelines build it, and
+                // The model this produces is native from here on: CodeFlash's own pipelines build it, and
                 // the workspace it writes is the source of truth the IDE edits.
                 buildSystemId = BuildSystemId.NATIVE,
                 modules = modules,
@@ -130,9 +130,9 @@ class GradleModelImporter : ProjectImporter {
             dirRelPath = raw["dir"] as? String ?: name,
             typeId = typeId,
             // Gradle owns `<module>/build`, and this import describes a project Gradle still builds. Putting
-            // CodeAssist's output in its own subtree keeps the two from reading each other's leftovers.
+            // CodeFlash's output in its own subtree keeps the two from reading each other's leftovers.
             // Without it, `build/generated` would hand the Compose Gradle plugin's generated sources to
-            // CodeAssist's compiler as if they were the module's own, and the jar would package Gradle's
+            // CodeFlash's compiler as if they were the module's own, and the jar would package Gradle's
             // classes.
             outputRelPath = OUTPUT_ROOT,
             sourceSets = sourceSets(raw),
@@ -367,7 +367,7 @@ class GradleModelImporter : ProjectImporter {
         private const val DEFAULT_MANIFEST = "src/main/AndroidManifest.xml"
         private const val KMP_MANIFEST = "src/androidMain/AndroidManifest.xml"
 
-        /** Compile output for an imported module: a subtree of `build/` that is CodeAssist's alone. */
+        /** Compile output for an imported module: a subtree of `build/` that is CodeFlash's alone. */
         private const val OUTPUT_ROOT = "build/codeassist/classes"
     }
 }

@@ -61,7 +61,7 @@ private const val MAX_PREVIEW_IMAGE_BYTES = 8L * 1024 * 1024
 internal fun ImportableKind.toUi(): UiProjectFolderKind = when (this) {
     ImportableKind.CODE_ASSIST -> UiProjectFolderKind.CODE_ASSIST
     ImportableKind.EXTERNAL -> UiProjectFolderKind.GRADLE
-    // Nothing to choose: imported as it is, like a CodeAssist workspace (the importer reads it in).
+    // Nothing to choose: imported as it is, like a CodeFlash workspace (the importer reads it in).
     ImportableKind.ADOPTABLE -> UiProjectFolderKind.CODE_ASSIST
     ImportableKind.NONE -> UiProjectFolderKind.UNKNOWN
 }
@@ -433,7 +433,7 @@ internal class ProjectBackend(
         return withContext(Dispatchers.IO) {
             runCatching {
                 val next = mgr.importProjectFolder(Paths.get(sourceRootPath))
-                    ?: return@runCatching UiProjectResult(false, "That folder isn't a CodeAssist or Gradle project.")
+                    ?: return@runCatching UiProjectResult(false, "That folder isn't a CodeFlash or Gradle project.")
                 ctx.swapEngine(next)
                 UiProjectResult(true, "Imported ${next.projectDisplayName()}", next.workspaceRoot.toString())
             }.getOrElse { e ->
@@ -543,7 +543,7 @@ internal class ProjectBackend(
                     files = preview.entries.map { UiPackagedEntry(it.path, it.size) },
                     compatible = compatible,
                     incompatibleReason = if (compatible) null
-                    else "This package was created by a newer version of CodeAssist. Update to import it.",
+                    else "This package was created by a newer version of CodeFlash. Update to import it.",
                     screenshots = preview.screenshots,
                 )
             }.getOrNull()
@@ -557,7 +557,7 @@ internal class ProjectBackend(
                 val next = mgr.importProject(archivePath, projectName)
                     ?: return@runCatching UiProjectResult(
                         false,
-                        "That file isn't a CodeAssist project package, or it needs a newer version of CodeAssist.",
+                        "That file isn't a CodeFlash project package, or it needs a newer version of CodeFlash.",
                     )
                 ctx.swapEngine(next)
                 UiProjectResult(true, "Imported ${next.projectDisplayName()}", next.workspaceRoot.toString())

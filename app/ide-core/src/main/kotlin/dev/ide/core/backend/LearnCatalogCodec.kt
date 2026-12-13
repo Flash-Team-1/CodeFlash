@@ -77,7 +77,7 @@ internal object LearnCatalogCodec {
     }
 
     /**
-     * The format a lesson needs. 2: a hands-on CodeAssist step (workspace seed files, IDE conditions). A
+     * The format a lesson needs. 2: a hands-on CodeFlash step (workspace seed files, IDE conditions). A
      * format-1 build would show it as a code exercise whose check has nothing in it, so it must skip it.
      */
     fun lessonFormat(lesson: LearnLessonDef): Int =

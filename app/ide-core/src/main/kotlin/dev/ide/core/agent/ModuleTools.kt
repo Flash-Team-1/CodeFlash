@@ -32,7 +32,7 @@ internal object ModuleTools {
 
     /** The system-prompt section that tells the agent these exist and when a reload is needed. */
     val PROMPT = """
-        Modules: a project is made of modules, each a directory with a module.toml that CodeAssist owns.
+        Modules: a project is made of modules, each a directory with a module.toml that CodeFlash owns.
         - To add a module, call list_module_types and then create_module. Do not hand-write a module.toml for a
           new module. Link modules with add_module_dependency, and remove one with remove_module.
         - project_overview lists the modules as the IDE sees them right now.

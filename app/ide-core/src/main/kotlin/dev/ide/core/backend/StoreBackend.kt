@@ -15,6 +15,7 @@ import dev.ide.store.bridge.StoreReviews
 import dev.ide.store.bridge.StoreSearchPaging
 import dev.ide.store.bridge.StoreSubmissions
 import dev.ide.store.bridge.storeIo
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.async
 import dev.ide.store.bridge.StoreUpdates
 import dev.ide.store.bridge.StoreUpdater
@@ -64,6 +65,10 @@ internal class StoreBackend(
         dev.ide.store.StoreModerationService.Unsupported,
     private val reviewService: dev.ide.store.StoreReviewService =
         dev.ide.store.StoreReviewService.Unsupported,
+    private val verifiedPlusService: dev.ide.store.VerifiedPlusService =
+        dev.ide.store.VerifiedPlusService.Unsupported,
+    private val collabService: dev.ide.store.CollabService =
+        dev.ide.store.CollabService.Unsupported,
 ) : StoreService {
 
     private fun templates(): List<ProjectTemplate> =
@@ -607,6 +612,853 @@ internal class StoreBackend(
         manager.setPreferences(stale.associateWith { "" })
     }
 
+    // ---- Verified+ ----
+
+    override fun verifiedPlusAvailable(): Boolean = verifiedPlusService.available()
+
+    override suspend fun myVerifiedPlus(): dev.ide.ui.backend.UiVerifiedPlusAccount? = withContext(storeIo) {
+        when (val result = verifiedPlusService.myAccount()) {
+            is dev.ide.store.StoreResult.Ok -> result.value.let { account ->
+                dev.ide.ui.backend.UiVerifiedPlusAccount(
+                    verified = account.verified,
+                    role = account.role?.wire,
+                    requestStatus = account.requestStatus?.wire,
+                    entitlements = account.entitlements.map { grant ->
+                        dev.ide.ui.backend.UiPublisherEntitlement(
+                            featureKey = grant.featureKey,
+                            grantSource = grant.grantSource,
+                            startsAt = grant.startsAt,
+                            expiresAt = grant.expiresAt,
+                            revokedAt = grant.revokedAt,
+                            id = grant.id,
+                        )
+                    },
+                )
+            }
+            is dev.ide.store.StoreResult.Unavailable -> null
+            is dev.ide.store.StoreResult.Failed -> null
+        }
+    }
+
+
+    // Premium benefits (migration 019): thin mapping over the server-enforced service.
+    private fun <T> premiumError(result: dev.ide.store.StoreResult<T>): String? = when (result) {
+        is dev.ide.store.StoreResult.Ok -> null
+        is dev.ide.store.StoreResult.Unavailable -> result.reason
+        is dev.ide.store.StoreResult.Failed -> result.message
+    }
+
+    override suspend fun syncVerifiedEntitlements(): Int = withContext(storeIo) {
+        when (val r = verifiedPlusService.syncVerifiedEntitlements()) {
+            is dev.ide.store.StoreResult.Ok -> r.value
+            else -> 0
+        }
+    }
+
+    override suspend fun claimMonthlyAiPoints(points: Int): dev.ide.ui.backend.UiPremiumAiGrant? =
+        withContext(storeIo) {
+            when (val r = verifiedPlusService.claimMonthlyAiPoints(points)) {
+                is dev.ide.store.StoreResult.Ok -> dev.ide.ui.backend.UiPremiumAiGrant(
+                    r.value.granted, r.value.points, r.value.period, r.value.credited)
+                else -> null
+            }
+        }
+
+    override suspend fun premiumSyncPut(kind: String, payloadJson: String): String? =
+        withContext(storeIo) { premiumError(verifiedPlusService.premiumSyncPut(kind, payloadJson)) }
+
+    override suspend fun premiumSyncGet(kind: String): dev.ide.ui.backend.UiPremiumSyncBlob? =
+        withContext(storeIo) {
+            when (val r = verifiedPlusService.premiumSyncGet(kind)) {
+                is dev.ide.store.StoreResult.Ok -> r.value?.let {
+                    dev.ide.ui.backend.UiPremiumSyncBlob(it.kind, it.payloadJson, it.updatedAt)
+                }
+                else -> null
+            }
+        }
+
+    override suspend fun setPinnedReply(itemSlug: String, reviewAuthorId: String, body: String, pinned: Boolean): String? =
+        withContext(storeIo) { premiumError(verifiedPlusService.setPinnedReply(itemSlug, reviewAuthorId, body, pinned)) }
+
+    override suspend fun pinnedReplies(itemSlug: String): List<dev.ide.ui.backend.UiPinnedReply> =
+        withContext(storeIo) {
+            when (val r = verifiedPlusService.pinnedReplies(itemSlug)) {
+                is dev.ide.store.StoreResult.Ok -> r.value.map {
+                    dev.ide.ui.backend.UiPinnedReply(it.id, it.itemSlug, it.reviewAuthorId, it.publisherId, it.body, it.pinned, it.updatedAt)
+                }
+                else -> emptyList()
+            }
+        }
+
+    override suspend fun setBetaChannel(itemSlug: String, audience: String, active: Boolean): String? =
+        withContext(storeIo) { premiumError(verifiedPlusService.setBetaChannel(itemSlug, audience, active)) }
+
+    override suspend fun canAccessBeta(publisherId: String, itemSlug: String): Boolean =
+        withContext(storeIo) {
+            when (val r = verifiedPlusService.canAccessBeta(publisherId, itemSlug)) {
+                is dev.ide.store.StoreResult.Ok -> r.value
+                else -> false
+            }
+        }
+
+    override suspend fun createSupportRequest(category: String, subject: String, body: String): String? =
+        withContext(storeIo) { premiumError(verifiedPlusService.createSupportRequest(category, subject, body)) }
+
+    override suspend fun mySupportRequests(): List<dev.ide.ui.backend.UiPremiumSupportRequest> =
+        withContext(storeIo) {
+            when (val r = verifiedPlusService.mySupportRequests()) {
+                is dev.ide.store.StoreResult.Ok -> r.value.map {
+                    dev.ide.ui.backend.UiPremiumSupportRequest(it.id, it.category, it.subject, it.status, it.priority, it.createdAt)
+                }
+                else -> emptyList()
+            }
+        }
+
+    override fun recordPublisherAnalytics(eventType: String, projectId: String?, publisherId: String?) {
+        val fingerprint = storeInstallId() ?: return
+        installWork.launch(storeIo) {
+            runCatching {
+                verifiedPlusService.recordAnalyticsEvent(
+                    eventType, projectId, publisherId, fingerprint,
+                    java.util.UUID.randomUUID().toString(),
+                )
+            }
+        }
+    }
+
+    override suspend fun handleReserved(handle: String): Boolean = withContext(storeIo) {
+        when (val r = verifiedPlusService.handleReserved(handle)) {
+            is dev.ide.store.StoreResult.Ok -> r.value
+            else -> false
+        }
+    }
+
+
+    // Real-time collaborative teams: mapping over the server-enforced collab service.
+    override fun collabAvailable(): Boolean = collabService.available()
+
+    override suspend fun myCollabTeams(): List<dev.ide.ui.backend.UiCollabTeam> = withContext(storeIo) {
+        when (val r = collabService.myTeams()) {
+            is dev.ide.store.StoreResult.Ok -> r.value.map {
+                dev.ide.ui.backend.UiCollabTeam(it.id, it.name, it.slug, it.ownerId, it.myRole.wire, it.memberCount)
+            }
+            else -> emptyList()
+        }
+    }
+
+    override suspend fun createCollabTeam(name: String, slug: String): String? =
+        withContext(storeIo) { premiumError(collabService.createTeam(name, slug)) }
+
+    override suspend fun collabTeamMembers(teamId: String): List<dev.ide.ui.backend.UiCollabMember> =
+        withContext(storeIo) {
+            when (val r = collabService.teamMembers(teamId)) {
+                is dev.ide.store.StoreResult.Ok -> r.value.map {
+                    dev.ide.ui.backend.UiCollabMember(it.userId, it.handle, it.displayName, it.avatarUrl, it.verified, it.role.wire)
+                }
+                else -> emptyList()
+            }
+        }
+
+    override suspend fun inviteCollabMember(teamId: String, handle: String, role: String): String? =
+        withContext(storeIo) {
+            premiumError(collabService.inviteByHandle(teamId, handle, dev.ide.store.CollabRole.fromWire(role)))
+        }
+
+    override suspend fun myCollabInvites(): List<dev.ide.ui.backend.UiCollabInvite> = withContext(storeIo) {
+        when (val r = collabService.myInvites()) {
+            is dev.ide.store.StoreResult.Ok -> r.value.map {
+                dev.ide.ui.backend.UiCollabInvite(it.id, it.teamId, it.teamName, it.role.wire, it.status, it.createdAt)
+            }
+            else -> emptyList()
+        }
+    }
+
+    override suspend fun respondCollabInvite(inviteId: String, accept: Boolean): String? =
+        withContext(storeIo) { premiumError(collabService.respondInvite(inviteId, accept)) }
+
+    override suspend fun setCollabMemberRole(teamId: String, userId: String, role: String): String? =
+        withContext(storeIo) {
+            premiumError(collabService.setMemberRole(teamId, userId, dev.ide.store.CollabRole.fromWire(role)))
+        }
+
+    override suspend fun removeCollabMember(teamId: String, userId: String): String? =
+        withContext(storeIo) { premiumError(collabService.removeMember(teamId, userId)) }
+
+    override suspend fun leaveCollabTeam(teamId: String): String? =
+        withContext(storeIo) { premiumError(collabService.leaveTeam(teamId)) }
+
+    override suspend fun collabTeamProjects(teamId: String): List<dev.ide.ui.backend.UiCollabProject> =
+        withContext(storeIo) {
+            when (val r = collabService.teamProjects(teamId)) {
+                is dev.ide.store.StoreResult.Ok -> r.value.map {
+                    dev.ide.ui.backend.UiCollabProject(it.id, it.teamId, it.name, it.slug)
+                }
+                else -> emptyList()
+            }
+        }
+
+    override suspend fun shareCollabProject(teamId: String, name: String, slug: String?): String? =
+        withContext(storeIo) { premiumError(collabService.shareProject(teamId, name, slug)) }
+
+    override suspend fun collabActivity(teamId: String?, projectId: String?): List<dev.ide.ui.backend.UiCollabActivity> =
+        withContext(storeIo) {
+            when (val r = collabService.activity(teamId, projectId)) {
+                is dev.ide.store.StoreResult.Ok -> r.value.map {
+                    dev.ide.ui.backend.UiCollabActivity(
+                        id = it.id, actorId = it.actorId,
+                        actorLabel = it.actorName ?: it.actorHandle?.let { h -> "@$h" } ?: it.actorId.take(8),
+                        actorAvatarUrl = it.actorAvatarUrl, actorVerified = it.actorVerified,
+                        action = it.action, filePath = it.filePath, detail = it.detail, createdAt = it.createdAt,
+                    )
+                }
+                else -> emptyList()
+            }
+        }
+
+
+    // ---- live collaboration room ----
+    private val collabPresenceState =
+        kotlinx.coroutines.flow.MutableStateFlow<List<dev.ide.ui.backend.UiCollabPresence>>(emptyList())
+    private val collabStateFlow = kotlinx.coroutines.flow.MutableStateFlow("offline")
+    private val collabOpsFlow =
+        kotlinx.coroutines.flow.MutableSharedFlow<dev.ide.ui.backend.UiCollabOp>(extraBufferCapacity = 256)
+    private val collabFileEventsFlow =
+        kotlinx.coroutines.flow.MutableSharedFlow<dev.ide.ui.backend.UiCollabFileEvent>(extraBufferCapacity = 64)
+    @Volatile private var collabSession: dev.ide.store.CollabRealtimeSession? = null
+    @Volatile private var collabProjectId: String? = null
+    private val collabSeenOps = java.util.Collections.synchronizedSet(HashSet<String>())
+    private val collabLamport = java.util.concurrent.atomic.AtomicLong(0)
+    private val collabVersions = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val collabScope = kotlinx.coroutines.CoroutineScope(
+        kotlinx.coroutines.SupervisorJob() + storeIo,
+    )
+
+    override val collabPresence: kotlinx.coroutines.flow.StateFlow<List<dev.ide.ui.backend.UiCollabPresence>>
+        get() = collabPresenceState
+    override val collabConnectionState: kotlinx.coroutines.flow.StateFlow<String>
+        get() = collabStateFlow
+    override val collabOps: kotlinx.coroutines.flow.Flow<dev.ide.ui.backend.UiCollabOp>
+        get() = collabOpsFlow
+    override val collabFileEvents: kotlinx.coroutines.flow.Flow<dev.ide.ui.backend.UiCollabFileEvent>
+        get() = collabFileEventsFlow
+
+    private fun dev.ide.store.CollabPresence.toUi() = dev.ide.ui.backend.UiCollabPresence(
+        userId, handle, displayName, avatarUrl, verified, filePath, cursor,
+        selectionStart, selectionEnd, colorIndex,
+    )
+
+    private fun dev.ide.store.CollabTextOp.toUi() = dev.ide.ui.backend.UiCollabOp(
+        opId, projectId, filePath, authorId, authorHandle, authorName, authorAvatarUrl,
+        authorVerified, baseVersion, version, lamport, rangeStart, rangeEnd, inserted, createdAtMs,
+    )
+
+    override fun collabSelf(): dev.ide.ui.backend.UiCollabPresence? = collabService.myIdentity()?.toUi()
+
+    override fun startCollabSession(projectId: String): Boolean {
+        if (collabProjectId == projectId && collabSession != null) return true
+        stopCollabSession()
+        collabSeenOps.clear()
+        val session = collabService.startRealtime(
+            projectId = projectId,
+            onOp = { op ->
+                // Echo suppression + dedupe: our own ops and reconnect replays never re-apply.
+                if (op.authorId != collabService.myIdentity()?.userId && collabSeenOps.add(op.opId)) {
+                    collabLamport.updateAndGet { maxOf(it, op.lamport) }
+                    if (op.version > 0) collabVersions[op.filePath] = maxOf(collabVersions[op.filePath] ?: 0, op.version)
+                    collabOpsFlow.tryEmit(op.toUi())
+                }
+            },
+            onCursor = { presence ->
+                val selfId = collabService.myIdentity()?.userId
+                if (presence.userId != selfId) {
+                    collabPresenceState.value =
+                        (collabPresenceState.value.filterNot { it.userId == presence.userId } + presence.toUi())
+                }
+            },
+            onPresence = { members ->
+                val selfId = collabService.myIdentity()?.userId
+                collabPresenceState.value = members.filterNot { it.userId == selfId }.map { it.toUi() }
+            },
+            onFileEvent = { event ->
+                if (event.authorId != collabService.myIdentity()?.userId) {
+                    collabFileEventsFlow.tryEmit(
+                        dev.ide.ui.backend.UiCollabFileEvent(
+                            id = event.id, kind = event.kind.wire, filePath = event.filePath,
+                            newPath = event.newPath, authorId = event.authorId,
+                            authorLabel = event.authorName ?: event.authorHandle?.let { "@$it" }
+                                ?: event.authorId.take(8),
+                            authorAvatarUrl = event.authorAvatarUrl,
+                        ),
+                    )
+                }
+            },
+            onState = { state ->
+                collabStateFlow.value = state.name.lowercase()
+                if (state == dev.ide.store.CollabRealtimeState.CONNECTED) {
+                    // Reconnect resync: pull anything missed while offline, per known file.
+                    val pid = collabProjectId ?: return@startRealtime
+                    for ((file, version) in collabVersions) {
+                        collabScope.launch {
+                            val missed = runCatching { collabService.opsSince(pid, file, version) }
+                                .getOrNull()
+                            if (missed is dev.ide.store.StoreResult.Ok) {
+                                for (op in missed.value) {
+                                    if (op.authorId != collabService.myIdentity()?.userId &&
+                                        collabSeenOps.add(op.opId)
+                                    ) {
+                                        collabVersions[file] = maxOf(collabVersions[file] ?: 0, op.version)
+                                        collabOpsFlow.tryEmit(op.toUi())
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+        ) ?: return false
+        collabSession = session
+        collabProjectId = projectId
+        collabStateFlow.value = "connecting"
+        collabService.myIdentity()?.let { session.trackPresence(it) }
+        return true
+    }
+
+    override fun stopCollabSession() {
+        runCatching { collabSession?.close() }
+        collabSession = null
+        collabProjectId = null
+        collabPresenceState.value = emptyList()
+        collabStateFlow.value = "offline"
+    }
+
+    override fun publishCollabOp(filePath: String, rangeStart: Int, rangeEnd: Int, inserted: String) {
+        val projectId = collabProjectId ?: return
+        val self = collabService.myIdentity() ?: return
+        val op = dev.ide.store.CollabTextOp(
+            opId = java.util.UUID.randomUUID().toString(),
+            projectId = projectId,
+            filePath = filePath,
+            authorId = self.userId,
+            authorHandle = self.handle,
+            authorName = self.displayName,
+            authorAvatarUrl = self.avatarUrl,
+            authorVerified = self.verified,
+            baseVersion = collabVersions[filePath] ?: 0,
+            lamport = collabLamport.incrementAndGet(),
+            rangeStart = rangeStart,
+            rangeEnd = rangeEnd,
+            inserted = inserted,
+            createdAtMs = System.currentTimeMillis(),
+        )
+        collabSeenOps.add(op.opId)
+        // Instant for teammates over broadcast; durable (and role-checked) in the op log.
+        collabSession?.sendOp(op)
+        collabScope.launch {
+            val result = runCatching { collabService.appendOp(op) }.getOrNull()
+            if (result is dev.ide.store.StoreResult.Ok) {
+                collabVersions[filePath] = maxOf(collabVersions[filePath] ?: 0, result.value)
+            }
+        }
+    }
+
+    override fun publishCollabCursor(
+        filePath: String?,
+        cursor: Int,
+        selectionStart: Int,
+        selectionEnd: Int,
+    ) {
+        val self = collabService.myIdentity() ?: return
+        val presence = self.copy(
+            filePath = filePath, cursor = cursor,
+            selectionStart = selectionStart, selectionEnd = selectionEnd,
+            onlineAtMs = System.currentTimeMillis(),
+        )
+        collabSession?.sendCursor(presence)
+        collabSession?.trackPresence(presence)
+    }
+
+    override fun publishCollabFileEvent(kind: String, filePath: String, newPath: String?) {
+        val projectId = collabProjectId ?: return
+        val self = collabService.myIdentity() ?: return
+        val event = dev.ide.store.CollabFileEvent(
+            id = java.util.UUID.randomUUID().toString(),
+            projectId = projectId,
+            kind = dev.ide.store.CollabFileEventKind.fromWire(kind),
+            filePath = filePath,
+            newPath = newPath,
+            authorId = self.userId,
+            authorHandle = self.handle,
+            authorName = self.displayName,
+            authorAvatarUrl = self.avatarUrl,
+            createdAtMs = System.currentTimeMillis(),
+        )
+        collabSession?.sendFileEvent(event)
+        collabScope.launch { runCatching { collabService.recordFileEvent(event) } }
+    }
+
+    override suspend fun collabOpsSince(
+        projectId: String,
+        filePath: String,
+        sinceVersion: Long,
+    ): List<dev.ide.ui.backend.UiCollabOp> = withContext(storeIo) {
+        when (val r = collabService.opsSince(projectId, filePath, sinceVersion)) {
+            is dev.ide.store.StoreResult.Ok -> r.value.map { it.toUi() }
+            else -> emptyList()
+        }
+    }
+
+    override suspend fun requestVerifiedPlusVerification(role: String, evidence: List<String>): String? =
+        withContext(storeIo) {
+            val parsedRole = when (role.lowercase()) {
+                "developer" -> dev.ide.store.VerifiedPlusRole.DEVELOPER
+                "publisher" -> dev.ide.store.VerifiedPlusRole.PUBLISHER
+                "studio" -> dev.ide.store.VerifiedPlusRole.STUDIO
+                else -> return@withContext "Choose a valid verification role"
+            }
+            when (val result = verifiedPlusService.requestVerification(parsedRole, evidence)) {
+                is dev.ide.store.StoreResult.Ok -> null
+                is dev.ide.store.StoreResult.Unavailable -> result.reason
+                is dev.ide.store.StoreResult.Failed -> result.message
+            }
+        }
+
+    override suspend fun myVerifiedPlusProfile(): dev.ide.ui.backend.UiVerifiedPlusProfile? =
+        withContext(storeIo) {
+            when (val result = verifiedPlusService.myPremiumProfile()) {
+                is dev.ide.store.StoreResult.Ok -> result.value.let { profile ->
+                    dev.ide.ui.backend.UiVerifiedPlusProfile(
+                        bannerUrl = profile.bannerUrl,
+                        themeKey = profile.themeKey,
+                        portfolioSlug = profile.portfolioSlug,
+                        portfolioVisible = profile.portfolioVisible,
+                        bio = profile.bio,
+                        skills = profile.skills,
+                        externalLinks = profile.externalLinks,
+                    )
+                }
+                is dev.ide.store.StoreResult.Unavailable -> null
+                is dev.ide.store.StoreResult.Failed -> null
+            }
+        }
+
+    override suspend fun publisherPremiumProfile(
+        handle: String,
+    ): dev.ide.ui.backend.UiVerifiedPlusProfile? = withContext(storeIo) {
+        when (val result = verifiedPlusService.publicPremiumProfile(handle)) {
+            is dev.ide.store.StoreResult.Ok -> result.value?.let { profile ->
+                dev.ide.ui.backend.UiVerifiedPlusProfile(
+                    bannerUrl = profile.bannerUrl,
+                    themeKey = profile.themeKey,
+                    portfolioSlug = profile.portfolioSlug,
+                    portfolioVisible = profile.portfolioVisible,
+                    bio = profile.bio,
+                    skills = profile.skills,
+                    externalLinks = profile.externalLinks,
+                )
+            }
+            else -> null
+        }
+    }
+
+    override suspend fun publisherAnnouncementsFor(
+        handle: String,
+    ): List<dev.ide.ui.backend.UiPublisherAnnouncement> = withContext(storeIo) {
+        when (val result = verifiedPlusService.publicAnnouncements(handle)) {
+            is dev.ide.store.StoreResult.Ok -> result.value.map {
+                dev.ide.ui.backend.UiPublisherAnnouncement(
+                    it.id, it.title, it.body, it.linkUrl, it.scheduledAt, it.publishedAt, it.disabledAt,
+                )
+            }
+            else -> emptyList()
+        }
+    }
+
+    override suspend fun saveVerifiedPlusProfile(profile: dev.ide.ui.backend.UiVerifiedPlusProfile): String? =
+        withContext(storeIo) {
+            val model = dev.ide.store.PublisherPremiumProfile(
+                bannerUrl = profile.bannerUrl,
+                themeKey = profile.themeKey,
+                portfolioSlug = profile.portfolioSlug,
+                portfolioVisible = profile.portfolioVisible,
+                bio = profile.bio,
+                skills = profile.skills,
+                externalLinks = profile.externalLinks,
+            )
+            when (val result = verifiedPlusService.savePremiumProfile(model)) {
+                is dev.ide.store.StoreResult.Ok -> null
+                is dev.ide.store.StoreResult.Unavailable -> result.reason
+                is dev.ide.store.StoreResult.Failed -> result.message
+            }
+        }
+
+    override suspend fun adminVerifiedPlusRequests(): List<dev.ide.ui.backend.UiVerificationReviewRequest> =
+        withContext(storeIo) {
+            val directory = when (val directoryResult = moderationState.adminUsers(null, 300)) {
+                is dev.ide.store.StoreResult.Ok -> directoryResult.value.associateBy { it.userId }
+                is dev.ide.store.StoreResult.Unavailable -> emptyMap()
+                is dev.ide.store.StoreResult.Failed -> emptyMap()
+            }
+            when (val result = verifiedPlusService.adminRequests()) {
+                is dev.ide.store.StoreResult.Ok -> result.value.map { request ->
+                    dev.ide.ui.backend.UiVerificationReviewRequest(
+                        id = request.id,
+                        userId = request.userId,
+                        requestedRole = request.requestedRole.wire,
+                        evidence = request.evidence,
+                        createdAt = request.createdAt,
+                        handle = directory[request.userId]?.handle,
+                        displayName = directory[request.userId]?.displayName,
+                    )
+                }
+                is dev.ide.store.StoreResult.Unavailable -> emptyList()
+                is dev.ide.store.StoreResult.Failed -> emptyList()
+            }
+        }
+
+    override suspend fun adminReviewVerifiedPlusRequest(id: String, approved: Boolean, note: String?): String? =
+        withContext(storeIo) {
+            when (val result = verifiedPlusService.adminReviewRequest(id, approved, note)) {
+                is dev.ide.store.StoreResult.Ok -> null
+                is dev.ide.store.StoreResult.Unavailable -> result.reason
+                is dev.ide.store.StoreResult.Failed -> result.message
+            }
+        }
+
+    override suspend fun adminGrantVerifiedPlus(userId: String, featureKey: String, expiresAt: String?): String? =
+        withContext(storeIo) {
+            when (val result = verifiedPlusService.adminGrantEntitlement(userId, featureKey, expiresAt)) {
+                is dev.ide.store.StoreResult.Ok -> null
+                is dev.ide.store.StoreResult.Unavailable -> result.reason
+                is dev.ide.store.StoreResult.Failed -> result.message
+            }
+        }
+
+    override suspend fun adminVerifiedPlusEntitlements(userId: String): List<dev.ide.ui.backend.UiPublisherEntitlement> =
+        withContext(storeIo) {
+            when (val result = verifiedPlusService.adminEntitlements(userId)) {
+                is dev.ide.store.StoreResult.Ok -> result.value.map { grant ->
+                    dev.ide.ui.backend.UiPublisherEntitlement(
+                        featureKey = grant.featureKey,
+                        grantSource = grant.grantSource,
+                        startsAt = grant.startsAt,
+                        expiresAt = grant.expiresAt,
+                        revokedAt = grant.revokedAt,
+                        id = grant.id,
+                    )
+                }
+                is dev.ide.store.StoreResult.Unavailable -> emptyList()
+                is dev.ide.store.StoreResult.Failed -> emptyList()
+            }
+        }
+
+    override suspend fun adminRevokeVerifiedPlus(id: String, note: String?): String? =
+        withContext(storeIo) {
+            when (val result = verifiedPlusService.adminRevokeEntitlement(id, note)) {
+                is dev.ide.store.StoreResult.Ok -> null
+                is dev.ide.store.StoreResult.Unavailable -> result.reason
+                is dev.ide.store.StoreResult.Failed -> result.message
+            }
+        }
+
+
+    override suspend fun publisherAnalytics(): dev.ide.ui.backend.UiPublisherAnalytics? = withContext(storeIo) {
+        when (val r = verifiedPlusService.publisherAnalytics("")) {
+            is dev.ide.store.StoreResult.Ok -> r.value.let {
+                dev.ide.ui.backend.UiPublisherAnalytics(it.profileViews,it.projectViews,it.downloads,it.uniqueDownloads)
+            }
+            else -> null
+        }
+    }
+
+    override suspend fun publisherApiKeys(): List<dev.ide.ui.backend.UiPublisherApiKey> = withContext(storeIo) {
+        when (val r = verifiedPlusService.publisherApiKeys()) {
+            is dev.ide.store.StoreResult.Ok -> r.value.map { dev.ide.ui.backend.UiPublisherApiKey(it.id,it.name,it.scopes,it.lastUsedAt,it.expiresAt,it.revokedAt,it.createdAt) }
+            else -> emptyList()
+        }
+    }
+    override suspend fun createPublisherApiKey(name: String, scopes: List<String>, expiresAt: String?): dev.ide.ui.backend.UiCreatedPublisherApiKey? = withContext(storeIo) {
+        when (val r = verifiedPlusService.createPublisherApiKey(name,scopes,expiresAt)) {
+            is dev.ide.store.StoreResult.Ok -> r.value.let { dev.ide.ui.backend.UiCreatedPublisherApiKey(it.id,it.secret,it.name,it.scopes,it.expiresAt) }
+            else -> null
+        }
+    }
+    override suspend fun revokePublisherApiKey(id: String): String? = withContext(storeIo) {
+        when (val r = verifiedPlusService.revokePublisherApiKey(id)) {
+            is dev.ide.store.StoreResult.Ok -> if (r.value) null else "API key was not active"
+            is dev.ide.store.StoreResult.Unavailable -> r.reason
+            is dev.ide.store.StoreResult.Failed -> r.message
+        }
+    }
+
+    override suspend fun publisherFeaturedItems(): List<dev.ide.ui.backend.UiPublisherFeaturedItem> = withContext(storeIo) {
+        when (val r = verifiedPlusService.featuredItems()) {
+            is dev.ide.store.StoreResult.Ok -> r.value.map { dev.ide.ui.backend.UiPublisherFeaturedItem(it.id,it.itemType,it.itemId,it.position) }
+            else -> emptyList()
+        }
+    }
+    override suspend fun addPublisherFeaturedItem(itemType: String, itemId: String, position: Int): String? = withContext(storeIo) {
+        when (val r = verifiedPlusService.addFeaturedItem(itemType,itemId,position)) {
+            is dev.ide.store.StoreResult.Ok -> null
+            is dev.ide.store.StoreResult.Unavailable -> r.reason
+            is dev.ide.store.StoreResult.Failed -> r.message
+        }
+    }
+    override suspend fun removePublisherFeaturedItem(id: String): String? = withContext(storeIo) {
+        when (val r = verifiedPlusService.removeFeaturedItem(id)) {
+            is dev.ide.store.StoreResult.Ok -> null
+            is dev.ide.store.StoreResult.Unavailable -> r.reason
+            is dev.ide.store.StoreResult.Failed -> r.message
+        }
+    }
+
+    override suspend fun publisherAnnouncements(): List<dev.ide.ui.backend.UiPublisherAnnouncement> = withContext(storeIo) {
+        when (val r = verifiedPlusService.publisherAnnouncements()) {
+            is dev.ide.store.StoreResult.Ok -> r.value.map { dev.ide.ui.backend.UiPublisherAnnouncement(it.id,it.title,it.body,it.linkUrl,it.scheduledAt,it.publishedAt,it.disabledAt) }
+            else -> emptyList()
+        }
+    }
+    override suspend fun savePublisherAnnouncement(id: String?, title: String, body: String, linkUrl: String?, scheduledAt: String?): String? = withContext(storeIo) {
+        when (val r = verifiedPlusService.savePublisherAnnouncement(id,title,body,linkUrl,scheduledAt)) {
+            is dev.ide.store.StoreResult.Ok -> null
+            is dev.ide.store.StoreResult.Unavailable -> r.reason
+            is dev.ide.store.StoreResult.Failed -> r.message
+        }
+    }
+    override suspend fun setPublisherAnnouncementActive(id: String, active: Boolean): String? = withContext(storeIo) {
+        when (val r = verifiedPlusService.setPublisherAnnouncementActive(id,active)) {
+            is dev.ide.store.StoreResult.Ok -> null
+            is dev.ide.store.StoreResult.Unavailable -> r.reason
+            is dev.ide.store.StoreResult.Failed -> r.message
+        }
+    }
+
+    override suspend fun verifiedCollections(): List<dev.ide.ui.backend.UiVerifiedCollection> = withContext(storeIo) {
+        when (val r = verifiedPlusService.verifiedCollections()) {
+            is dev.ide.store.StoreResult.Ok -> r.value.map { dev.ide.ui.backend.UiVerifiedCollection(it.id,it.title,it.description,it.visibility) }
+            else -> emptyList()
+        }
+    }
+    override suspend fun createVerifiedCollection(title: String, description: String, visibility: String): String? = withContext(storeIo) {
+        when (val r = verifiedPlusService.createVerifiedCollection(title,description,visibility)) {
+            is dev.ide.store.StoreResult.Ok -> null
+            is dev.ide.store.StoreResult.Unavailable -> r.reason
+            is dev.ide.store.StoreResult.Failed -> r.message
+        }
+    }
+    override suspend fun deleteVerifiedCollection(id: String): String? = withContext(storeIo) {
+        when (val r = verifiedPlusService.deleteVerifiedCollection(id)) {
+            is dev.ide.store.StoreResult.Ok -> null
+            is dev.ide.store.StoreResult.Unavailable -> r.reason
+            is dev.ide.store.StoreResult.Failed -> r.message
+        }
+    }
+
+    override suspend fun publisherTeams(): List<dev.ide.ui.backend.UiPublisherTeam> = withContext(storeIo) {
+        when (val r = verifiedPlusService.publisherTeams()) {
+            is dev.ide.store.StoreResult.Ok -> r.value.map { dev.ide.ui.backend.UiPublisherTeam(it.id,it.name,it.slug,it.role) }
+            else -> emptyList()
+        }
+    }
+
+    override suspend fun createPublisherTeam(name: String, slug: String): String? = withContext(storeIo) {
+        when (val r = verifiedPlusService.createPublisherTeam(name,slug)) {
+            is dev.ide.store.StoreResult.Ok -> null
+            is dev.ide.store.StoreResult.Unavailable -> r.reason
+            is dev.ide.store.StoreResult.Failed -> r.message
+        }
+    }
+    override suspend fun publisherTeamInvitations(): List<dev.ide.ui.backend.UiPublisherTeamInvitation> = withContext(storeIo) {
+        when (val r = verifiedPlusService.teamInvitations()) {
+            is dev.ide.store.StoreResult.Ok -> r.value.map { dev.ide.ui.backend.UiPublisherTeamInvitation(it.id,it.teamId,it.invitedUserId,it.role,it.status,it.createdAt) }
+            else -> emptyList()
+        }
+    }
+    override suspend fun addVerifiedCollectionItem(collectionId: String, projectId: String, position: Int): String? = withContext(storeIo) {
+        when (val r = verifiedPlusService.addVerifiedCollectionItem(collectionId,projectId,position)) {
+            is dev.ide.store.StoreResult.Ok -> null
+            is dev.ide.store.StoreResult.Unavailable -> r.reason
+            is dev.ide.store.StoreResult.Failed -> r.message
+        }
+    }
+    override suspend fun removeVerifiedCollectionItem(collectionId: String, projectId: String): String? = withContext(storeIo) {
+        when (val r = verifiedPlusService.removeVerifiedCollectionItem(collectionId,projectId)) {
+            is dev.ide.store.StoreResult.Ok -> null
+            is dev.ide.store.StoreResult.Unavailable -> r.reason
+            is dev.ide.store.StoreResult.Failed -> r.message
+        }
+    }
+    override suspend fun adminPublisherOwnershipClaims(): List<dev.ide.ui.backend.UiProjectOwnershipClaim> = withContext(storeIo) {
+        when (val r = verifiedPlusService.adminOwnershipClaims()) {
+            is dev.ide.store.StoreResult.Ok -> r.value.map { dev.ide.ui.backend.UiProjectOwnershipClaim(it.id,it.projectId,it.status,it.createdAt,it.reviewerNote,it.evidence) }
+            else -> emptyList()
+        }
+    }
+
+    override suspend fun invitePublisherTeamMember(teamId: String, userId: String, role: String): String? = withContext(storeIo) {
+        when (val r = verifiedPlusService.inviteTeamMember(teamId,userId,role)) {
+            is dev.ide.store.StoreResult.Ok -> null
+            is dev.ide.store.StoreResult.Unavailable -> r.reason
+            is dev.ide.store.StoreResult.Failed -> r.message
+        }
+    }
+    override suspend fun respondPublisherTeamInvitation(invitationId: String, accept: Boolean): String? = withContext(storeIo) {
+        when (val r = verifiedPlusService.respondTeamInvitation(invitationId,accept)) {
+            is dev.ide.store.StoreResult.Ok -> if (r.value) null else "Invitation was not updated"
+            is dev.ide.store.StoreResult.Unavailable -> r.reason
+            is dev.ide.store.StoreResult.Failed -> r.message
+        }
+    }
+    override suspend fun removePublisherTeamMember(teamId: String, userId: String): String? = withContext(storeIo) {
+        when (val r = verifiedPlusService.removeTeamMember(teamId,userId)) {
+            is dev.ide.store.StoreResult.Ok -> if (r.value) null else "Team member was not removed"
+            is dev.ide.store.StoreResult.Unavailable -> r.reason
+            is dev.ide.store.StoreResult.Failed -> r.message
+        }
+    }
+    override suspend fun setPublisherTeamProject(teamId: String, projectId: String, permission: String): String? = withContext(storeIo) {
+        when (val r = verifiedPlusService.setTeamProject(teamId,projectId,permission)) {
+            is dev.ide.store.StoreResult.Ok -> null
+            is dev.ide.store.StoreResult.Unavailable -> r.reason
+            is dev.ide.store.StoreResult.Failed -> r.message
+        }
+    }
+
+    override suspend fun publisherTeamMembers(teamId: String): List<dev.ide.ui.backend.UiPublisherTeamMember> = withContext(storeIo) {
+        when (val r = verifiedPlusService.teamMembers(teamId)) {
+            is dev.ide.store.StoreResult.Ok -> r.value.map { dev.ide.ui.backend.UiPublisherTeamMember(it.userId,it.role,it.invitedBy,it.joinedAt) }
+            else -> emptyList()
+        }
+    }
+    override suspend fun setPublisherTeamMemberRole(teamId: String, userId: String, role: String): String? = withContext(storeIo) {
+        when (val r = verifiedPlusService.setTeamMemberRole(teamId,userId,role)) {
+            is dev.ide.store.StoreResult.Ok -> if (r.value) null else "Team role was not changed"
+            is dev.ide.store.StoreResult.Unavailable -> r.reason
+            is dev.ide.store.StoreResult.Failed -> r.message
+        }
+    }
+    override suspend fun publisherTeamAudit(teamId: String): List<dev.ide.ui.backend.UiPublisherTeamAuditEntry> = withContext(storeIo) {
+        when (val r = verifiedPlusService.teamAudit(teamId)) {
+            is dev.ide.store.StoreResult.Ok -> r.value.map { dev.ide.ui.backend.UiPublisherTeamAuditEntry(it.id,it.actorId,it.targetUserId,it.action,it.details,it.createdAt) }
+            else -> emptyList()
+        }
+    }
+    override suspend fun verifiedCollectionItems(collectionId: String): List<dev.ide.ui.backend.UiVerifiedCollectionItem> = withContext(storeIo) {
+        when (val r = verifiedPlusService.verifiedCollectionItems(collectionId)) {
+            is dev.ide.store.StoreResult.Ok -> r.value.map { dev.ide.ui.backend.UiVerifiedCollectionItem(it.projectId,it.position) }
+            else -> emptyList()
+        }
+    }
+    override suspend fun reorderVerifiedCollectionItems(collectionId: String, projectIds: List<String>): String? = withContext(storeIo) {
+        when (val r = verifiedPlusService.reorderVerifiedCollectionItems(collectionId,projectIds)) {
+            is dev.ide.store.StoreResult.Ok -> if (r.value) null else "Collection order was not updated"
+            is dev.ide.store.StoreResult.Unavailable -> r.reason
+            is dev.ide.store.StoreResult.Failed -> r.message
+        }
+    }
+
+    override suspend fun startGitHubAuthorization(): String? = withContext(storeIo) {
+        when (val r = verifiedPlusService.githubStartAuthorization()) {
+            is dev.ide.store.StoreResult.Ok -> r.value
+            is dev.ide.store.StoreResult.Unavailable -> null
+            is dev.ide.store.StoreResult.Failed -> r.message
+        }
+    }
+    override suspend fun githubRepositories(): List<dev.ide.ui.backend.UiGitHubRepository> = withContext(storeIo) {
+        when (val r = verifiedPlusService.githubRepositories()) {
+            is dev.ide.store.StoreResult.Ok -> r.value.map { dev.ide.ui.backend.UiGitHubRepository(it.id,it.fullName,it.isPrivate,it.htmlUrl,it.defaultBranch) }
+            else -> emptyList()
+        }
+    }
+    override suspend fun connectGitHubRepository(repositoryId: Long, fullName: String): String? = withContext(storeIo) {
+        when (val r = verifiedPlusService.githubConnectRepository(repositoryId,fullName)) {
+            is dev.ide.store.StoreResult.Ok -> null
+            is dev.ide.store.StoreResult.Unavailable -> r.reason
+            is dev.ide.store.StoreResult.Failed -> r.message
+        }
+    }
+    override suspend fun githubConnections(): List<dev.ide.ui.backend.UiGitHubConnection> = withContext(storeIo) {
+        when (val r = verifiedPlusService.githubConnections()) {
+            is dev.ide.store.StoreResult.Ok -> r.value.map { dev.ide.ui.backend.UiGitHubConnection(it.id,it.repositoryFullName,it.status,it.lastSyncedAt) }
+            else -> emptyList()
+        }
+    }
+    override suspend fun githubReleaseSnapshots(connectionId: String): List<dev.ide.ui.backend.UiGitHubReleaseSnapshot> = withContext(storeIo) {
+        when (val r = verifiedPlusService.githubReleaseSnapshots(connectionId)) {
+            is dev.ide.store.StoreResult.Ok -> r.value.map { dev.ide.ui.backend.UiGitHubReleaseSnapshot(it.id,it.connectionId,it.githubReleaseId,it.tagName,it.releaseName,it.htmlUrl,it.approvalStatus,it.preparedVersionId) }
+            else -> emptyList()
+        }
+    }
+    override suspend fun syncGitHubReleases(connectionId: String): String? = withContext(storeIo) {
+        when (val r = verifiedPlusService.githubSyncReleases(connectionId)) {
+            is dev.ide.store.StoreResult.Ok -> null
+            is dev.ide.store.StoreResult.Unavailable -> r.reason
+            is dev.ide.store.StoreResult.Failed -> r.message
+        }
+    }
+    override suspend fun approveGitHubRelease(connectionId: String, releaseId: Long): String? = withContext(storeIo) {
+        when (val r = verifiedPlusService.githubApproveRelease(connectionId,releaseId)) {
+            is dev.ide.store.StoreResult.Ok -> null
+            is dev.ide.store.StoreResult.Unavailable -> r.reason
+            is dev.ide.store.StoreResult.Failed -> r.message
+        }
+    }
+    override suspend fun prepareGitHubStoreSubmission(connectionId: String, releaseId: Long, itemSlug: String, assetName: String): String? = withContext(storeIo) {
+        when (val r = verifiedPlusService.githubPrepareStoreSubmission(connectionId,releaseId,itemSlug,assetName)) {
+            is dev.ide.store.StoreResult.Ok -> null
+            is dev.ide.store.StoreResult.Unavailable -> r.reason
+            is dev.ide.store.StoreResult.Failed -> r.message
+        }
+    }
+    override suspend fun revokeGitHub(): String? = withContext(storeIo) {
+        when (val r = verifiedPlusService.githubRevoke()) {
+            is dev.ide.store.StoreResult.Ok -> if (r.value) null else "No GitHub connection was active"
+            is dev.ide.store.StoreResult.Unavailable -> r.reason
+            is dev.ide.store.StoreResult.Failed -> r.message
+        }
+    }
+
+    override suspend fun publisherOwnershipClaims(): List<dev.ide.ui.backend.UiProjectOwnershipClaim> = withContext(storeIo) {
+        when (val r = verifiedPlusService.ownershipClaims()) {
+            is dev.ide.store.StoreResult.Ok -> r.value.map { dev.ide.ui.backend.UiProjectOwnershipClaim(it.id,it.projectId,it.status,it.createdAt,it.reviewerNote,it.evidence) }
+            else -> emptyList()
+        }
+    }
+    override suspend fun submitPublisherOwnershipClaim(projectId: String, evidence: List<String>): String? = withContext(storeIo) {
+        when (val r = verifiedPlusService.submitOwnershipClaim(projectId,evidence)) {
+            is dev.ide.store.StoreResult.Ok -> null
+            is dev.ide.store.StoreResult.Unavailable -> r.reason
+            is dev.ide.store.StoreResult.Failed -> r.message
+        }
+    }
+    override suspend fun reviewPublisherOwnershipClaim(id: String, approved: Boolean, note: String?): String? = withContext(storeIo) {
+        when (val r = verifiedPlusService.reviewOwnershipClaim(id,approved,note)) {
+            is dev.ide.store.StoreResult.Ok -> null
+            is dev.ide.store.StoreResult.Unavailable -> r.reason
+            is dev.ide.store.StoreResult.Failed -> r.message
+        }
+    }
+
+    override suspend fun publisherExclusivePosts(): List<dev.ide.ui.backend.UiPublisherExclusivePost> = withContext(storeIo) {
+        when (val r = verifiedPlusService.exclusivePosts()) {
+            is dev.ide.store.StoreResult.Ok -> r.value.map { dev.ide.ui.backend.UiPublisherExclusivePost(it.id,it.title,it.body,it.audience,it.requiredFeature,it.teamId,it.publishedAt) }
+            else -> emptyList()
+        }
+    }
+    override suspend fun savePublisherExclusivePost(id: String?, title: String, body: String, audience: String, requiredFeature: String?, teamId: String?): String? = withContext(storeIo) {
+        when (val r = verifiedPlusService.saveExclusivePost(id,title,body,audience,requiredFeature,teamId)) {
+            is dev.ide.store.StoreResult.Ok -> null
+            is dev.ide.store.StoreResult.Unavailable -> r.reason
+            is dev.ide.store.StoreResult.Failed -> r.message
+        }
+    }
+    override suspend fun deletePublisherExclusivePost(id: String): String? = withContext(storeIo) {
+        when (val r = verifiedPlusService.deleteExclusivePost(id)) {
+            is dev.ide.store.StoreResult.Ok -> null
+            is dev.ide.store.StoreResult.Unavailable -> r.reason
+            is dev.ide.store.StoreResult.Failed -> r.message
+        }
+    }
+
     // ---- your own profile ----
 
     override suspend fun myProfile(): dev.ide.ui.backend.UiMyProfile? = withContext(storeIo) {
@@ -1004,6 +1856,7 @@ internal class StoreBackend(
         missingPlugins(payload.requiredPlugins).firstOrNull()?.let { missing ->
             return@outlivingCaller UiStoreInstallResult(false, "This project needs the '$missing' plugin. Get it under Plugins, then install.")
         }
+        recordPublisherAnalytics("download", projectId = id)
         installPayload(payload)
     }
 
@@ -1064,7 +1917,7 @@ internal class StoreBackend(
                     // Paths.get, not Path.of: the latter is API 34 and this code ships in the APK, whose
                     // floor is 26, so it would dex clean and throw NoSuchMethodError on most devices.
                     val ok = manager?.adoptProjectInPlace(java.nio.file.Paths.get(dir)) ?: false
-                    if (ok) null else "That download isn't a project CodeAssist can open"
+                    if (ok) null else "That download isn't a project CodeFlash can open"
                 },
                 onProgress = { p -> progressState.value = progressState.value + (p.itemId to p) },
                 // The archive is the base a later update merges the user's edits against.

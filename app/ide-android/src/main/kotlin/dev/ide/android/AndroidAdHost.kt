@@ -273,7 +273,7 @@ class AndroidAdHost(
         FullScreenAdGate.adClosed()
     }
 
-    // Rewarded: the one ad the user asks for, in exchange for CodeAssist Free AI points. Loaded on demand (and the
+    // Rewarded: the one ad the user asks for, in exchange for CodeFlash Free AI points. Loaded on demand (and the
     // next one right after a view, so a second tap is instant), and never tied to the "show ads" toggle: that
     // switch is about ads the user did not ask for. Main thread only, like the interstitial.
     @Volatile private var rewarded: RewardedAd? = null

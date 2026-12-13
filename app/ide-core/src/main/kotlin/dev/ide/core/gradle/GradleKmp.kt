@@ -10,7 +10,7 @@ import kotlin.io.path.writeText
  * Reads a Kotlin Multiplatform module's `kotlin { }` block: which targets it declares, which source sets feed
  * the one target the import models, and the `dependencies { }` blocks of those source sets.
  *
- * A CodeAssist module is one compilation and a KMP module is several, so the import picks ONE target per
+ * A CodeFlash module is one compilation and a KMP module is several, so the import picks ONE target per
  * module and collapses the source sets feeding it (`commonMain`, any intermediate set the platform set
  * `dependsOn`, and the platform set itself) into that compilation. It is the same shape `generateNativeModel`
  * exports (see [GradleModelImporter]), read from the script text instead of from a configured Gradle model.

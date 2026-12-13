@@ -571,7 +571,7 @@ val bundleComposeDrawablesAsset = tasks.register<Copy>("bundleComposeDrawablesAs
 // unconfigured; `requireRealAdsInSignedRelease` below stops such a build from being SIGNED by accident.
 // The App id reaches the manifest through the `admobAppId` placeholder; the unit ids are BuildConfig fields
 // AndroidAdHost reads. One native ad unit serves every placement that has no unit of its own (see below).
-/** The Cloudflare Worker that serves CodeAssist Free AI (see supabase/cloudflare/ai-proxy). */
+/** The Cloudflare Worker that serves CodeFlash Free AI (see supabase/cloudflare/ai-proxy). */
 val DEFAULT_AI_PROXY_URL = "https://jbfzbfwrljsmaflkelfv.supabase.co/functions/v1/smooth-function"
 
 val adsProperties = Properties().apply {
@@ -589,7 +589,7 @@ val testAdmobInterstitialUnitId = "ca-app-pub-3940256099942544/1033173712"
 val realAdmobAppId = adId("ADMOB_APP_ID", testAdmobAppId)
 val realAdmobNativeUnitId = adId("ADMOB_NATIVE_UNIT_ID", testAdmobNativeUnitId)
 val realAdmobInterstitialUnitId = adId("ADMOB_INTERSTITIAL_UNIT_ID", testAdmobInterstitialUnitId)
-// Rewarded ads: the one ad a user asks for, in exchange for CodeAssist Free AI points. Google's TEST rewarded unit
+// Rewarded ads: the one ad a user asks for, in exchange for CodeFlash Free AI points. Google's TEST rewarded unit
 // for non-shipping builds. The real unit's server-side verification callback is the `ai-reward` Supabase function,
 // which is what credits the points; a fork pointing at its own AdMob account must set up the same callback. Left
 // unset it is blank in release, which hides the "watch an ad" button: the test unit never calls that server, so
@@ -681,8 +681,8 @@ android {
         minSdk = 26
         targetSdk = 36
         // versionCode must exceed the last published release (the previous-codebase app reached ~29).
-        versionCode = 176
-        versionName = "3.54.0"
+        versionCode = 177
+        versionName = "3.55.0"
         // connectedAndroidTest harness (the on-device Kotlin-compiler discovery spike).
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -740,7 +740,7 @@ android {
         val judgeUrl = (findProperty("JUDGE_URL") as String?) ?: System.getenv("JUDGE_URL")
             ?: "https://codeassist-judges.vercel.app"
         buildConfigField("String", "JUDGE_URL", "\"$judgeUrl\"")
-        // CodeAssist Free AI's primary proxy (a Cloudflare Worker); the Supabase `ai-proxy` function is its fallback.
+        // CodeFlash Free AI's primary proxy (a Cloudflare Worker); the Supabase `ai-proxy` function is its fallback.
         // Blank uses the Supabase function alone.
         val aiProxyUrl = (findProperty("AI_PROXY_URL") as String?) ?: System.getenv("AI_PROXY_URL") ?: DEFAULT_AI_PROXY_URL
         buildConfigField("String", "AI_PROXY_URL", "\"$aiProxyUrl\"")
@@ -757,7 +757,7 @@ android {
         // AdMob defaults = Google TEST ids. Debug inherits these as-is; `release` overrides to the real ids
         // below, and `profile` (a local perf build) is forced back to test. The App id reaches the manifest
         // via ${admobAppId}; the native ad-unit id is read from BuildConfig by AndroidAdHost.
-        // -PREAL_REWARDED_ADS=true: debug only, for testing the CodeAssist Free AI reward loop end to end. Google's
+        // -PREAL_REWARDED_ADS=true: debug only, for testing the CodeFlash Free AI reward loop end to end. Google's
         // TEST rewarded unit never calls the `ai-reward` server, so with it a watched ad credits nothing. This swaps
         // in the real app id + real rewarded unit (the other units stay Google's test ones). Use it ONLY on an
         // emulator or a device registered as an AdMob test device, which get test ads from the real unit.

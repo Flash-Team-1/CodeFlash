@@ -16,7 +16,7 @@ import java.security.MessageDigest
 class AndroidPluginPackages(private val context: Context) : PluginPackages {
     private val packages: PackageManager get() = context.packageManager
 
-    /** This IDE's own signing certificate, read once: what "signed like CodeAssist" is compared with. */
+    /** This IDE's own signing certificate, read once: what "signed like CodeFlash" is compared with. */
     private val ownSignature: String? by lazy { signatureOf(context.packageName) }
 
     override fun facts(packageName: String): PluginPackageFacts? = runCatching {

@@ -11,8 +11,8 @@ object Interruptions {
     private val sheets = listOf(
         "A new build system" to "Got it",
         "A real IDE. On your phone." to "Skip for now",
-        "Help improve CodeAssist" to "No thanks",
-        "Learn CodeAssist in a few minutes" to "Not now",
+        "Help improve CodeFlash" to "No thanks",
+        "Learn CodeFlash in a few minutes" to "Not now",
         "Show build notifications?" to "Not now",
         "Builds will run in the app" to "Got it",
     )

@@ -9,7 +9,7 @@ import java.security.MessageDigest
 internal object InstalledSigner {
     /**
      * SHA-256 (hex) of [packageName]'s signing certificate, or null when it is not installed or this app cannot
-     * see it. The apps CodeAssist installed, and any with a launcher icon, are visible to it.
+     * see it. The apps CodeFlash installed, and any with a launcher icon, are visible to it.
      */
     fun sha256(context: Context, packageName: String): String? = runCatching {
         val pm = context.packageManager

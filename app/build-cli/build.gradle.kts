@@ -3,7 +3,7 @@ plugins {
     application
 }
 
-// build-cli — the headless launcher: assemble a CodeAssist project from a terminal (or from CI) with the
+// build-cli — the headless launcher: assemble a CodeFlash project from a terminal (or from CI) with the
 // IDE's own build system, no Gradle and no AGP. It is a third host next to :ide-desktop and :ide-android,
 // and the thinnest of the three: argument parsing, a progress transcript, and the GitHub Actions workflow
 // commands. All the work happens in :ide-core's HeadlessEngine, which is the same engine the on-device
@@ -34,7 +34,7 @@ dependencies {
 tasks.jar {
     manifest {
         attributes(
-            "Implementation-Title" to "CodeAssist build CLI",
+            "Implementation-Title" to "CodeFlash build CLI",
             "Implementation-Version" to (providers.gradleProperty("cliVersion").orNull ?: project.version),
         )
     }

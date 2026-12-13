@@ -36,7 +36,7 @@ class CloneForegroundService : Service() {
         val progress = CloneForeground.progress
         if (progress == null) {
             // The work ended between the request and this call. A service started for the foreground must enter it once.
-            enter(CloneForeground.Progress("CodeAssist", "Finished", percent = -1))
+            enter(CloneForeground.Progress("CodeFlash", "Finished", percent = -1))
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             return START_NOT_STICKY
@@ -145,7 +145,7 @@ object CloneForeground {
                 "Shown when a Git task such as a clone finishes while the app is in the background")
             val notification = Notification.Builder(context, DONE_CHANNEL)
                 .setContentTitle("Git task finished")
-                .setContentText("Open CodeAssist to see the result.")
+                .setContentText("Open CodeFlash to see the result.")
                 .setSmallIcon(android.R.drawable.stat_sys_download_done)
                 .setAutoCancel(true)
                 .apply { openAppIntent(context)?.let { setContentIntent(it) } }

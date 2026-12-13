@@ -508,9 +508,18 @@ class IdeServicesBackend(
         manager?.applicationContainer?.getServiceOrNull(STORE_MODERATION_SERVICE)
             ?: dev.ide.store.StoreModerationService.Unsupported
 
+    /** Verified+ account and entitlement transport, authenticated with the same store session. */
+    private val storeVerifiedPlusService: dev.ide.store.VerifiedPlusService =
+        manager?.applicationContainer?.getServiceOrNull(STORE_VERIFIED_PLUS_SERVICE)
+            ?: dev.ide.store.VerifiedPlusService.Unsupported
+
+    private val storeCollabService: dev.ide.store.CollabService =
+        manager?.applicationContainer?.getServiceOrNull(STORE_COLLAB_SERVICE)
+            ?: dev.ide.store.CollabService.Unsupported
+
     override val store: StoreService = StoreBackend(
         this, storeCatalogSource, storeAccountService, storeSubmissionService, notificationCenter,
-        storeModerationService, storeReviewService,
+        storeModerationService, storeReviewService, storeVerifiedPlusService, storeCollabService,
     )
 
     /** Daily challenges, resolved like the rest of the online ports. */
@@ -988,7 +997,7 @@ class IdeServicesBackend(
             val plugin = runCatching { blamePlugin(t.stackTrace.asList(), t) }.getOrNull()
             runCatching { Log.logger("uncaught").warn("Uncaught exception on ${thread.name}", t) } // ring/console only
             // In the plugin's own log too, which its page in Plugins opens: where its author looks.
-            if (plugin != null) runCatching { Log.logger("CodeAssist", plugin.id).error("Uncaught exception on ${thread.name}", t) }
+            if (plugin != null) runCatching { Log.logger("CodeFlash", plugin.id).error("Uncaught exception on ${thread.name}", t) }
             if (!fatal) runCatching {
                 val title = if (plugin != null) "${plugin.name} (plugin) failed" else "Application error"
                 showError(title, t.message ?: t.javaClass.simpleName, stackTraceString(t))
@@ -1096,7 +1105,7 @@ class IdeServicesBackend(
             m.pluginCrashGuard.takeNotice()
         }
         runCatching {
-            Log.logger("CodeAssist", blamed.id).error("${blamed.name} ${blamed.version} crashed $where and was turned off")
+            Log.logger("CodeFlash", blamed.id).error("${blamed.name} ${blamed.version} crashed $where and was turned off")
         }
         runCatching {
             notificationCenter.post(
@@ -1138,8 +1147,8 @@ class IdeServicesBackend(
         }
         if (plugin == null) return
         runCatching {
-            Log.logger("CodeAssist", plugin.id).warn(
-                "Blocked the main thread for ${durationMs} ms; CodeAssist stopped responding meanwhile. " +
+            Log.logger("CodeFlash", plugin.id).warn(
+                "Blocked the main thread for ${durationMs} ms; CodeFlash stopped responding meanwhile. " +
                     "Move this work off the main thread:\n" + frames.take(25).joinToString("\n") { "    at $it" },
             )
         }
@@ -1147,7 +1156,7 @@ class IdeServicesBackend(
         runCatching {
             notificationCenter.post(
                 kind = dev.ide.ui.backend.UiNotificationKind.SYSTEM,
-                title = "${plugin.name} is slowing CodeAssist down",
+                title = "${plugin.name} is slowing CodeFlash down",
                 body = "It froze the app ${if (count == 1) "once" else "$count times"} this session " +
                     "(longest ${(longest + 500) / 1000} s). If it keeps happening, turn it off in Plugins.",
                 target = dev.ide.ui.backend.UiNotificationTarget.Screen(PLUGINS_ROUTE),

@@ -280,7 +280,7 @@ class ApplicationEnvironment(
             val crashedVersion = crashSuspended[d.manifest.id] ?: continue
             if (d.manifest.id in liftedCrashSuspensions || d.manifest.id !in disabledPluginIds) continue
             // Shown after "Did not load:" on the plugin's page, so it reads as the rest of that sentence.
-            failures[d.manifest.id] = "it was turned off after it crashed CodeAssist (version $crashedVersion). " +
+            failures[d.manifest.id] = "it was turned off after it crashed CodeFlash (version $crashedVersion). " +
                 "It turns back on when a new version is installed, or turn it on here to try again."
         }
         savedDisabled = disabledPluginIds - liftedCrashSuspensions
@@ -304,7 +304,7 @@ class ApplicationEnvironment(
         safeModeApplied = safeMode && wouldLoad.isNotEmpty()
         if (safeModeApplied) {
             for (d in wouldLoad) {
-                failures[d.manifest.id] = "CodeAssist started without plugins this time, after closing " +
+                failures[d.manifest.id] = "CodeFlash started without plugins this time, after closing " +
                     "unexpectedly several times in a row. It loads again on the next start."
             }
         }
@@ -623,7 +623,7 @@ class ApplicationEnvironment(
             val id = runCatching { idOf(c.impl) }.getOrNull() ?: continue
             val owner = owners.putIfAbsent(id, c.plugin) ?: continue
             if (owner == c.plugin) continue
-            Log.logger("CodeAssist", c.plugin.value).warn(
+            Log.logger("CodeFlash", c.plugin.value).warn(
                 "The $kind '$id' is not shown: plugin '${owner.value}' already provides one with that id. " +
                     "Give it an id of its own.",
             )

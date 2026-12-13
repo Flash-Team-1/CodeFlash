@@ -516,12 +516,12 @@ internal class AgentConnections(
             relay = LoopbackPages.SIGN_IN.relay,
             done = LoopbackPages.page(
                 "Connected",
-                "CodeAssist can now use this server. You can close this tab.",
+                "CodeFlash can now use this server. You can close this tab.",
                 "<script>if(/Android/i.test(navigator.userAgent)){var a=document.createElement('a');" +
-                    "a.className='btn';a.href='${OpenRouterSignIn.RETURN_LINK}';a.textContent='Back to CodeAssist';" +
+                    "a.className='btn';a.href='${OpenRouterSignIn.RETURN_LINK}';a.textContent='Back to CodeFlash';" +
                     "document.querySelector('main').appendChild(a)}</script>",
             ),
-            failed = LoopbackPages.page("The sign-in did not finish", "Go back to CodeAssist to see why, and try again."),
+            failed = LoopbackPages.page("The sign-in did not finish", "Go back to CodeFlash to see why, and try again."),
         )
 
         private fun McpServerConfig.toUi() = UiMcpServerConfig(

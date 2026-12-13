@@ -27,6 +27,8 @@ import dev.ide.core.STORE_CATALOG_SOURCE
 import dev.ide.core.STORE_MODERATION_SERVICE
 import dev.ide.core.STORE_REVIEW_SERVICE
 import dev.ide.core.STORE_SUBMISSION_SERVICE
+import dev.ide.core.STORE_COLLAB_SERVICE
+import dev.ide.core.STORE_VERIFIED_PLUS_SERVICE
 import dev.ide.core.IdeServicesBackend
 import dev.ide.core.project.ProjectManager
 import dev.ide.core.settings.BuiltInSettingsPages
@@ -199,6 +201,20 @@ object AndroidIde {
         manager.applicationContainer.registerServiceIfAbsent(STORE_SUBMISSION_SERVICE) {
             buildStoreSubmissions(supabaseAccounts)
         }
+        manager.applicationContainer.registerServiceIfAbsent(STORE_VERIFIED_PLUS_SERVICE) {
+            if (supabaseAccounts == null || BuildConfig.SUPABASE_URL.isBlank() || BuildConfig.SUPABASE_KEY.isBlank()) {
+                dev.ide.store.VerifiedPlusService.Unsupported
+            } else {
+                dev.ide.store.impl.SupabaseVerifiedPlusService(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_KEY, supabaseAccounts)
+            }
+        }
+        manager.applicationContainer.registerServiceIfAbsent(STORE_COLLAB_SERVICE) {
+            if (supabaseAccounts == null || BuildConfig.SUPABASE_URL.isBlank() || BuildConfig.SUPABASE_KEY.isBlank()) {
+                dev.ide.store.CollabService.Unsupported
+            } else {
+                dev.ide.store.impl.SupabaseCollabService(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_KEY, supabaseAccounts)
+            }
+        }
         // Reviews: readable signed out, writable signed in, so it takes the account service when there is
         // one and still works without.
         manager.applicationContainer.registerServiceIfAbsent(STORE_REVIEW_SERVICE) {
@@ -234,7 +250,7 @@ object AndroidIde {
                 dev.ide.store.impl.SupabaseLearnService(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_KEY, supabaseAccounts)
             }
         }
-        // CodeAssist Free AI rides on the same session: the proxy takes the user's access token as its key.
+        // CodeFlash Free AI rides on the same session: the proxy takes the user's access token as its key.
         if (supabaseAccounts != null) {
             manager.applicationContainer.registerServiceIfAbsent(dev.ide.core.AI_CREDITS_SERVICE) {
                 dev.ide.store.impl.SupabaseAiCreditsService(
@@ -1231,7 +1247,7 @@ object AndroidIde {
         return File(volume, "Android/data/${context.packageName}/files")
     }
 
-    /** The whole CodeAssist app directory (`<external-files>/codeassist`): projects, the SDK `android.jar`,
+    /** The whole CodeFlash app directory (`<external-files>/codeassist`): projects, the SDK `android.jar`,
      *  the debug keystore, the kotlinc home, shared caches. This is the root surfaced to file managers. */
     /**
      * How long the sandbox's main thread may stay blocked before the sandbox ends itself. Android's input ANR is at
@@ -1266,7 +1282,7 @@ object AndroidIde {
                 val consented = props.getProperty("plugins.consented").orEmpty().split(',').filter { it.isNotBlank() }.toSet()
                 props.setProperty("plugins.consented", (consented + pluginId).sorted().joinToString(","))
             }
-            file.outputStream().use { props.store(it, "CodeAssist plugin sandbox") }
+            file.outputStream().use { props.store(it, "CodeFlash plugin sandbox") }
         }
     }
 

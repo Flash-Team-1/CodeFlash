@@ -9,7 +9,7 @@ import java.nio.file.Path
 import kotlin.system.exitProcess
 
 /**
- * `codeassist` — build a CodeAssist project from a terminal or from CI, with the IDE's own build system.
+ * `codeassist` — build a CodeFlash project from a terminal or from CI, with the IDE's own build system.
  *
  *     codeassist assemble --project . --variant debug
  *     codeassist tasks --project .
@@ -86,11 +86,11 @@ private fun assemble(options: Options): Int {
 }
 
 /**
- * Import a foreign build system's project into a CodeAssist workspace, then report what it can build.
+ * Import a foreign build system's project into a CodeFlash workspace, then report what it can build.
  *
  * The case this exists for is a Gradle repository: run its `generateNativeModel` task (which writes
  * `.platform/gradle-model.json` from the model Gradle actually configured), then `codeassist import`, and
- * the directory is a CodeAssist project every other command accepts. Like `create`, it does not require a
+ * the directory is a CodeFlash project every other command accepts. Like `create`, it does not require a
  * workspace to exist; unlike `create`, it is safe to re-run, which is how a dependency change in the Gradle
  * build reaches the workspace.
  */
@@ -123,7 +123,7 @@ private const val TASK_PREVIEW = 10
 private fun create(options: Options): Int {
     val template = options.template ?: throw UsageError("create needs --template (see `codeassist templates`)")
     if (HeadlessEngine.isWorkspace(options.project)) {
-        throw UsageError("${options.project} already holds a CodeAssist project")
+        throw UsageError("${options.project} already holds a CodeFlash project")
     }
     val name = options.name ?: options.project.fileName?.toString() ?: "Untitled"
     val args = mapOf("name" to name, "packageName" to options.packageName) + options.templateArgs
@@ -159,10 +159,10 @@ private fun openEngine(options: Options): HeadlessEngine {
     if (!HeadlessEngine.isWorkspace(options.project)) {
         val hint = if (Files.exists(options.project.resolve("settings.gradle")) ||
             Files.exists(options.project.resolve("settings.gradle.kts"))
-        ) " It looks like a Gradle project: open it in CodeAssist once (which imports it) and commit the" +
+        ) " It looks like a Gradle project: open it in CodeFlash once (which imports it) and commit the" +
             " .platform directory it writes."
         else ""
-        throw UsageError("${options.project} is not a CodeAssist project (no .platform/workspace.json).$hint")
+        throw UsageError("${options.project} is not a CodeFlash project (no .platform/workspace.json).$hint")
     }
     return HeadlessEngine.open(options.project, options.cacheDir)
 }
@@ -250,8 +250,8 @@ private class Reporter(private val options: Options) {
     private val started = System.currentTimeMillis()
 
     fun start(taskId: String) {
-        println("CodeAssist ${version()} — $taskId in ${options.project}")
-        github.beginLogGroup("CodeAssist build log")
+        println("CodeFlash ${version()} — $taskId in ${options.project}")
+        github.beginLogGroup("CodeFlash build log")
     }
 
     fun logLine(line: dev.ide.ui.backend.BuildLogLine) {
@@ -272,7 +272,7 @@ private class Reporter(private val options: Options) {
                 unresolved.entries.joinToString("; ") { (m, c) -> "$m → ${c.joinToString(", ")}" }
         )
         github.summary(buildString {
-            appendLine("## CodeAssist build: unresolved dependencies")
+            appendLine("## CodeFlash build: unresolved dependencies")
             appendLine()
             unresolved.forEach { (module, coordinates) ->
                 coordinates.forEach { appendLine("- `$module` → `$it`") }
@@ -356,7 +356,7 @@ internal fun version(): String =
     Reporter::class.java.`package`?.implementationVersion ?: "dev"
 
 private val USAGE = """
-    codeassist — build a CodeAssist project with the IDE's own build system.
+    codeassist — build a CodeFlash project with the IDE's own build system.
 
     Usage:
       codeassist [assemble] [options]   Build a variant and report its artifact (the default command)

@@ -4,7 +4,7 @@ import dev.ide.ui.backend.UiExerciseResult
 import dev.ide.ui.backend.UiExerciseVerdict
 
 /**
- * One thing a hands-on CodeAssist lesson checks actually happened in the learner's workspace: a file now has
+ * One thing a hands-on CodeFlash lesson checks actually happened in the learner's workspace: a file now has
  * the import the lightbulb adds, a library is declared, the program ran and printed something, a commit
  * exists. A step passes when every condition holds, and the result lists each one with a tick or a cross,
  * so the learner sees what is left.

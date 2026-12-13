@@ -55,6 +55,12 @@ val STORE_ACCOUNT_SERVICE = ServiceKey<dev.ide.store.StoreAccountService>("platf
  *  browsing needs neither, so a host can wire the catalog without wiring publishing at all. */
 val STORE_SUBMISSION_SERVICE = ServiceKey<dev.ide.store.StoreSubmissionService>("platform.storeSubmissions")
 
+/** Verified+ verification and entitlement reads/writes. Uses the same authenticated account session as publishing. */
+val STORE_VERIFIED_PLUS_SERVICE = ServiceKey<dev.ide.store.VerifiedPlusService>("platform.storeVerifiedPlus")
+
+/** Real-time collaborative teams: membership, shared projects, op log. Same authenticated session. */
+val STORE_COLLAB_SERVICE = ServiceKey<dev.ide.store.CollabService>("platform.storeCollab")
+
 /** Ratings and reviews. Reads are anonymous; writes need the account service, so the launcher builds both. */
 val STORE_REVIEW_SERVICE = ServiceKey<dev.ide.store.StoreReviewService>("platform.storeReviews")
 
@@ -96,7 +102,7 @@ val PLUGIN_PACKAGES = ServiceKey<dev.ide.core.plugins.PluginPackages>("platform.
  *  Registered by the launcher. Absent (tests, unconfigured builds) leaves Learn on its bundled catalog. */
 val LEARN_REMOTE_SERVICE = ServiceKey<dev.ide.store.LearnRemoteService>("platform.learnRemote")
 
-/** CodeAssist Free AI: the points wallet and the proxy's address. Registered by the launcher next to the store
+/** CodeFlash Free AI: the points wallet and the proxy's address. Registered by the launcher next to the store
  *  account service, whose session it borrows. Absent resolves to a service that reports the tier unavailable,
  *  and the agent offers bring-your-own-key providers only. */
 val AI_CREDITS_SERVICE = ServiceKey<dev.ide.store.AiCreditsService>("platform.aiCredits")
