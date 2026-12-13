@@ -171,7 +171,7 @@ fun StoreSearchScreen(
                         label = stringResource(Res.string.ann_audience_verified),
                         selected = state.verifiedOnly,
                         leadingGlyph = CaSymbols.verified,
-                        onClick = { state.setVerifiedOnly(!state.verifiedOnly) },
+                        onClick = { state.updateVerifiedOnly(!state.verifiedOnly) },
                     )
                 }
                 itemsKeyed(state.categories, key = { it.id }) { cat ->
@@ -325,7 +325,7 @@ internal class StoreSearchState(
 
     fun selectCategory(value: String?) { category = value }
 
-    fun setVerifiedOnly(value: Boolean) { verifiedOnly = value }
+    fun updateVerifiedOnly(value: Boolean) { verifiedOnly = value }
 
     /** Read the next page, if there is one and nothing else is already reading it. */
     fun loadMore() {
