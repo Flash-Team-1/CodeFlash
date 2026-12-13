@@ -691,10 +691,11 @@ internal class StoreBackend(
 
     override suspend fun adminVerifiedPlusRequests(): List<dev.ide.ui.backend.UiVerificationReviewRequest> =
         withContext(storeIo) {
-            val directory = runCatching {
-                (moderationState.adminUsers(null, 300) as? dev.ide.store.StoreResult.Ok)?.value.orEmpty()
-                    .associateBy { it.userId }
-            }.getOrDefault(emptyMap())
+            val directory = when (val directoryResult = moderationState.adminUsers(null, 300)) {
+                is dev.ide.store.StoreResult.Ok -> directoryResult.value.associateBy { it.userId }
+                is dev.ide.store.StoreResult.Unavailable -> emptyMap()
+                is dev.ide.store.StoreResult.Failed -> emptyMap()
+            }
             when (val result = verifiedPlusService.adminRequests()) {
                 is dev.ide.store.StoreResult.Ok -> result.value.map { request ->
                     dev.ide.ui.backend.UiVerificationReviewRequest(
