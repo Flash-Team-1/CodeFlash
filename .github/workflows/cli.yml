@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
 
 # Build the headless launcher (:build-cli) and prove it end to end: scaffold a project from a template and
-# assemble a signed APK out of it, on a stock runner, with CodeAssist's own build system. That smoke test is
+# assemble a signed APK out of it, on a stock runner, with CodeFlash's own build system. That smoke test is
 # the contract the `codeassist-build` action depends on — if it goes red, the action is broken for everyone.
 #
 # On a published release the distribution is attached to it as `codeassist-cli.zip`, which is the asset the
