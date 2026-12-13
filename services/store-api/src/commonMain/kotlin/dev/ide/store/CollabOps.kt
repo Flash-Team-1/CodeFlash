@@ -31,7 +31,10 @@ object CollabOps {
      */
     fun transform(op: CollabTextOp, other: CollabTextOp): CollabTextOp {
         if (op.filePath != other.filePath || op.opId == other.opId) return op
-        val opFirst = orderKey(op) < orderKey(other)
+        val a = orderKey(op); val b = orderKey(other)
+        val opFirst = a.first < b.first ||
+            (a.first == b.first && (a.second < b.second ||
+                (a.second == b.second && a.third < b.third)))
         val start = transformPosition(op.rangeStart, other, isStart = true, opFirst = opFirst)
         val end = transformPosition(op.rangeEnd, other, isStart = false, opFirst = opFirst)
         return op.copy(rangeStart = start, rangeEnd = end.coerceAtLeast(start))
