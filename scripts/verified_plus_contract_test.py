@@ -64,7 +64,7 @@ require('cf_get_publisher_analytics_for_api' in (ROOT / "supabase/functions/veri
 api_source = (ROOT / "supabase/functions/verified-plus-api/index.ts").read_text(encoding="utf-8")
 require('from("store_items")' in api_source and '.eq("publisher_id", ownerId)' in api_source, "Projects API must be restricted to the API key owner")
 require('from("store_item_versions")' in api_source and '.eq("store_items.publisher_id", ownerId)' in api_source, "Releases API must be restricted through canonical project ownership")
-require("function pagination" in api_source and "page.has_more" in api_source, "Projects/releases API must use bounded pagination")
+require("function pagination" in api_source and "has_more:" in api_source, "Projects/releases API must use bounded pagination")
 require("storage_path" not in api_source and "signedURL" not in api_source, "Projects/releases API must not expose storage paths or signed URLs")
 require("cf_list_team_members" in kotlin and "cf_set_team_member_role" in kotlin and "cf_get_team_audit" in kotlin, "Team member list, role update and audit RPCs must be wired")
 require("cf_reorder_verified_collection_items" in kotlin and "verifiedCollectionItems" in kotlin, "Collection listing and ordering must be wired")
