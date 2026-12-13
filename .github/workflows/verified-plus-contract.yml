@@ -45,3 +45,5 @@ jobs:
           deno-version: v2.x
       - name: Type-check Edge Functions
         run: deno check supabase/functions/verified-plus-analytics/index.ts supabase/functions/verified-plus-api/index.ts supabase/functions/verified-plus-github/index.ts supabase/functions/verified-plus-maintenance/index.ts
+
+# Re-run after local-db workflow landed on premium.
