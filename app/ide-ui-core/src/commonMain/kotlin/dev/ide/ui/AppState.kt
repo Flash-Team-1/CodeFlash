@@ -520,9 +520,10 @@ class IdeUiState(
             if (collabProjectId == null) return@collect
             // Tree refresh covers created/renamed/deleted/saved by teammates.
             refreshTree()
-            if (event.kind == "renamed" && event.newPath != null) {
+            val renamedTo = event.newPath
+            if (event.kind == "renamed" && renamedTo != null) {
                 val oldAbs = collabAbsolutePath(event.filePath)
-                val newAbs = collabAbsolutePath(event.newPath)
+                val newAbs = collabAbsolutePath(renamedTo)
                 val open = openFiles.firstOrNull { it.path == oldAbs }
                 if (open != null && newAbs != null) {
                     val idx = openFiles.indexOf(open)
