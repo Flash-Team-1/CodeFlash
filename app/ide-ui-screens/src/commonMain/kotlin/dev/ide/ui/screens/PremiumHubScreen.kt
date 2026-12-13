@@ -272,8 +272,6 @@ private val PremiumCatalog = listOf(
     PremiumBenefit("premium_themes", CaSymbols.workspacePremium, Res.string.premium_benefit_premium_themes_title, Res.string.premium_benefit_premium_themes_desc),
 )
 
-/** The subset has no lock glyph; visibility is the closest bundled mark for gated content. */
-private fun CaSymbols.visibility: Char = visibility
 
 // ---- entry card for the You page ----
 
