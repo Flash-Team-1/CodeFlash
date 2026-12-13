@@ -18,7 +18,7 @@ internal actual fun createCollabRealtimeSession(
     onPresence: (List<CollabPresence>) -> Unit,
     onFileEvent: (CollabFileEvent) -> Unit,
     onState: (CollabRealtimeState) -> Unit,
-): CollabRealtimeSession = CollabRealtimeClient(
+): CollabRealtimeSession? = CollabRealtimeClient(
     supabaseUrl = supabaseUrl,
     apiKey = apiKey,
     projectId = projectId,
