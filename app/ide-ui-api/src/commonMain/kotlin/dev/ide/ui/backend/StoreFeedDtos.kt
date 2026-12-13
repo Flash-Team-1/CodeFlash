@@ -529,6 +529,8 @@ data class UiVerificationReviewRequest(
     val requestedRole: String,
     val evidence: List<String>,
     val createdAt: String,
+    val handle: String? = null,
+    val displayName: String? = null,
 )
 
 /** One premium capability grant attached to the signed-in publisher. */

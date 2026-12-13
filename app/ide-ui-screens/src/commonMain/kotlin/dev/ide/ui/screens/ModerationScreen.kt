@@ -520,9 +520,11 @@ private fun VerifiedPlusAdminPanel(
         } else {
             requests.forEach { request ->
                 val user = users.firstOrNull { it.userId == request.userId }
+                val handle = request.handle ?: user?.handle
+                val displayName = request.displayName ?: user?.displayName ?: "حساب CodeFlash"
                 Surface(shape = RoundedCornerShape(18.dp), color = c.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(user?.let { "@${it.handle} · ${it.displayName}" } ?: "حساب CodeFlash", style = MaterialTheme.typography.titleSmall, color = c.onSurface)
+                        Text(if (handle != null) "@${handle} · ${displayName}" else displayName, style = MaterialTheme.typography.titleSmall, color = c.onSurface)
                         Text("نوع التوثيق: ${request.requestedRole.uppercase()}", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
                         request.evidence.forEach { link ->
                             Text(link, style = MaterialTheme.typography.bodySmall, color = c.primary, maxLines = 2, overflow = TextOverflow.Ellipsis)
