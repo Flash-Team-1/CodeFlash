@@ -106,19 +106,19 @@ tools/         أدوات الاختبار
 `regressionTest`، والأرقام دي بتتجدد مع كل إصدار.
 
 <!-- AUTOGEN:benchmarks:START -->
-| المجال | القياس | النتيجة |
+| Area | Metric | Result |
 |---|---|---|
-| **جودة** إكمال Java | recall / top-1 / MRR | **100%** / 75% / 0.88 |
-| **زمن** إكمال Java (لكل ضغطة) | member access / type ref | **4.3 ms** / 2.8 ms |
-| **جودة** فهرس الرموز | recall / top-1 / MRR | **100%** / 90% / 0.95 |
-| **استعلام** فهرس الرموز | prefix / fuzzy | ~4.4 µs / ~56 ns |
+| Java completion **quality** | recall / top-1 / MRR | **100%** / 75% / 0.88 |
+| Java completion **latency** (per keystroke) | member access / type ref | **4.3 ms** / 2.8 ms |
+| Symbol **index** quality | recall / top-1 / MRR | **100%** / 90% / 0.95 |
+| Symbol **index** query | prefix / fuzzy | ~4.4 µs / ~56 ns |
 <!-- AUTOGEN:benchmarks:END -->
 
 الـ recall يعني العنصر المتوقع ظهر في قائمة الإكمال ولا لأ، وtop-1 يعني ظهر أول واحد،
 وMRR متوسط مقلوب الترتيب. الزمن متقاس على جهاز المطوّر، فاعتبره رقمًا تقريبيًا.
 
 <!-- AUTOGEN:tests:START -->
-**2659** اختبار ناجح في **446** مجموعة · 0 فاشل · 8 متخطى (framework / `CI_CORE_ONLY`).
+**2659** tests passing across **446** suites · 0 failing · 8 skipped (framework / `CI_CORE_ONLY`).
 <!-- AUTOGEN:tests:END -->
 
 ## المساهمة
