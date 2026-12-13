@@ -50,6 +50,7 @@ import dev.ide.ui.backend.UiStoreItem
 import dev.ide.ui.components.CircularProgressIndicator
 import dev.ide.ui.components.PillChip
 import dev.ide.ui.generated.resources.Res
+import dev.ide.ui.generated.resources.ann_audience_verified
 import dev.ide.ui.generated.resources.store_no_results
 import dev.ide.ui.generated.resources.store_search_hint
 import dev.ide.ui.generated.resources.store_search_all
