@@ -28,7 +28,7 @@ import java.util.zip.ZipOutputStream
 import kotlin.io.path.readText
 
 /**
- * Writes a native CodeAssist project out as a real Gradle project: the model (`workspace.json` +
+ * Writes a native CodeFlash project out as a real Gradle project: the model (`workspace.json` +
  * `module.toml` + the facets) is rendered into `settings.gradle.kts`, a root build script, and one
  * `build.gradle.kts` per module, and the sources travel alongside them in a zip the user can open in
  * Android Studio or build with `gradle`.
@@ -216,7 +216,7 @@ object GradleProjectExport {
         val compose = kotlin && (features?.compose == true || declared.any(::isComposeArtifact))
         if (compose && features?.compose != true) {
             notes += "Module '${data.name}' declares Compose libraries, so the export applies the Compose " +
-                "compiler plugin. CodeAssist turns it on from the classpath instead of a build flag."
+                "compiler plugin. CodeFlash turns it on from the classpath instead of a build flag."
         }
         Exported(
             data = data,
@@ -695,7 +695,7 @@ object GradleProjectExport {
                     buildConfigFields(type.buildConfigFields)
                     val signing = type.signingConfig
                     if (signing != null) {
-                        line("// Signed with the '${escape(signing)}' keystore in CodeAssist. Add a")
+                        line("// Signed with the '${escape(signing)}' keystore in CodeFlash. Add a")
                         line("// signingConfigs block here and point this build type at it.")
                         notes += "Module '${module.data.name}' signs its '${type.name}' build with the " +
                             "'$signing' keystore, which lives in the app keystore registry rather " +
@@ -745,7 +745,7 @@ object GradleProjectExport {
 
     private fun buildFeaturesBlock(k: Kts, module: Exported, facet: AndroidFacet) {
         val viewBinding = facet.buildFeatures.viewBinding
-        // AGP 8 generates BuildConfig only when asked; CodeAssist always does. Asked for whenever the module
+        // AGP 8 generates BuildConfig only when asked; CodeFlash always does. Asked for whenever the module
         // declares fields or its code uses the class, so the exported build compiles what this one did.
         val buildConfig = facet.buildFeatures.buildConfig && (declaresBuildConfigFields(facet) || referencesBuildConfig(module.dir))
         if (!viewBinding && !module.compose && !buildConfig) return
@@ -929,7 +929,7 @@ object GradleProjectExport {
             // Not a Maven coordinate, so there is nothing to declare: it is a library the IDE resolved to
             // files of its own. Left as a comment on the spot it belongs, and reported.
             val jars = libraries[name]?.classes?.size ?: 0
-            k.line("// $configuration(\"$name\") // no Maven coordinate; ${if (jars > 0) "$jars file(s) in CodeAssist" else "unresolved"}")
+            k.line("// $configuration(\"$name\") // no Maven coordinate; ${if (jars > 0) "$jars file(s) in CodeFlash" else "unresolved"}")
             notes += "Module '${module.data.name}' depends on the library '$name', which has no Maven " +
                 "coordinate to write into a Gradle build file. Add it by hand."
             return
@@ -970,10 +970,10 @@ object GradleProjectExport {
         if (processors.isEmpty()) return
         val named = processors.sorted().joinToString(", ")
         k.line()
-        k.line("// CodeAssist ran these annotation processors from its own bundle: $named.")
+        k.line("// CodeFlash ran these annotation processors from its own bundle: $named.")
         k.line("// For Gradle, apply the com.google.devtools.ksp plugin (a version matching Kotlin")
         k.line("// $KOTLIN_VERSION) and add each processor here, for example ksp(\"androidx.room:room-compiler:…\").")
-        notes += "Module '${module.data.name}' uses the bundled annotation processors ($named). CodeAssist " +
+        notes += "Module '${module.data.name}' uses the bundled annotation processors ($named). CodeFlash " +
             "runs those itself, so no KSP plugin or processor version exists to export. Apply the KSP plugin " +
             "and declare each processor to build them with Gradle."
     }
@@ -1008,7 +1008,7 @@ object GradleProjectExport {
         for (type in facet.buildTypes) {
             if (type.proguardRules.isEmpty()) continue
             val text = buildString {
-                appendLine("# Inline R8 rules from the '${type.name}' build type, written out by CodeAssist.")
+                appendLine("# Inline R8 rules from the '${type.name}' build type, written out by CodeFlash.")
                 for (rule in type.proguardRules) appendLine(rule)
             }
             files[prefixed(dir, extraRulesFile(type))] = text
@@ -1028,7 +1028,7 @@ object GradleProjectExport {
     private fun prefixed(dir: String, rel: String): String = if (dir.isEmpty()) rel else "$dir/$rel"
 
     private fun gradleProperties(modules: List<Exported>, android: Boolean): String = buildString {
-        appendLine("# Generated by CodeAssist.")
+        appendLine("# Generated by CodeFlash.")
         appendLine("org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8")
         appendLine("org.gradle.parallel=true")
         appendLine("org.gradle.caching=true")
@@ -1068,7 +1068,7 @@ object GradleProjectExport {
         buildString {
             appendLine("# ${project.name}")
             appendLine()
-            appendLine("Exported from CodeAssist as a Gradle project. The build files here were generated from")
+            appendLine("Exported from CodeFlash as a Gradle project. The build files here were generated from")
             appendLine("the project model, so they are a faithful starting point rather than a build that was")
             appendLine("ever run: open it in Android Studio (or run `gradle build`) and expect to adjust it.")
             appendLine()
@@ -1079,7 +1079,7 @@ object GradleProjectExport {
             appendLine("- Gradle $GRADLE_VERSION, through the wrapper included here (`./gradlew build`; on Linux or")
             appendLine("  macOS run `chmod +x gradlew` first, since a zip keeps no executable bit)")
             appendLine()
-            appendLine("Kotlin is pinned to the version CodeAssist compiled this project with, so the sources")
+            appendLine("Kotlin is pinned to the version CodeFlash compiled this project with, so the sources")
             appendLine("build the same way there. It is newer than the D8/R8 this AGP bundles, which warns")
             appendLine("about Kotlin metadata it cannot rewrite; raising the AGP version clears that.")
             appendLine()
@@ -1178,7 +1178,7 @@ object GradleProjectExport {
         private var depth = startDepth
 
         fun header() {
-            line("// Generated by CodeAssist from the project model. Review before you rely on it.")
+            line("// Generated by CodeFlash from the project model. Review before you rely on it.")
             line()
         }
 

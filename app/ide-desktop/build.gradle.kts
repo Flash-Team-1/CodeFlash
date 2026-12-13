@@ -89,12 +89,12 @@ val stageAndroidToolchain = tasks.register<Sync>("stageAndroidToolchain") {
 // gates access. An empty URL leaves the store wired but inert (the bundled catalog, no sign-in), which is what a
 // fork with no endpoint of its own should get.
 val supabaseUrl = (findProperty("SUPABASE_URL") as String?) ?: System.getenv("SUPABASE_URL")
-    ?: "https://lqlpkeummmmglikumotx.supabase.co"
+    ?: "https://jbfzbfwrljsmaflkelfv.supabase.co"
 val supabaseKey = (findProperty("SUPABASE_KEY") as String?) ?: System.getenv("SUPABASE_KEY")
-    ?: "sb_publishable_5T14bUAG6fOGz47kwYzG7A_25dj3ap4"
+    ?: "sb_publishable_4CWQfEHk2E1-w4jpHK-rnQ_WG4XwBL7"
 val judgeUrl = (findProperty("JUDGE_URL") as String?) ?: System.getenv("JUDGE_URL")
     ?: "https://codeassist-judge.vercel.app"
-// CodeAssist Free AI's primary proxy (a Cloudflare Worker); blank uses the Supabase `ai-proxy` function alone.
+// CodeFlash Free AI's primary proxy (a Cloudflare Worker); blank uses the Supabase `ai-proxy` function alone.
 val aiProxyUrl = (findProperty("AI_PROXY_URL") as String?) ?: System.getenv("AI_PROXY_URL")
     ?: "https://codeassist-ai-proxy.lucena-tyronscott.workers.dev"
 // The R2 mirror of the public store files; blank reads Supabase Storage (see supabase/functions/r2-mirror).
@@ -162,10 +162,10 @@ compose.desktop {
         mainClass = "dev.ide.desktop.MainKt"
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
-            packageName = "CodeAssist"
+            packageName = "CodeFlash"
             packageVersion = desktopVersion
             description = "Android and Kotlin IDE"
-            vendor = "CodeAssist"
+            vendor = "CodeFlash"
             // The bundled runtime is also the JDK user projects compile and complete against, and kotlinc needs
             // java.management: a runtime trimmed to the modules the IDE itself links fails every Kotlin build.
             modules(*bundledRuntimeModules.toTypedArray())
@@ -176,7 +176,7 @@ compose.desktop {
             }
             windows {
                 iconFile.set(project.file("icons/CodeAssist.ico"))
-                menuGroup = "CodeAssist"
+                menuGroup = "CodeFlash"
                 shortcut = true
                 // Installs into the user's AppData: no administrator prompt, and nothing in the install dir is
                 // written to at runtime anyway.

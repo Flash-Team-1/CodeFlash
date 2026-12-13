@@ -213,6 +213,15 @@ interface EditorService {
     /** The saved versions of [path] kept in local history, newest first. */
     suspend fun localHistory(path: String): List<UiHistoryVersion> = emptyList()
 
+    /**
+     * Record a teammate's version of [path] in local history, attributed to them (avatar +
+     * name under the entry). Bursts from one author coalesce server-side of this call.
+     */
+    fun recordRemoteHistory(
+        path: String, text: String, authorId: String, authorName: String?,
+        authorHandle: String?, authorAvatarUrl: String?, authorVerified: Boolean,
+    ) {}
+
     /** The text of [path]'s local-history version [id], or null when it is gone. */
     suspend fun localHistoryText(path: String, id: Long): String? = null
 
@@ -939,7 +948,7 @@ interface ProjectService {
         UiSyncResult(false, "This project has no multiplatform target to choose.")
 
     /**
-     * Convert the open Gradle compatibility-mode project to a native CodeAssist project: the leftover Gradle
+     * Convert the open Gradle compatibility-mode project to a native CodeFlash project: the leftover Gradle
      * build files are MOVED to a backup folder and the compatibility marker is dropped, so `module.toml`
      * becomes the sole source of truth (Re-sync no longer applies). The model is unchanged — no re-resolve or
      * re-index needed. No-op returning `ok = false` when the project isn't a compatibility-mode import.
@@ -951,14 +960,14 @@ interface ProjectService {
 
     /**
      * What kind of project, if any, the folder at [path] holds — so the picker can ask the questions that
-     * actually apply to it. A CodeAssist workspace is adopted as-is and has no compatibility/convert choice
+     * actually apply to it. A CodeFlash workspace is adopted as-is and has no compatibility/convert choice
      * to make; only a foreign build system does.
      */
     suspend fun inspectProjectFolder(path: String): UiProjectFolderKind = UiProjectFolderKind.UNKNOWN
 
     /**
      * Import the project at [sourceRootPath] into a new workspace under the projects root and open it (bumps
-     * [projectEpoch]). A CodeAssist workspace is copied verbatim; a foreign build system (Gradle today) is
+     * [projectEpoch]). A CodeFlash workspace is copied verbatim; a foreign build system (Gradle today) is
      * read statically and opened in compatibility mode. Returns a failure result when the folder is neither,
      * or when no project manager is available.
      */
@@ -1380,6 +1389,169 @@ interface StoreService {
 
     /** Whether [handle] is free, for the edit form to answer while it is being typed. */
     suspend fun handleAvailable(handle: String): Boolean? = null
+
+    // ---- Verified+ ----
+
+    /** Whether the authenticated Verified+ transport is configured on this host. */
+    fun verifiedPlusAvailable(): Boolean = false
+
+    /** The signed-in account's verification state and premium capabilities. */
+    suspend fun myVerifiedPlus(): UiVerifiedPlusAccount? = null
+
+    suspend fun myVerifiedPlusProfile(): UiVerifiedPlusProfile? = null
+    /** Public premium profile (banner/theme/skills/links) for a publisher handle, if visible. */
+    suspend fun publisherPremiumProfile(handle: String): UiVerifiedPlusProfile? = null
+    /** Published announcements for a publisher handle, newest first. */
+    suspend fun publisherAnnouncementsFor(handle: String): List<UiPublisherAnnouncement> = emptyList()
+
+    /** Save premium profile fields. Null on success, otherwise a user-facing error. */
+    suspend fun saveVerifiedPlusProfile(profile: UiVerifiedPlusProfile): String? =
+        "Premium profile editing is not available in this build"
+
+    /** Submit an identity/role review request. Null on success, otherwise a user-facing error. */
+    suspend fun requestVerifiedPlusVerification(role: String, evidence: List<String>): String? =
+        "Verified+ requests are not available in this build"
+
+    /** Pending requests; only the backend's moderator check can authorize the data. */
+    suspend fun adminVerifiedPlusRequests(): List<UiVerificationReviewRequest> = emptyList()
+
+    suspend fun adminReviewVerifiedPlusRequest(id: String, approved: Boolean, note: String? = null): String? =
+        "Verified+ moderation is not available in this build"
+
+    suspend fun adminGrantVerifiedPlus(userId: String, featureKey: String, expiresAt: String? = null): String? =
+        "Entitlement management is not available in this build"
+
+    suspend fun adminRevokeVerifiedPlus(id: String, note: String? = null): String? =
+        "Entitlement management is not available in this build"
+
+    /** Read a selected publisher’s grants. The backend re-checks moderator privileges. */
+    suspend fun adminVerifiedPlusEntitlements(userId: String): List<UiPublisherEntitlement> = emptyList()
+
+
+    // Publisher Studio tools. Every operation delegates to the authenticated, RLS-protected store service.
+    suspend fun publisherAnalytics(): UiPublisherAnalytics? = null
+    suspend fun publisherApiKeys(): List<UiPublisherApiKey> = emptyList()
+    suspend fun createPublisherApiKey(name: String, scopes: List<String>, expiresAt: String? = null): UiCreatedPublisherApiKey? = null
+    suspend fun revokePublisherApiKey(id: String): String? = "API key management is not available in this build"
+
+    suspend fun publisherFeaturedItems(): List<UiPublisherFeaturedItem> = emptyList()
+    suspend fun addPublisherFeaturedItem(itemType: String, itemId: String, position: Int): String? =
+        "Featured content is not available in this build"
+    suspend fun removePublisherFeaturedItem(id: String): String? =
+        "Featured content is not available in this build"
+
+    suspend fun publisherAnnouncements(): List<UiPublisherAnnouncement> = emptyList()
+    suspend fun savePublisherAnnouncement(id: String?, title: String, body: String, linkUrl: String?, scheduledAt: String?): String? =
+        "Publisher announcements are not available in this build"
+    suspend fun setPublisherAnnouncementActive(id: String, active: Boolean): String? =
+        "Publisher announcements are not available in this build"
+
+    suspend fun verifiedCollections(): List<UiVerifiedCollection> = emptyList()
+    suspend fun createVerifiedCollection(title: String, description: String, visibility: String): String? =
+        "Verified collections are not available in this build"
+    suspend fun deleteVerifiedCollection(id: String): String? =
+        "Verified collections are not available in this build"
+    suspend fun addVerifiedCollectionItem(collectionId: String, projectId: String, position: Int): String? =
+        "Collection items are not available in this build"
+    suspend fun removeVerifiedCollectionItem(collectionId: String, projectId: String): String? =
+        "Collection items are not available in this build"
+
+    suspend fun publisherTeams(): List<UiPublisherTeam> = emptyList()
+    suspend fun createPublisherTeam(name: String, slug: String): String? =
+        "Team creation is not available in this build"
+    suspend fun publisherTeamInvitations(): List<UiPublisherTeamInvitation> = emptyList()
+    suspend fun invitePublisherTeamMember(teamId: String, userId: String, role: String): String? =
+        "Team management is not available in this build"
+    suspend fun respondPublisherTeamInvitation(invitationId: String, accept: Boolean): String? =
+        "Team invitations are not available in this build"
+    suspend fun removePublisherTeamMember(teamId: String, userId: String): String? =
+        "Team management is not available in this build"
+    suspend fun setPublisherTeamProject(teamId: String, projectId: String, permission: String): String? =
+        "Team project management is not available in this build"
+    suspend fun publisherTeamMembers(teamId: String): List<UiPublisherTeamMember> = emptyList()
+    suspend fun setPublisherTeamMemberRole(teamId: String, userId: String, role: String): String? = "Team role management is not available"
+    suspend fun publisherTeamAudit(teamId: String): List<UiPublisherTeamAuditEntry> = emptyList()
+    suspend fun verifiedCollectionItems(collectionId: String): List<UiVerifiedCollectionItem> = emptyList()
+    suspend fun reorderVerifiedCollectionItems(collectionId: String, projectIds: List<String>): String? = "Collection ordering is not available"
+    suspend fun startGitHubAuthorization(): String? = null
+    suspend fun githubRepositories(): List<UiGitHubRepository> = emptyList()
+    suspend fun connectGitHubRepository(repositoryId: Long, fullName: String): String? = "GitHub integration is not available"
+    suspend fun githubConnections(): List<UiGitHubConnection> = emptyList()
+    suspend fun githubReleaseSnapshots(connectionId: String): List<UiGitHubReleaseSnapshot> = emptyList()
+    suspend fun syncGitHubReleases(connectionId: String): String? = "GitHub release sync is not available"
+    suspend fun approveGitHubRelease(connectionId: String, releaseId: Long): String? = "GitHub release approval is not available"
+    suspend fun prepareGitHubStoreSubmission(connectionId: String, releaseId: Long, itemSlug: String, assetName: String): String? = "GitHub Store handoff is not available"
+    suspend fun revokeGitHub(): String? = "GitHub integration is not available"
+
+    suspend fun publisherOwnershipClaims(): List<UiProjectOwnershipClaim> = emptyList()
+    suspend fun adminPublisherOwnershipClaims(): List<UiProjectOwnershipClaim> = emptyList()
+    suspend fun submitPublisherOwnershipClaim(projectId: String, evidence: List<String>): String? =
+        "Ownership claims are not available in this build"
+    suspend fun reviewPublisherOwnershipClaim(id: String, approved: Boolean, note: String? = null): String? =
+        "Ownership claim review is not available in this build"
+
+    suspend fun publisherExclusivePosts(): List<UiPublisherExclusivePost> = emptyList()
+    suspend fun savePublisherExclusivePost(
+        id: String?, title: String, body: String, audience: String,
+        requiredFeature: String? = null, teamId: String? = null,
+    ): String? = "Exclusive posts are not available in this build"
+    suspend fun deletePublisherExclusivePost(id: String): String? =
+        "Exclusive posts are not available in this build"
+
+    // Premium benefits (migration 019). Server-enforced; null error = success.
+    suspend fun syncVerifiedEntitlements(): Int = 0
+    suspend fun claimMonthlyAiPoints(points: Int = 500): UiPremiumAiGrant? = null
+    suspend fun premiumSyncPut(kind: String, payloadJson: String): String? = "Cloud sync is not available in this build"
+    suspend fun premiumSyncGet(kind: String): UiPremiumSyncBlob? = null
+    suspend fun setPinnedReply(itemSlug: String, reviewAuthorId: String, body: String, pinned: Boolean = true): String? =
+        "Pinned replies are not available in this build"
+    suspend fun pinnedReplies(itemSlug: String): List<UiPinnedReply> = emptyList()
+    suspend fun setBetaChannel(itemSlug: String, audience: String, active: Boolean): String? =
+        "Beta channels are not available in this build"
+    suspend fun canAccessBeta(publisherId: String, itemSlug: String): Boolean = false
+    suspend fun createSupportRequest(category: String, subject: String, body: String): String? =
+        "Support requests are not available in this build"
+    suspend fun mySupportRequests(): List<UiPremiumSupportRequest> = emptyList()
+    suspend fun handleReserved(handle: String): Boolean = false
+    /** Fire-and-forget publisher analytics (project_view/download/profile_view). Never blocks UI. */
+    fun recordPublisherAnalytics(eventType: String, projectId: String? = null, publisherId: String? = null) {}
+
+    // Real-time collaborative teams. Server-enforced roles; null error = success.
+    fun collabAvailable(): Boolean = false
+    suspend fun myCollabTeams(): List<UiCollabTeam> = emptyList()
+    suspend fun createCollabTeam(name: String, slug: String): String? = "Collaboration is not available in this build"
+    suspend fun collabTeamMembers(teamId: String): List<UiCollabMember> = emptyList()
+    suspend fun inviteCollabMember(teamId: String, handle: String, role: String): String? =
+        "Collaboration is not available in this build"
+    suspend fun myCollabInvites(): List<UiCollabInvite> = emptyList()
+    suspend fun respondCollabInvite(inviteId: String, accept: Boolean): String? =
+        "Collaboration is not available in this build"
+    suspend fun setCollabMemberRole(teamId: String, userId: String, role: String): String? =
+        "Collaboration is not available in this build"
+    suspend fun removeCollabMember(teamId: String, userId: String): String? =
+        "Collaboration is not available in this build"
+    suspend fun leaveCollabTeam(teamId: String): String? = "Collaboration is not available in this build"
+    suspend fun collabTeamProjects(teamId: String): List<UiCollabProject> = emptyList()
+    suspend fun shareCollabProject(teamId: String, name: String, slug: String?): String? =
+        "Collaboration is not available in this build"
+    suspend fun collabActivity(teamId: String?, projectId: String?): List<UiCollabActivity> = emptyList()
+
+    // Live room for one shared project. Presence/ops are flows so the editor can bind once;
+    // publish calls are fire-and-forget (durable op-log append happens behind them).
+    val collabPresence: StateFlow<List<UiCollabPresence>> get() = MutableStateFlow(emptyList())
+    val collabConnectionState: StateFlow<String> get() = MutableStateFlow("offline")
+    val collabOps: kotlinx.coroutines.flow.Flow<UiCollabOp>
+        get() = kotlinx.coroutines.flow.emptyFlow()
+    val collabFileEvents: kotlinx.coroutines.flow.Flow<UiCollabFileEvent>
+        get() = kotlinx.coroutines.flow.emptyFlow()
+    fun collabSelf(): UiCollabPresence? = null
+    /** Join the room; false when realtime is unavailable on this platform/build or signed out. */
+    fun startCollabSession(projectId: String): Boolean = false
+    fun stopCollabSession() {}
+    fun publishCollabOp(filePath: String, rangeStart: Int, rangeEnd: Int, inserted: String) {}
+    fun publishCollabCursor(filePath: String?, cursor: Int, selectionStart: Int, selectionEnd: Int) {}
+    fun publishCollabFileEvent(kind: String, filePath: String, newPath: String? = null) {}
+    suspend fun collabOpsSince(projectId: String, filePath: String, sinceVersion: Long): List<UiCollabOp> = emptyList()
 
     // ---- ratings and reviews ----
 
@@ -2106,7 +2278,7 @@ data class UiPluginApp(
     val firstInstalledAt: Long,
     val lastUpdatedAt: Long,
     val sizeBytes: Long,
-    /** Signed with the same certificate as this IDE: published by CodeAssist itself. */
+    /** Signed with the same certificate as this IDE: published by CodeFlash itself. */
     val signedLikeIde: Boolean,
     /** Who installed it: a store's package, or null for a direct (browser or adb) install. */
     val installer: String?,
@@ -2138,7 +2310,7 @@ data class UiPluginDownload(
     val installedVersion: String? = null,
     /** Installed, and older than [version]. */
     val updateAvailable: Boolean = false,
-    /** The oldest CodeAssist it loads in, when this one is older; null when this IDE is new enough. */
+    /** The oldest CodeFlash it loads in, when this one is older; null when this IDE is new enough. */
     val needsHost: String? = null,
 )
 
@@ -2183,7 +2355,7 @@ interface SettingsService {
     /** Enable/disable inspection [id] and set its severity. */
     fun setInspection(id: String, enabled: Boolean, severity: UiSeverity) {}
 
-    /** The installed plugins' inspections CodeAssist switched off this session, oldest first. */
+    /** The installed plugins' inspections CodeFlash switched off this session, oldest first. */
     val autoDisabledInspections: StateFlow<List<UiAutoDisabledInspection>> get() = MutableStateFlow(emptyList())
 
     /** Turn the auto-disabled inspection [id] back on. Re-run analysis afterwards to bring its findings back. */
@@ -2612,7 +2784,7 @@ interface AgentService {
     /** Re-read [usageLimits] from the provider. Also done by the backend after every turn. */
     fun refreshUsageLimits() {}
 
-    /** The CodeAssist Free AI wallet: whether the tier exists in this build, the sign-in, and the points. */
+    /** The CodeFlash Free AI wallet: whether the tier exists in this build, the sign-in, and the points. */
     val freeAi: StateFlow<UiFreeAiState> get() = FREE_AI_NONE
 
     /** Re-read [freeAi] from the server. Also done by the backend after every free-tier turn. */
@@ -2693,7 +2865,7 @@ interface AgentService {
     fun setFtpServerEnabled(enabled: Boolean) {}
 
     /**
-     * The MCP server CodeAssist itself hosts, which gives another AI app (Claude Code, Claude Desktop) the agent's
+     * The MCP server CodeFlash itself hosts, which gives another AI app (Claude Code, Claude Desktop) the agent's
      * tools over the open project. Off until the user turns it on: whoever reaches the port can edit the project.
      */
     val mcpHost: StateFlow<UiMcpHost> get() = MCP_HOST_NONE
@@ -2704,7 +2876,7 @@ interface AgentService {
     /**
      * The hosted relay: a public address for [mcpHost]'s tools, so Claude on the web and on a phone (whose
      * connectors call from Anthropic's servers, and so cannot reach a device's loopback) can work on the open
-     * project too. Needs a signed-in CodeAssist account.
+     * project too. Needs a signed-in CodeFlash account.
      */
     val mcpRelay: StateFlow<UiMcpRelay> get() = MCP_RELAY_NONE
 
@@ -2835,7 +3007,7 @@ data class UiMcpHost(
 
 private val MCP_HOST_NONE: StateFlow<UiMcpHost> = MutableStateFlow(UiMcpHost())
 
-/** Where the relay's connection stands. [REPLACED]: this account opened the same link in another CodeAssist. */
+/** Where the relay's connection stands. [REPLACED]: this account opened the same link in another CodeFlash. */
 /** Appended to, never reordered: the remote backend sends it by ordinal. UNAVAILABLE: the relay server refused. */
 enum class UiMcpRelayStatus { OFF, CONNECTING, CONNECTED, OFFLINE, SIGNED_OUT, IN_USE, REPLACED, UNAVAILABLE }
 
@@ -2921,7 +3093,7 @@ data class UiAgentQuestion(
 data class UiAgentQuestionOption(val label: String, val description: String = "")
 
 /**
- * The CodeAssist Free AI wallet as the chat shows it. One point is $0.001 of model usage. Points are spent from
+ * The CodeFlash Free AI wallet as the chat shows it. One point is $0.001 of model usage. Points are spent from
  * today's free allowance first ([freePoints], resets at midnight UTC), then from [earnedPoints] (sign-up bonus
  * and watched ads, kept).
  */
@@ -2950,7 +3122,7 @@ data class UiFreeAiState(
     val usage: UiFreeAiUsage? = null,
 )
 
-/** The signed-in user's CodeAssist Free AI usage. Points are to one decimal. */
+/** The signed-in user's CodeFlash Free AI usage. Points are to one decimal. */
 data class UiFreeAiUsage(
     val points: Double,
     val freePointsLeft: Double,
@@ -2981,7 +3153,7 @@ data class UiFreeAiStep(
     val webSearches: Int,
 )
 
-/** One CodeAssist Free AI model's price. [pointsPerStep] is per request to the model; a reply may take several. */
+/** One CodeFlash Free AI model's price. [pointsPerStep] is per request to the model; a reply may take several. */
 data class UiFreeAiModel(
     val id: String,
     val pointsPerStep: Double,

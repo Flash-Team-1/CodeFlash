@@ -162,7 +162,7 @@ fun PluginConsent(
 }
 
 /**
- * Who published the plugin, as the package manager states it: signed like this IDE (CodeAssist's own
+ * Who published the plugin, as the package manager states it: signed like this IDE (CodeFlash's own
  * plugins), signed by someone else (their certificate, shortened), or not identifiable at all.
  */
 @Composable

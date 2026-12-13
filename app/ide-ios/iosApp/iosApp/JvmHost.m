@@ -198,7 +198,7 @@ static BOOL startAotEngine(void) {
     return started;
 }
 
-/// The app's store session, which the engine asks for CodeAssist Free AI's access token (see EngineSession in
+/// The app's store session, which the engine asks for CodeFlash Free AI's access token (see EngineSession in
 /// the framework). Set once, before the engine's backend starts.
 static id<CAUEngineSession> engineSession;
 
@@ -451,7 +451,7 @@ static void *runCallJobs(void *context) {
         char why[512] = { 0 };
         CFAbsoluteTime started = CFAbsoluteTimeGetCurrent();
         if (aotAttach(aotIsolate, &thread) != 0) { answer = @"The engine's runtime would not take a thread."; return; }
-        // CodeAssist Free AI: the Supabase project as properties, the session as a function to ask. Both before
+        // CodeFlash Free AI: the Supabase project as properties, the session as a function to ask. Both before
         // the backend starts, because its agent looks for the credits service once, as it is made.
         if (aotEngineSession && [session supabaseUrl].length && [session supabaseKey].length) {
             engineSession = session;

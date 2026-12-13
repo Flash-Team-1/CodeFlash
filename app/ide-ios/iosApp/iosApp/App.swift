@@ -13,7 +13,7 @@ struct ComposeView: UIViewControllerRepresentable {
 }
 
 @main
-struct CodeAssistApp: App {
+struct CodeFlashApp: App {
     init() {
         // A build that embeds a JVM hands it over before the UI exists: the layout editor is mounted when the
         // UI is first composed, and only a host with a JVM backend has one to mount.

@@ -105,13 +105,13 @@ data class ProjectSummary(
      *  picker's most-recent-first ordering. */
     val lastOpened: Long = 0L,
     /** True when the project was adopted from a folder no build system recognized, so the picker can say so
-     *  rather than presenting it as a CodeAssist project it is not. */
+     *  rather than presenting it as a CodeFlash project it is not. */
     val unrecognized: Boolean = false,
 )
 
 /** What [ProjectManager.inspectFolder] found in a folder offered for import. */
 enum class ImportableKind {
-    /** A CodeAssist workspace (`.platform/workspace.json`) -- adopted verbatim, nothing to translate. */
+    /** A CodeFlash workspace (`.platform/workspace.json`) -- adopted verbatim, nothing to translate. */
     CODE_ASSIST,
 
     /** A foreign build system some [dev.ide.model.sync.ProjectImporter] claims (Gradle today) -- read
@@ -545,7 +545,7 @@ class ProjectManager private constructor(
     }
 
     fun importExternalProject(sourceDir: Path): IdeServices? {
-        // Already a CodeAssist workspace: adopt it verbatim. No importer claims such a folder -- there is no
+        // Already a CodeFlash workspace: adopt it verbatim. No importer claims such a folder -- there is no
         // foreign build system to translate, the workspace IS the model -- so before this it was rejected as
         // "not an importable Gradle project", and a project folder that had dropped out of the picker (moved
         // in from another device, restored from a backup, or orphaned when its parent app data went) could
@@ -622,7 +622,7 @@ class ProjectManager private constructor(
      * Unlike [importExternalProject] this neither copies nor opens: the bytes are already in place, and an
      * install that yanked the user into the editor would be a side effect they did not ask for.
      *
-     * Returns false when nothing claims the folder — a download that is not a project CodeAssist can open.
+     * Returns false when nothing claims the folder — a download that is not a project CodeFlash can open.
      * The caller owns the cleanup, because it is the caller that put the directory there.
      */
     fun adoptProjectInPlace(dir: Path): Boolean {
@@ -630,7 +630,7 @@ class ProjectManager private constructor(
         require(here.parent == projectsRoot.toAbsolutePath().normalize() && here != projectsRoot) {
             "Refusing to adopt a path outside the projects directory: $here"
         }
-        // Packaged by CodeAssist (the usual case, since submissions are zipped by the IDE): the model
+        // Packaged by CodeFlash (the usual case, since submissions are zipped by the IDE): the model
         // travelled with it and there is nothing to translate.
         if (ModelPersistence.exists(here.toString())) return true
         return runCatching {
@@ -865,7 +865,7 @@ class ProjectManager private constructor(
         runCatching {
             Files.createDirectories(prefsFile.parent)
             val tmp = prefsFile.resolveSibling("${prefsFile.fileName}.tmp")
-            Files.newOutputStream(tmp).use { props.store(it, "CodeAssist preferences") }
+            Files.newOutputStream(tmp).use { props.store(it, "CodeFlash preferences") }
             try {
                 Files.move(tmp, prefsFile, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
             } catch (_: AtomicMoveNotSupportedException) {

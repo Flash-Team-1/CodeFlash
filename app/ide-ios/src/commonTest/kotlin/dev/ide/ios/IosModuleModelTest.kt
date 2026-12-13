@@ -304,7 +304,7 @@ class IosModuleModelTest {
         IosFiles.writeText(IosFiles.join(projectRoot, "src/Main.kt"), "fun main() {}\n")
         IosFiles.writeText(
             IosFiles.join(projectRoot, ".platform/dependencies"),
-            "# CodeAssist dependencies\nimplementation com.example:widget:1.2.0\napi com.example:core:0.9\nnonsense\n",
+            "# CodeFlash dependencies\nimplementation com.example:widget:1.2.0\napi com.example:core:0.9\nnonsense\n",
         )
 
         assertTrue(backend.openProject(projectRoot))

@@ -241,7 +241,7 @@ class HeadlessEngine private constructor(private val ide: IdeServices) : AutoClo
         /** A cold build compiles + dexes the world; a warm one is seconds. */
         const val DEFAULT_BUILD_TIMEOUT_MS: Long = 60 * 60_000
 
-        /** `<root>/.platform/workspace.json` — the file that makes a directory a CodeAssist workspace. */
+        /** `<root>/.platform/workspace.json` — the file that makes a directory a CodeFlash workspace. */
         fun isWorkspace(root: Path): Boolean =
             Files.isRegularFile(root.resolve(".platform").resolve("workspace.json"))
 
@@ -294,7 +294,7 @@ class HeadlessEngine private constructor(private val ide: IdeServices) : AutoClo
         )
 
         /**
-         * Import the foreign-build-system project at [root] into a CodeAssist workspace written there, so
+         * Import the foreign-build-system project at [root] into a CodeFlash workspace written there, so
          * the other commands can build it. Returns false, writing nothing, when no importer claims [root].
          *
          * This is what makes a Gradle repository buildable headlessly: run its `generateNativeModel` task

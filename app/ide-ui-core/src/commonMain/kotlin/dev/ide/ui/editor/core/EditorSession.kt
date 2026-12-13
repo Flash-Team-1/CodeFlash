@@ -215,6 +215,13 @@ class EditorSession(
      * tracking) so neither clobbers the other. Fires synchronously after every [replaceRange], like [onTextEdit].
      */
     var onSnippetEdit: ((EditSpan) -> Unit)? = null
+    /**
+     * Collaboration hook: fired after every local edit with the span and inserted text, so the
+     * host can broadcast it to the team room. Suppressed while a remote op is being applied
+     * ([applyingRemoteEdit]) so teammates' edits never echo back as our own.
+     */
+    var onCollabEdit: ((start: Int, removedLength: Int, inserted: String) -> Unit)? = null
+    var applyingRemoteEdit: Boolean = false
     /** Render-cache hook: lines at/after `fromOldLine` (pre-edit indices) shifted by `delta`. */
     var onLinesShifted: ((fromOldLine: Int, delta: Int) -> Unit)? = null
 
@@ -455,6 +462,7 @@ class EditorSession(
         // Host hook for save-state only (mark dirty); no String is built. Fires per edit, including in a batch.
         onTextEdit?.invoke(edit)
         onSnippetEdit?.invoke(edit)
+        if (!applyingRemoteEdit) onCollabEdit?.invoke(s, e - s, text)
         if (typedPairs.isNotEmpty()) shiftTypedPairs(edit)
         if (parkedSelections.isNotEmpty()) {
             for (e in parkedSelections.entries) e.setValue(shiftRange(e.value, edit).coercedIn(doc.length))

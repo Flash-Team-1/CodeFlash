@@ -90,7 +90,7 @@ class ClonedFolderAdoptionTest {
         }
     }
 
-    /** A repository that already holds a CodeAssist workspace is adopted verbatim, model untouched. */
+    /** A repository that already holds a CodeFlash workspace is adopted verbatim, model untouched. */
     @Test
     fun adoptsAClonedCodeAssistWorkspaceVerbatim() {
         withTempDir("clone-native") { root ->

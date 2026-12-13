@@ -8,7 +8,7 @@ import java.nio.file.Path
 import java.nio.file.Paths
 
 /**
- * What makes a module a CodeAssist plugin, as far as the IDE is concerned: it packages a
+ * What makes a module a CodeFlash plugin, as far as the IDE is concerned: it packages a
  * `res/raw/codeassist_plugin.toml`. That file is the same thing the package manager hands another install of
  * the IDE at discovery time, so it is the one marker that cannot drift from reality.
  *
@@ -23,7 +23,7 @@ object PluginProject {
     fun manifestIn(module: Module): Path? =
         resRoots(module).map { it.resolve(RAW).resolve(MANIFEST_NAME) }.firstOrNull { Files.exists(it) }
 
-    /** True when [module] builds a CodeAssist plugin. */
+    /** True when [module] builds a CodeFlash plugin. */
     fun isPluginModule(module: Module): Boolean = manifestIn(module) != null
 
     /**

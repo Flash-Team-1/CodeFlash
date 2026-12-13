@@ -9,7 +9,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /**
- * A project whose Gradle plugins generate code CodeAssist does not run imports and builds while nothing uses
+ * A project whose Gradle plugins generate code CodeFlash does not run imports and builds while nothing uses
  * that code, then fails on the first query or table the user adds. The import says so up front. Shapes from
  * the Compose Multiplatform Wizard (terrakok) with every library ticked.
  */

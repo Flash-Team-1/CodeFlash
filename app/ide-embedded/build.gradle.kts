@@ -21,7 +21,7 @@ dependencies {
     implementation(project(":build-api"))           // where a host's native file hash plugs in
     implementation(project(":lang-kotlin"))         // where a host's linked-in Kotlin compiler plugs in
     implementation(project(":ide-ui-api"))          // the project tree's types and its byte form
-    implementation(project(":store-impl"))          // CodeAssist Free AI's wallet and proxy, over the app's session
+    implementation(project(":store-impl"))          // CodeFlash Free AI's wallet and proxy, over the app's session
     implementation(libs.kotlinx.coroutines.core)
 
     // layoutlib and its loader, which :realview-layoutlib compiles against but does not carry.

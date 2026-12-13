@@ -26,7 +26,7 @@ import kotlin.test.assertTrue
 
 /**
  * The exported-model import path: what `./gradlew generateNativeModel` writes, read back into a project
- * model. The shapes exercised here are the ones CodeAssist's own repository has and the script-reading
+ * model. The shapes exercised here are the ones CodeFlash's own repository has and the script-reading
  * importer cannot represent — a module directory that does not follow from its Gradle path, and a
  * multiplatform module with several source sets.
  */

@@ -64,7 +64,7 @@ class LearnWorkspaceTest {
                     assertTrue(learn.openWorkspace(lesson.id))
                     assertEquals(epoch, backend.projects.projectEpoch.value)
 
-                    // A hands-on CodeAssist step: seeds its files and opens one, before any run has happened (a
+                    // A hands-on CodeFlash step: seeds its files and opens one, before any run has happened (a
                     // null "current run" once made this throw and the editor opened nothing).
                     assertTrue(learn.openWorkspace("ca-ed-lightbulb"))
                     val tour = assertNotNull(learn.prepareStep("ca-ed-lightbulb", "ca-ed-lightbulb-i"), "tour step opens a file")

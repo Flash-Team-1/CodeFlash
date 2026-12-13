@@ -39,7 +39,7 @@ object EmbeddedEngineHost {
 
     /**
      * The app's store session, asked by question (see [AppSession]): installed by the app before [start], so
-     * the agent the backend makes finds CodeAssist Free AI registered.
+     * the agent the backend makes finds CodeFlash Free AI registered.
      */
     @JvmStatic
     fun installSession(ask: (question: Int, arg: String?) -> String?) {
@@ -140,7 +140,7 @@ object EmbeddedEngineHost {
     private const val NO_PROJECT = "No project is open in the embedded backend."
 
     /**
-     * CodeAssist Free AI, as the Android app registers it, but over the app's session ([AppSession]) rather
+     * CodeFlash Free AI, as the Android app registers it, but over the app's session ([AppSession]) rather
      * than one of the engine's own: the app passes the Supabase project as properties, and its session through
      * [installSession]. False when either is missing, and the agent then offers only bring-your-own-key.
      */

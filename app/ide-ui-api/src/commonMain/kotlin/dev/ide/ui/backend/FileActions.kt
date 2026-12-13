@@ -93,7 +93,7 @@ interface FileActions {
 
     /**
      * Open [path] (a directory) in the system file manager so the user can browse and manage it there.
-     * On Android this launches the system Files app at CodeAssist's projects root — surfaced by a
+     * On Android this launches the system Files app at CodeFlash's projects root — surfaced by a
      * DocumentsProvider — so any SAF file manager can browse it and import files (icons/layouts/assets)
      * into a project; on desktop it reveals the folder. Default no-op (the affordance is hidden when
      * [canReveal] is false).

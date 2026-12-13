@@ -189,7 +189,7 @@ class IosBackend(
         preferences = preferences,
         adopt = { dir ->
             if (!IosFiles.isDirectory(dir)) {
-                "That download isn't a project CodeAssist can open"
+                "That download isn't a project CodeFlash can open"
             } else {
                 // Nothing else to do: [projects] lists the directories under the root, so an unpacked
                 // archive is a project the moment it lands. The picker is told to look again by the screen
@@ -206,8 +206,8 @@ class IosBackend(
 
     init {
         if (!IosFiles.exists(projectsRoot)) IosFiles.mkdirs(projectsRoot)
-        // The build-system migration notice speaks to users upgrading from an earlier CodeAssist, whose
-        // projects the rebuilt build system cannot open. This is the first CodeAssist on iOS, so there is
+        // The build-system migration notice speaks to users upgrading from an earlier CodeFlash, whose
+        // projects the rebuilt build system cannot open. This is the first CodeFlash on iOS, so there is
         // nothing to have upgraded from and nothing to back up: acknowledge it before it is ever asked.
         if (preferences.get(MIGRATION_ACK_PREF) == null) preferences.put(MIGRATION_ACK_PREF, "true")
     }

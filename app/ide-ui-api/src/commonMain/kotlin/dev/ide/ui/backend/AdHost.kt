@@ -155,7 +155,7 @@ interface AdHost {
     val lowMemoryDevice: Boolean get() = false
 
     /**
-     * Whether this host can show a REWARDED ad: the one ad the user asks for, in exchange for CodeAssist Free AI
+     * Whether this host can show a REWARDED ad: the one ad the user asks for, in exchange for CodeFlash Free AI
      * points. Independent of the "show ads" preference on purpose: turning passive ads off must not take away
      * the user's way to earn points, and nothing here is shown unless the user taps for it. Still subject to ad
      * consent where consent applies. False where unsupported (desktop; the default).

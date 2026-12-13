@@ -25,7 +25,7 @@ import dev.ide.ui.theme.colors.ResolvedColorScheme
 import dev.ide.ui.theme.colors.SchemeDefaults
 
 /**
- * The CodeAssist design system, now built on **Material 3 Expressive**. [CodeAssistTheme] installs a real
+ * The CodeFlash design system, now built on **Material 3 Expressive**. [CodeAssistTheme] installs a real
  * [MaterialTheme] — an expressive tonal [ColorScheme] (Material You dynamic color on Android 12+, else a
  * fixed palette seeded from the chosen accent), the expressive type scale, and the rounder expressive shape
  * scale — so native M3 components render correctly. IDE-domain colors with no Material role (editor
@@ -289,7 +289,7 @@ fun caColors(dark: Boolean, accent: CaAccent): CodeAssistColors = when {
     !dark && accent == CaAccent.Lime -> lightColors(Color(0xFF465700), Color(0xFF354200))
     dark && accent == CaAccent.Violet -> darkColors(Color(0xFFB487F7), Color(0xFFA06BFF))
     dark && accent == CaAccent.Teal -> darkColors(Color(0xFF5CCFE6), Color(0xFF3FBDD9))
-    // Legacy CodeAssist orange (the Darcula `#CC7832` from the classic `<>` logo).
+    // Legacy CodeFlash orange (the Darcula `#CC7832` from the classic `<>` logo).
     dark && accent == CaAccent.Orange -> darkColors(Color(0xFFD98A3D), Color(0xFFCC7832))
     !dark && accent == CaAccent.Violet -> lightColors(Color(0xFF8B5CF6), Color(0xFF7C3AED))
     !dark && accent == CaAccent.Orange -> lightColors(Color(0xFFC16A1C), Color(0xFFA85614))

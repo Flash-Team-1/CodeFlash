@@ -39,7 +39,7 @@ import org.jetbrains.compose.resources.stringResource
 
 /**
  * A persistent "where your files live" panel for the Projects screen. Shows the on-disk app folder (the
- * whole CodeAssist directory: projects plus the SDK, keystore, and caches), tap to copy, explains that
+ * whole CodeFlash directory: projects plus the SDK, keystore, and caches), tap to copy, explains that
  * it's reachable from any file manager, and offers a one-tap "Open in Files" — the in-app counterpart to
  * the on-device DocumentsProvider. Doubles as the first-run storage explainer: users coming from a version
  * that hid files in the sandbox can now find and share them. Renders nothing when there's no managed

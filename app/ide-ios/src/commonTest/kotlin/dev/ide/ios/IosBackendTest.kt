@@ -350,7 +350,7 @@ class IosBackendTest {
         )
     }
 
-    /** There is no earlier CodeAssist on iOS, so the build-system migration notice has nothing to warn about. */
+    /** There is no earlier CodeFlash on iOS, so the build-system migration notice has nothing to warn about. */
     @Test
     fun theMigrationNoticeIsAcknowledgedBeforeItIsEverShown() {
         assertEquals("true", backend.settings.preference("migration.acknowledged"))

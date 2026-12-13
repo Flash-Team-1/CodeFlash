@@ -60,7 +60,7 @@ import kotlin.time.Duration.Companion.milliseconds
  * Top-level screens, ordered by depth so the transition helper can infer direction: a move to a
  * higher-ordinal screen animates "forward" (deeper), a lower one "back".
  */
-enum class Screen { Projects, CreateProject, ImportProject, ExportProject, Editor, Hub, Run, ModuleConfig, SdkManager, KeystoreManager, KeystoreCreate, KeystoreImport, IconManager, AppIconStudio, Settings, CodeStyle, ColorScheme, EditorSymbols, LanguageServers, Plugins, Storage, LearnPath, LessonTrack, LessonPlayer, LearnDiscussion, LearnThread, LearnAsk, LearnSolutions, ChallengePlayer, ChallengeBoard, Countdown, StoreItem, SubmitProject, PublishingGuide, PublisherProfile, You, Moderation, VerificationPayment, PluginScreen }
+enum class Screen { Projects, CreateProject, ImportProject, ExportProject, Editor, Hub, Run, ModuleConfig, SdkManager, KeystoreManager, KeystoreCreate, KeystoreImport, IconManager, AppIconStudio, Settings, CodeStyle, ColorScheme, EditorSymbols, LanguageServers, Plugins, Storage, LearnPath, LessonTrack, LessonPlayer, LearnDiscussion, LearnThread, LearnAsk, LearnSolutions, ChallengePlayer, ChallengeBoard, Countdown, StoreItem, SubmitProject, PublishingGuide, PublisherProfile, You, Moderation, VerificationPayment, Premium, PublisherStudio, CollabTeams, PluginScreen }
 
 /**
  * The home screen's bottom-navigation destinations (the landing surface shown on [Screen.Projects]): the
@@ -296,7 +296,7 @@ class IdeUiState(
     initialGradleConvertPrompt: Boolean = false,
 ) {
     /**
-     * One-shot: the project was just imported with "Convert to CodeAssist project" chosen at the picker, so
+     * One-shot: the project was just imported with "Convert to CodeFlash project" chosen at the picker, so
      * the editor should open the convert-confirmation dialog once. Consumed (set false) by `EditorCenter` on
      * first show. Held here (not a param through EditorScreen) so it rides the per-project state rebuild.
      */
@@ -350,6 +350,7 @@ class IdeUiState(
 
     /** Cancel in-flight async work (file opens). Call when this state leaves composition. */
     fun dispose() {
+        if (collabProjectId != null) leaveCollabProject()
         scope.cancel()
         disposed = true
         // The project closed (or this state was replaced): every plugin handle on its tabs goes quiet, and its
@@ -379,6 +380,160 @@ class IdeUiState(
         launch { reanalyzeWhenInspectionsReturn() }
         launch { reanalyzeOnRequest() }
         launch { syncBookmarks() }
+        launch { collectCollabOps() }
+        launch { collectCollabFileEvents() }
+        launch {
+            snapshotFlow { openFiles.map { it.tabId } }.collect { attachCollabHooks() }
+        }
+    }
+
+    // ---- real-time collaboration ----
+    /** Shared project whose live room this editor is in, or null. */
+    var collabProjectId by mutableStateOf<String?>(null)
+        private set
+    var collabProjectName by mutableStateOf<String?>(null)
+        private set
+
+    private fun collabRelativePath(path: String): String? {
+        val root = runCatching { backend.project.rootPath }.getOrNull()?.trimEnd('/', '\\')
+            ?: return null
+        val normalized = path.replace('\\', '/')
+        val rootNorm = root.replace('\\', '/')
+        return normalized.removePrefix("$rootNorm/").takeIf { it != normalized }
+    }
+
+    private fun collabAbsolutePath(relative: String): String? {
+        val root = runCatching { backend.project.rootPath }.getOrNull()?.trimEnd('/', '\\')
+            ?: return null
+        return "$root/${relative.trimStart('/')}"
+    }
+
+    /**
+     * Join a shared project's live room: local edits broadcast instantly, teammates' edits
+     * apply in place (selection preserved), presence/cursors flow to the editor chrome, and
+     * remote versions land in Local History attributed to their author. Returns false when
+     * realtime is unavailable (signed out / platform without transport).
+     */
+    fun joinCollabProject(projectId: String, projectName: String): Boolean {
+        if (!backend.store.startCollabSession(projectId)) return false
+        collabProjectId = projectId
+        collabProjectName = projectName
+        attachCollabHooks()
+        active?.let { file ->
+            backend.store.publishCollabCursor(
+                collabRelativePath(file.path), file.session.selection.start,
+                file.session.selection.min, file.session.selection.max,
+            )
+        }
+        return true
+    }
+
+    fun leaveCollabProject() {
+        backend.store.stopCollabSession()
+        collabProjectId = null
+        collabProjectName = null
+        for (file in openFiles) file.session.onCollabEdit = null
+    }
+
+    /** (Re)bind every open tab's local-edit hook; safe to call as tabs open. */
+    fun attachCollabHooks() {
+        if (collabProjectId == null) return
+        for (file in openFiles) {
+            if (file.readOnly || file.path.startsWith(LIBRARY_SCHEME)) continue
+            file.session.onCollabEdit = { start, removed, inserted ->
+                val relative = collabRelativePath(file.path)
+                if (relative != null && collabProjectId != null) {
+                    backend.store.publishCollabOp(relative, start, start + removed, inserted)
+                }
+            }
+        }
+    }
+
+    /** Follow a teammate: open their file and land on their cursor. */
+    fun followCollabPresence(presence: dev.ide.ui.backend.UiCollabPresence) {
+        val relative = presence.filePath ?: return
+        val absolute = collabAbsolutePath(relative) ?: return
+        open(absolute, relative.substringAfterLast('/'))
+        val file = openFiles.firstOrNull { it.path == absolute } ?: return
+        if (presence.cursor >= 0) {
+            val offset = presence.cursor.coerceIn(0, file.session.doc.length)
+            file.session.setCaret(offset)
+        }
+    }
+
+    private suspend fun collectCollabOps() {
+        backend.store.collabOps.collect { op ->
+            if (collabProjectId == null || op.projectId != collabProjectId) return@collect
+            val absolute = collabAbsolutePath(op.filePath) ?: return@collect
+            val open = openFiles.firstOrNull { it.path == absolute }
+            if (open != null) {
+                applyRemoteCollabOp(open, op)
+            } else {
+                // Closed file: apply to disk so the tree/project stay in sync, attributed.
+                val current = runCatching { backend.files.readFile(absolute) }.getOrNull()
+                if (current != null) {
+                    val start = op.rangeStart.coerceIn(0, current.length)
+                    val end = op.rangeEnd.coerceIn(start, current.length)
+                    val updated = current.replaceRange(start, end, op.inserted)
+                    runCatching { backend.editor.saveFile(absolute, updated) }
+                    backend.editor.recordRemoteHistory(
+                        absolute, updated, op.authorId, op.authorName, op.authorHandle,
+                        op.authorAvatarUrl, op.authorVerified,
+                    )
+                }
+            }
+        }
+    }
+
+    private fun applyRemoteCollabOp(file: OpenFile, op: dev.ide.ui.backend.UiCollabOp) {
+        val session = file.session
+        val length = session.doc.length
+        val start = op.rangeStart.coerceIn(0, length)
+        val end = op.rangeEnd.coerceIn(start, length)
+        val delta = op.inserted.length - (end - start)
+        fun map(offset: Int): Int = when {
+            offset <= start -> offset
+            offset >= end -> offset + delta
+            else -> start + op.inserted.length
+        }
+        val selection = session.selection
+        session.applyingRemoteEdit = true
+        try {
+            session.beginBatch()
+            session.replaceRange(
+                start, end, op.inserted,
+                TextRange(map(selection.start), map(selection.end)),
+            )
+            session.endBatch()
+        } finally {
+            session.applyingRemoteEdit = false
+        }
+        // The teammate's version, with their avatar + name under it in Local History.
+        backend.editor.recordRemoteHistory(
+            file.path, file.text, op.authorId, op.authorName, op.authorHandle,
+            op.authorAvatarUrl, op.authorVerified,
+        )
+    }
+
+    private suspend fun collectCollabFileEvents() {
+        backend.store.collabFileEvents.collect { event ->
+            if (collabProjectId == null) return@collect
+            // Tree refresh covers created/renamed/deleted/saved by teammates.
+            refreshTree()
+            if (event.kind == "renamed" && event.newPath != null) {
+                val oldAbs = collabAbsolutePath(event.filePath)
+                val newAbs = collabAbsolutePath(event.newPath)
+                val open = openFiles.firstOrNull { it.path == oldAbs }
+                if (open != null && newAbs != null) {
+                    val idx = openFiles.indexOf(open)
+                    openFiles[idx] = OpenFile(
+                        newAbs, newAbs.substringAfterLast('/'), open.text,
+                        readOnly = open.readOnly, tabId = open.tabId,
+                    )
+                    attachCollabHooks()
+                }
+            }
+        }
     }
 
     // ---- bookmarks ----
@@ -450,7 +605,7 @@ class IdeUiState(
      */
     var dismissedInspectionNotices by mutableStateOf(emptySet<String>())
 
-    // An inspection CodeAssist switched off has no findings in the open tabs. When one is turned back on (from the
+    // An inspection CodeFlash switched off has no findings in the open tabs. When one is turned back on (from the
     // editor notice, or from Settings while the editor is not even on screen) or the user switches it off or on,
     // it leaves the list; re-run analysis then, so its findings come back without waiting for the next edit.
     private suspend fun reanalyzeWhenInspectionsReturn() {
@@ -541,6 +696,12 @@ class IdeUiState(
             if (sel == null) return@collectLatest
             delay(150.milliseconds)
             backend.editor.onSelectionChanged(sel.first, sel.second, sel.third)
+            if (collabProjectId != null) {
+                backend.store.publishCollabCursor(
+                    collabRelativePath(sel.first), sel.second,
+                    minOf(sel.second, sel.third), maxOf(sel.second, sel.third),
+                )
+            }
         }
     }
 

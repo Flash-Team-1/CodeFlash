@@ -14,7 +14,7 @@ import dev.ide.core.kmp.KmpShapes
 /**
  * Create-Project templates for Kotlin Multiplatform.
  *
- * A multiplatform module is several compilations and a CodeAssist module is one, so these do not author a model.
+ * A multiplatform module is several compilations and a CodeFlash module is one, so these do not author a model.
  * They write the Gradle project the Kotlin Multiplatform wizard writes (version catalog, `kotlin { }` targets,
  * `commonMain` + platform source sets, `expect`/`actual`), and the Gradle importer reads it in: one target per
  * module, switchable between Android and the desktop JVM from the compatibility banner (see `GradleKmp`). The
@@ -32,7 +32,7 @@ internal object KmpTemplateSupport {
             key = GRADLE,
             label = "Gradle build files",
             default = true,
-            help = "On: a Gradle project that also opens in Android Studio or Fleet. Off: a CodeAssist project " +
+            help = "On: a Gradle project that also opens in Android Studio or Fleet. Off: a CodeFlash project " +
                 "(module.toml) with both targets recorded, switchable between Android and desktop here.",
         ),
         TemplateParameter.Toggle(
@@ -40,12 +40,12 @@ internal object KmpTemplateSupport {
             label = "Include iOS",
             default = false,
             help = "Adds the iOS targets and an iosMain source set, to build with Xcode on a Mac. " +
-                "CodeAssist builds the Android and desktop targets.",
+                "CodeFlash builds the Android and desktop targets.",
         ),
     )
 
     /**
-     * The CodeAssist-native form of the project ([GRADLE] off): the project and its one multiplatform module, with
+     * The CodeFlash-native form of the project ([GRADLE] off): the project and its one multiplatform module, with
      * both targets recorded ([KmpNative]) and shaped for the host's default (Android on a phone, desktop here).
      * The template's sources are written after, the same either way.
      */

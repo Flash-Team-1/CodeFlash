@@ -234,7 +234,7 @@ private class BridgedRegistration(
         val decoded = dev.ide.ui.theme.colors.ColorSchemeJson.decode(scheme.json, fallbackId = scheme.id, fallbackName = scheme.name)
         if (decoded == null) {
             // Skipped rather than thrown: one unreadable document should not withdraw the plugin's whole UI.
-            dev.ide.platform.log.Log.logger("CodeAssist", pluginId)
+            dev.ide.platform.log.Log.logger("CodeFlash", pluginId)
                 .warn("color scheme '${scheme.id}' is not a scheme document the IDE can read; it is not listed")
             return UiHandle { }
         }
@@ -252,7 +252,7 @@ private class BridgedRegistration(
         val id = dev.ide.ui.theme.colors.ContributedAppThemes.idFor(pluginId, theme.id)
         val decoded = dev.ide.ui.theme.colors.AppThemeJson.decode(theme.json, id, theme.name)
         if (decoded == null) {
-            dev.ide.platform.log.Log.logger("CodeAssist", pluginId)
+            dev.ide.platform.log.Log.logger("CodeFlash", pluginId)
                 .warn("app theme '${theme.id}' is not a theme document the IDE can read; it is not offered")
             return UiHandle { }
         }

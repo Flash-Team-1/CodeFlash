@@ -11,7 +11,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
-		000000000000000000000003 /* CodeAssist.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = CodeAssist.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		000000000000000000000003 /* CodeFlash.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = CodeFlash.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		000000000000000000000008 /* App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App.swift; sourceTree = "<group>"; };
 		00000000000000000000000A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		000000000000000000000020 /* JvmHost.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = JvmHost.m; sourceTree = "<group>"; };
@@ -26,7 +26,7 @@
 /* Begin PBXGroup section */
 		000000000000000000000007 = {isa = PBXGroup; children = (000000000000000000000005 /* iosApp */, 000000000000000000000006 /* Products */, ); sourceTree = "<group>"; };
 		000000000000000000000005 /* iosApp */ = {isa = PBXGroup; children = (000000000000000000000008 /* App.swift */, 000000000000000000000020 /* JvmHost.m */, 000000000000000000000022 /* JvmHost.h */, 000000000000000000000023 /* iosApp-Bridging-Header.h */, 00000000000000000000000A /* Info.plist */, ); path = iosApp; sourceTree = "<group>"; };
-		000000000000000000000006 /* Products */ = {isa = PBXGroup; children = (000000000000000000000003 /* CodeAssist.app */, ); name = Products; sourceTree = "<group>"; };
+		000000000000000000000006 /* Products */ = {isa = PBXGroup; children = (000000000000000000000003 /* CodeFlash.app */, ); name = Products; sourceTree = "<group>"; };
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -37,7 +37,7 @@
 			dependencies = ();
 			name = iosApp;
 			productName = iosApp;
-			productReference = 000000000000000000000003 /* CodeAssist.app */;
+			productReference = 000000000000000000000003 /* CodeFlash.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -154,7 +154,7 @@
 				OTHER_LDFLAGS = ("$(inherited)", "-framework", CodeAssistUi, );
 				SWIFT_OBJC_BRIDGING_HEADER = "iosApp/iosApp-Bridging-Header.h";
 				PRODUCT_BUNDLE_IDENTIFIER = dev.ide.codeassist.ios;
-				PRODUCT_NAME = CodeAssist;
+				PRODUCT_NAME = CodeFlash;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -183,7 +183,7 @@
 				OTHER_LDFLAGS = ("$(inherited)", "-framework", CodeAssistUi, );
 				SWIFT_OBJC_BRIDGING_HEADER = "iosApp/iosApp-Bridging-Header.h";
 				PRODUCT_BUNDLE_IDENTIFIER = dev.ide.codeassist.ios;
-				PRODUCT_NAME = CodeAssist;
+				PRODUCT_NAME = CodeFlash;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";

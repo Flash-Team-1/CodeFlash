@@ -22,7 +22,7 @@ import dev.ide.model.sync.ExternalSourceSet
 /**
  * A Kotlin Multiplatform module in the native model: one module, several targets, shaped for one at a time.
  *
- * A CodeAssist module is one compilation, so a multiplatform module is built for one target (Android or the
+ * A CodeFlash module is one compilation, so a multiplatform module is built for one target (Android or the
  * desktop JVM). The `[kotlin]` facet records all of them ([KotlinFacet.targets]): what every target shares, and
  * what each adds. Two operations, both pure over the importer's [ExternalModule] shapes so every caller (the
  * Gradle and Amper importers, switching a native module, the native template, New Module) goes through the same

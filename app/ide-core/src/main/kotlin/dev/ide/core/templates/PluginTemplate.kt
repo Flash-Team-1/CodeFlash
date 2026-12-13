@@ -16,7 +16,7 @@ import dev.ide.plugin.PLUGIN_API_VERSION
 import dev.ide.plugin.PLUGIN_SPI_VERSION
 
 /**
- * A CodeAssist plugin, scaffolded as the app the IDE loads it from: a packaged TOML manifest under
+ * A CodeFlash plugin, scaffolded as the app the IDE loads it from: a packaged TOML manifest under
  * `res/raw`, the marker activity the package manager is queried for, and an entry-point class implementing
  * `Plugin` (the engine facet) or `dev.ide.plugin.ui.UiPlugin` (the Compose UI facet). Building it produces an
  * installable APK; the IDE discovers it once installed and loads it on the next launch.
@@ -34,7 +34,7 @@ import dev.ide.plugin.PLUGIN_SPI_VERSION
  * the Compose compiler plugin, whose output has to match the Compose runtime it runs against. The Compose
  * coordinates below are therefore pinned to exactly what the IDE bundles, and are `compileOnly` like the
  * rest, since the plugin binds to the IDE's own Compose at runtime. The Compose compiler plugin itself needs
- * no declaration: CodeAssist applies it to any module whose classpath carries the Compose runtime.
+ * no declaration: CodeFlash applies it to any module whose classpath carries the Compose runtime.
  */
 class CodeAssistPluginTemplate(
     /** The running IDE's version name, which is the git tag JitPack builds the SPI from; null on a dev build. */
@@ -42,7 +42,7 @@ class CodeAssistPluginTemplate(
 ) : ProjectTemplate {
 
     override val id = TemplateId("codeassist-plugin")
-    override val displayName = "CodeAssist Plugin"
+    override val displayName = "CodeFlash Plugin"
     override val description =
         "A plugin for this IDE, packaged as its own app. Adds a command, a settings page, or a UI panel."
     override val category = TemplateCategory.PLUGIN
@@ -200,7 +200,7 @@ class CodeAssistPluginTemplate(
             version = "1.0.0"
             # Must equal the IDE's PLUGIN_API_VERSION, or the plugin is rejected with that reason.
             apiVersion = $PLUGIN_API_VERSION
-            description = "${args.name}, a CodeAssist plugin."
+            description = "${args.name}, a CodeFlash plugin."
             $entryPoints
             capabilities = [$capabilities]
         """.trimIndent() + "\n"
@@ -215,7 +215,7 @@ class CodeAssistPluginTemplate(
                 android:icon="@android:drawable/ic_menu_info_details"
                 android:label="@string/app_name">
 
-                <!-- How CodeAssist finds this app at all: it queries the package manager for this action,
+                <!-- How CodeFlash finds this app at all: it queries the package manager for this action,
                      then reads the manifest out of the resource the meta-data points at. -->
                 <activity
                     android:name=".PluginInfoActivity"
@@ -459,7 +459,7 @@ private fun PanelPreview() {
 
         /**
          * This app's own screen, and the activity whose intent filter makes the app discoverable as a
-         * CodeAssist plugin. The code that matters runs inside the IDE, not here.
+         * CodeFlash plugin. The code that matters runs inside the IDE, not here.
          */
         class PluginInfoActivity : Activity() {
 
@@ -473,8 +473,8 @@ private fun PanelPreview() {
                 body.addView(text(getString(R.string.app_name), 28f))
                 body.addView(
                     text(
-                        "A CodeAssist plugin.\n\n" +
-                            "Install this app, then open CodeAssist and look under " +
+                        "A CodeFlash plugin.\n\n" +
+                            "Install this app, then open CodeFlash and look under " +
                             "Settings > Plugins > Installed. It loads on the IDE's next launch.\n\n" +
                             "Entry point: $entryClass",
                         15f,
@@ -509,26 +509,26 @@ private fun PanelPreview() {
         `$entryClass` implements `dev.ide.plugin.ui.UiPlugin`, so it contributes UI that renders itself: a
         tool window here, and `screen` / `overlay` from the same registration object.
 
-        - Compose is `compileOnly` and pinned to the version CodeAssist bundles. Your `@Composable` code is
-          compiled by the Compose compiler plugin (CodeAssist applies it automatically once the Compose
+        - Compose is `compileOnly` and pinned to the version CodeFlash bundles. Your `@Composable` code is
+          compiled by the Compose compiler plugin (CodeFlash applies it automatically once the Compose
           runtime is on the classpath) and runs against the IDE's Compose at load time, so a newer Compose
           here than the IDE ships would fail at first composition rather than at build time.
         - The panel gets a `UiContext`: where the user is, and how to open a file or another screen.
           Everything else belongs in an engine facet (`dev.ide.plugin.Plugin`, in `entryPoints`), which has
           the project model, the virtual file system, indexes and analysis. Both facets load off this one APK
           on one classloader, so they can share an `object` and call each other directly.
-        - Icons are ids in CodeAssist's own registry: a plugin has no `Context` for its own package, so it
+        - Icons are ids in CodeFlash's own registry: a plugin has no `Context` for its own package, so it
           cannot ship drawables or use `stringResource`.
 """
         return """
         # $name
 
-        A CodeAssist plugin, packaged as its own app. CodeAssist finds it through the package manager, reads
+        A CodeFlash plugin, packaged as its own app. CodeFlash finds it through the package manager, reads
         `$MODULE/src/main/res/raw/codeassist_plugin.toml`, and loads `$entryClass` off the installed APK.
 
         ## Try it
 
-        Build and install this project, then restart CodeAssist and open **Settings > Plugins > Installed**.
+        Build and install this project, then restart CodeFlash and open **Settings > Plugins > Installed**.
         Plugins load once at startup, so a newly installed plugin appears after the next launch. If it does
         not appear, its row in that screen carries the reason.
 
@@ -537,7 +537,7 @@ private fun PanelPreview() {
         | Part | Where |
         | --- | --- |
         | The packaged manifest | `$MODULE/src/main/res/raw/codeassist_plugin.toml` |
-        | The marker activity CodeAssist queries for | `$MODULE/src/main/AndroidManifest.xml` |
+        | The marker activity CodeFlash queries for | `$MODULE/src/main/AndroidManifest.xml` |
         | The ${if (panel) "UI facet" else "entry point"} the manifest names | `$entryClass.kt` |
 
         ## Notes

@@ -3214,11 +3214,23 @@ internal fun w145(o: RemoteOut, v: dev.ide.ui.backend.UiHistoryVersion) {
     o.long(v.id)
     o.long(v.timeMs)
     o.long(v.sizeChars)
+    o.string(v.authorId)
+    o.string(v.authorName)
+    o.string(v.authorHandle)
+    o.string(v.authorAvatarUrl)
+    o.bool(v.authorVerified)
+    o.bool(v.authorRemote)
 }
 internal fun r145(i: RemoteIn): dev.ide.ui.backend.UiHistoryVersion = dev.ide.ui.backend.UiHistoryVersion(
     id = i.long(),
     timeMs = i.long(),
     sizeChars = i.long(),
+    authorId = i.string(),
+    authorName = i.string(),
+    authorHandle = i.string(),
+    authorAvatarUrl = i.string(),
+    authorVerified = i.bool(),
+    authorRemote = i.bool(),
 )
 
 internal fun w146(o: RemoteOut, v: dev.ide.ui.backend.UiNavOption) {

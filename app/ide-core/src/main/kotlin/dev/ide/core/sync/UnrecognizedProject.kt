@@ -7,7 +7,7 @@ import kotlin.io.path.readText
 import kotlin.io.path.writeText
 
 /**
- * Records that a project was adopted from a folder no build system claimed: neither a CodeAssist workspace
+ * Records that a project was adopted from a folder no build system claimed: neither a CodeFlash workspace
  * nor anything a [dev.ide.model.sync.ProjectImporter] recognized.
  *
  * A cloned repository is the case this exists for. Without it the folder holds no model, so it never appears

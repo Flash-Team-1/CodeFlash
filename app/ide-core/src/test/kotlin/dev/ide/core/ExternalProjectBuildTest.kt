@@ -18,7 +18,7 @@ import kotlin.test.assertEquals
 
 /**
  * Imports any Gradle checkout the way a user's "Open project" does, resolves it, and runs one of its tasks
- * on CodeAssist's own build engine: the loop for trying projects from the wild (the KMP wizard's output,
+ * on CodeFlash's own build engine: the loop for trying projects from the wild (the KMP wizard's output,
  * JetBrains' samples) and fixing what breaks. Opt-in and network-heavy:
  *
  *   RUN_EXT_BUILD=1 EXT_SRC=/abs/checkout [EXT_KMP_TARGET=android|jvm] [EXT_TASK=assemble:] \

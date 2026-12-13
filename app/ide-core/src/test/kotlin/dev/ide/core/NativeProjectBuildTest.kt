@@ -13,7 +13,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
- * Opt-in: assemble a native CodeAssist project from disk through the real desktop pipeline (resolve →
+ * Opt-in: assemble a native CodeFlash project from disk through the real desktop pipeline (resolve →
  * aapt2 → K2 + Compose → D8 → signed APK), the same engine the IDE runs on a device. For proving a Projects
  * Store submission before it is uploaded; [JetSnackBuildTest] is the Gradle-import counterpart.
  *

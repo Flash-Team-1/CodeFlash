@@ -59,7 +59,7 @@ interface EmbeddedJvm {
      * Start the engine as a whole backend over [projectsRoot], the folder projects are kept in: every service
      * of `IdeBackend` is then answered by [call] (see `RemoteBackendWire`). Empty when it started, else why it
      * did not; a build with no engine compiled in has none to start. [session] is what the engine asks for the
-     * signed-in user's access token (CodeAssist Free AI), the session being this app's.
+     * signed-in user's access token (CodeFlash Free AI), the session being this app's.
      */
     fun startBackend(projectsRoot: String, session: EngineSession): String
 }
@@ -67,7 +67,7 @@ interface EmbeddedJvm {
 /**
  * The app's store session, as the engine sees it.
  *
- * The agent runs in the engine and CodeAssist Free AI pays for its calls with the user's Supabase access token,
+ * The agent runs in the engine and CodeFlash Free AI pays for its calls with the user's Supabase access token,
  * but the session is this app's: signed in through the system's sheet, its refresh token in the keychain. So
  * the engine keeps no session of its own and asks this instead, from whichever of its threads needs a token
  * (never the main thread's, since a token may take a network call to refresh). The engine does the wallet's

@@ -11,7 +11,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * Whether a module is a CodeAssist plugin, which is decided by the presence of the packaged manifest rather
+ * Whether a module is a CodeFlash plugin, which is decided by the presence of the packaged manifest rather
  * than by anything recorded in `module.toml`. Two features read this answer — the editor checks on the
  * manifest and the Run row's "Install plugin" label — so it is worth pinning independently of both.
  */

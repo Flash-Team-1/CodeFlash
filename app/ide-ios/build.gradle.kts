@@ -18,15 +18,15 @@ plugins {
 // actually gates access. An empty URL leaves the store wired but inert, which is what a fork with no
 // endpoint of its own should get.
 val supabaseUrl = (findProperty("SUPABASE_URL") as String?) ?: System.getenv("SUPABASE_URL")
-    ?: "https://lqlpkeummmmglikumotx.supabase.co"
+    ?: "https://jbfzbfwrljsmaflkelfv.supabase.co"
 val supabaseKey = (findProperty("SUPABASE_KEY") as String?) ?: System.getenv("SUPABASE_KEY")
-    ?: "sb_publishable_5T14bUAG6fOGz47kwYzG7A_25dj3ap4"
+    ?: "sb_publishable_4CWQfEHk2E1-w4jpHK-rnQ_WG4XwBL7"
 
 // The R2 mirror of the public store files; blank reads Supabase Storage (see supabase/functions/r2-mirror).
 val storeMediaUrl = (findProperty("STORE_MEDIA_URL") as String?) ?: System.getenv("STORE_MEDIA_URL")
     ?: "https://codeassist-store-files.lucena-tyronscott.workers.dev"
 
-// CodeAssist Free AI's primary proxy (a Cloudflare Worker); blank uses the Supabase `ai-proxy` function alone.
+// CodeFlash Free AI's primary proxy (a Cloudflare Worker); blank uses the Supabase `ai-proxy` function alone.
 val aiProxyUrl = (findProperty("AI_PROXY_URL") as String?) ?: System.getenv("AI_PROXY_URL")
     ?: "https://codeassist-ai-proxy.lucena-tyronscott.workers.dev"
 

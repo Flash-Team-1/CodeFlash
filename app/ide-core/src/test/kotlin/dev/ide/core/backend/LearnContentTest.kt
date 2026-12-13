@@ -18,7 +18,7 @@ class LearnContentTest {
     fun everyInteractiveSolutionIsAcceptedByItsOwnCheck() {
         forEachStep { lesson, step ->
             if (step is LearnStepDef.Interactive && step.language.startsWith("ide-")) {
-                // A hands-on CodeAssist step: graded by what happened in the workspace, not by code.
+                // A hands-on CodeFlash step: graded by what happened in the workspace, not by code.
                 assertTrue(step.language in setOf("ide-kotlin", "ide-android"), "${step.id}: unexpected language '${step.language}'")
                 assertTrue(step.check.ide.isNotEmpty(), "${lesson.id}/${step.id}: a hands-on step needs IDE conditions")
                 assertTrue(step.openFile != null, "${lesson.id}/${step.id}: a hands-on step must open a file")

@@ -7,7 +7,7 @@ import dev.ide.ui.theme.colors.ColorKeys as K
  * The shipped, read-only schemes.
  *
  * [DEFAULT] is deliberately EMPTY on both sides: the attribute defaults in [BuiltInColorAttributes] ARE the
- * CodeAssist palette, and its chrome is left to the live Material theme, so the default scheme is the
+ * CodeFlash palette, and its chrome is left to the live Material theme, so the default scheme is the
  * absence of a scheme and a fresh install renders exactly as the build before schemes existed.
  *
  * The rest are ports of palettes people already know. Each pins its own editor background, selection and
@@ -19,7 +19,7 @@ object BuiltInColorSchemes {
 
     val DEFAULT = EditorColorScheme(
         id = DEFAULT_ID,
-        name = "CodeAssist",
+        name = "CodeFlash",
         builtIn = true,
     )
 
