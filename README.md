@@ -1,152 +1,155 @@
-# CodeAssist
+# CodeFlash
 
-[![CI](https://img.shields.io/github/actions/workflow/status/tyron12233/CodeAssist/ci.yml?branch=main&label=CI)](https://github.com/tyron12233/CodeAssist/actions)
-[![Release](https://img.shields.io/github/v/release/tyron12233/CodeAssist?display_name=tag&sort=semver)](https://github.com/tyron12233/CodeAssist/releases)
-[![License](https://img.shields.io/github/license/tyron12233/CodeAssist)](LICENSE)
-[![Discord](https://img.shields.io/badge/chat-Discord-5865F2)](https://discord.gg/y2gycT6pDW)
+[![CI](https://img.shields.io/github/actions/workflow/status/Flash-Team-1/CodeFlash/ci.yml?branch=main&label=CI)](https://github.com/Flash-Team-1/CodeFlash/actions)
+[![Release](https://img.shields.io/github/v/release/Flash-Team-1/CodeFlash?display_name=tag&sort=semver)](https://github.com/Flash-Team-1/CodeFlash/releases)
+[![License](https://img.shields.io/github/license/Flash-Team-1/CodeFlash)](LICENSE)
 
-CodeAssist is an IDE for Android that runs on Android. You can write Kotlin and Java, preview Compose and
-XML layouts, and build, sign and install APKs on the phone itself, without a computer or a remote build
-server. A desktop version for Windows and Linux is built from the same code.
+**CodeFlash** بيئة تطوير أندرويد متكاملة بتشتغل على الأندرويد نفسه، من تطوير فريق **FLASH Team**.
+تقدر تكتب Kotlin وJava، وتعاين واجهات Compose وXML، وتبني وتوقّع وتثبّت APK من الموبايل مباشرة،
+من غير كمبيوتر ولا سيرفر بناء خارجي. وفي نسخة سطح مكتب لويندوز ولينكس مبنية من نفس الكود.
 
 <p align="center">
-  <img src="docs/assets/screen-01-hero.png" width="240" alt="Editor" />
-  <img src="docs/assets/screen-02-compose-preview.png" width="240" alt="Compose preview" />
-  <img src="docs/assets/screen-04-build-apk.png" width="240" alt="Building an APK" />
+  <img src="docs/assets/screen-01-hero.png" width="240" alt="المحرر" />
+  <img src="docs/assets/screen-02-compose-preview.png" width="240" alt="معاينة Compose" />
+  <img src="docs/assets/screen-04-build-apk.png" width="240" alt="بناء APK" />
 </p>
 
-## Features
+## المميزات
 
-- Kotlin and Java editing: completion, auto-import, errors as you type with quick fixes, go to
-  definition/implementation, reformat and optimize imports.
-- Android XML completion and validation for layouts, manifests and resource files.
-- Compose `@Preview` functions render next to the code and update as you edit. XML layouts preview too,
-  including your own custom views.
-- Builds run on the device: aapt2, kotlinc, ecj, D8/R8 and apksigner. Builds are incremental. Output can
-  be a debug APK, or a release APK or App Bundle signed with your own key.
-- Multi-module projects, build variants, ViewBinding, AIDL, KSP (Room, Hilt) and Firebase's
-  `google-services.json`.
-- Dependencies from Maven Central, Google's Maven repository, and local JAR and AAR files.
-- Import an existing Gradle project, or export a project as a Gradle project to open in Android Studio.
-- Git: clone, commit, branch, merge, stash and push. With a GitHub sign-in you can clone private
-  repositories and open pull requests.
-- An optional AI coding agent that uses your own API key (Anthropic, Gemini, OpenAI or OpenRouter).
-- Plugins can add languages, build steps, tool windows and project templates. C/C++ (NDK) support is a
-  separate plugin.
+- تحرير Kotlin وJava: إكمال تلقائي، استيراد تلقائي، أخطاء أثناء الكتابة مع إصلاحات سريعة،
+  انتقال للتعريف والتنفيذ، إعادة تنسيق وتنظيم الاستيرادات.
+- إكمال وتحقق لملفات XML الخاصة بأندرويد: الواجهات والمانيفست وملفات الموارد.
+- دوال Compose `@Preview` بتتعرض جنب الكود وبتتحدث أثناء التحرير، ومعاينة لواجهات XML
+  بما فيها الـ custom views بتاعتك.
+- البناء بيتم على الجهاز نفسه: aapt2 وkotlinc وecj وD8/R8 وapksigner، وبناء تزايدي سريع.
+  الناتج ممكن يكون APK تجريبي، أو APK/AAB إصدار موقّع بمفتاحك الخاص.
+- مشاريع متعددة الوحدات، build variants، وViewBinding، وAIDL، وKSP (Room وHilt)،
+  وملف `google-services.json` الخاص بـ Firebase.
+- الاعتماديات من Maven Central ومستودع جوجل وملفات JAR وAAR المحلية.
+- استيراد مشروع Gradle موجود، أو تصدير مشروعك كمشروع Gradle يفتح في Android Studio.
+- Git: استنساخ وكوميت وفروع ودمج وstash ودفع، ومع تسجيل دخول GitHub تقدر تستنسخ
+  مستودعات خاصة وتفتح pull requests.
+- وكيل ذكاء اصطناعي اختياري للبرمجة بيستخدم مفتاح API بتاعك
+  (Anthropic أو Gemini أو OpenAI أو OpenRouter).
+- الإضافات تقدر تضيف لغات وخطوات بناء ونوافذ أدوات وقوالب مشاريع،
+  ودعم C/C++ (NDK) إضافة منفصلة.
 
-## Limitations
+## القيود الحالية
 
-- CodeAssist does not run Gradle. Build scripts are read when a project is imported (dependencies,
-  version catalogs, the common `android {}` options), but Gradle plugins and custom build logic are not
-  executed.
-- Only the bundled Kotlin compiler plugins are available: Compose, kotlinx.serialization and Parcelize.
-- Kotlin support is newer than Java support and has more rough edges.
-- Large projects are slow to index and build on phones with little RAM.
+- CodeFlash لا يشغّل Gradle. سكربتات البناء بتتقرأ عند استيراد المشروع (الاعتماديات،
+  كتالوجات الإصدارات، خيارات `android {}` الشائعة)، لكن إضافات Gradle ومنطق البناء المخصص لا يُنفَّذ.
+- إضافات مترجم Kotlin المتاحة هي المدمجة فقط: Compose وkotlinx.serialization وParcelize.
+- دعم Kotlin أحدث من دعم Java وفيه حواف خشنة أكتر.
+- المشاريع الكبيرة بطيئة في الفهرسة والبناء على الموبايلات قليلة الرام.
 
-If something you need is missing, open an issue. It helps to know what people are trying to build.
+لو في حاجة محتاجها ومش موجودة، افتح issue. بيفرق معانا نعرف الناس بتحاول تبني إيه.
 
-## Download
+## التحميل
 
-- [GitHub Releases](https://github.com/tyron12233/CodeAssist/releases): the Android APK, and the desktop
-  builds for Windows and Linux.
-- [Google Play](https://play.google.com/store/apps/details?id=com.tyron.code)
+- [إصدارات GitHub](https://github.com/Flash-Team-1/CodeFlash/releases): ملف APK للأندرويد،
+  ونسخ سطح المكتب لويندوز ولينكس.
 
-The Play build and the GitHub APK are signed with different keys, so one can't be installed over the
-other.
+## إزاي بيشتغل
 
-## How it works
+Gradle تقيل على الموبايل، فـ CodeFlash عنده نموذج مشروع خاص بيه. بناء كل وحدة عبارة عن
+رسم مهام بفحوصات تحديث، زي Gradle، والمهام بتنادي أدوات أندرويد مباشرة بدل ما تعدي على
+Android Gradle Plugin. تعديل ملف واحد بيعيد تشغيل المهام المعتمدة عليه بس.
 
-Gradle is too heavy to run on a phone, so CodeAssist keeps its own project model. Each module's build is a
-graph of tasks with up-to-date checks, much like Gradle's, and the tasks call the Android tools directly
-instead of going through the Android Gradle Plugin. Changing one file only re-runs the tasks that depend
-on it.
+تحليل Java بيستخدم Eclipse JDT، وKotlin بيستخدم محلل مترجم Kotlin مع تحليل CodeFlash الخاص
+فوقه، فالإكمال مش محتاج يبدأ جلسة مترجم كاملة مع كل ضغطة زر. فهارس الرموز للمكتبات وAndroid SDK
+بتتخزن على القرص وبتتقرأ في مكانها، فاستهلاك الذاكرة ثابت مهما كبر المشروع.
 
-Java analysis uses Eclipse JDT. Kotlin uses the Kotlin compiler's parser with CodeAssist's own analysis on
-top, so completion doesn't have to start a full compiler session on every keystroke. Symbol indexes for
-libraries and the Android SDK are stored on disk and read in place, which keeps memory use flat as
-projects grow.
+معاينات Compose مش بتثبّت حاجة: كود المشروع المترجم بيشتغل في مفسر بايت كود جوه البيئة نفسها،
+على Compose runtime الحقيقي.
 
-Compose previews don't install anything. The project's compiled code runs in a bytecode interpreter
-inside the IDE, against the real Compose runtime.
-
-More detail is in [docs/architecture.md](docs/architecture.md), and the full list of documents is in
+تفاصيل أكتر في [docs/architecture.md](docs/architecture.md)، وقائمة المستندات الكاملة في
 [docs/README.md](docs/README.md).
 
-## Building from source
+## البناء من المصدر
 
-You need JDK 17 or newer (CI uses JDK 25). The Android SDK is only needed for the full build.
+محتاج JDK 17 أو أحدث (CI بيستخدم JDK 25)، وAndroid SDK مطلوب للبناء الكامل بس.
 
 ```sh
-# Core modules only: plain JVM, no Android SDK needed
+# الوحدات الأساسية فقط: JVM عادي، من غير Android SDK
 CI_CORE_ONLY=true ./gradlew check
 
-# Everything, including the Compose UI and the Android app
+# كل حاجة، بما فيها واجهة Compose وتطبيق الأندرويد
 ./gradlew build
 
-# Run the desktop IDE
+# تشغيل نسخة سطح المكتب
 ./gradlew :ide-desktop:run
 
-# Build the Android app
+# بناء تطبيق الأندرويد
 ./gradlew :ide-android:assembleDebug
 ```
 
-## Project layout
+## هيكل المشروع
 
 ```
-platform/      core services with no IDE-specific knowledge; everything depends on it
-lang/          the language SPI, indexes, analysis, and the Java/Kotlin/XML backends
-build-system/  the incremental task engine and the JVM build pipelines
-run/           running project code on device: interpreter, bytecode VM, AWT/Swing
-android/       Android support: facets, variants, SDK data, layout preview
-services/      dependencies, version control, the project store, analytics, the AI agent
-plugins/       the plugin SPI and the host that loads plugins
-app/           the Compose UI and the Android, desktop and command-line launchers
-tools/         test harnesses
+platform/      خدمات أساسية من غير معرفة خاصة بالبيئة؛ كل حاجة معتمدة عليها
+lang/          واجهة اللغات والفهارس والتحليل وباك إند Java/Kotlin/XML
+build-system/  محرك المهام التزايدي وخطوط بناء JVM
+run/           تشغيل كود المشروع على الجهاز: مفسر وآلة بايت كود وAWT/Swing
+android/       دعم أندرويد: facets وvariants وبيانات SDK ومعاينة الواجهات
+services/      الاعتماديات والتحكم في الإصدارات ومخزن المشاريع والتحليلات ووكيل الذكاء الاصطناعي
+plugins/       واجهة الإضافات والمضيف اللي بيحمّلها
+app/           واجهة Compose ومشغّلات الأندرويد وسطح المكتب وسطر الأوامر
+tools/         أدوات الاختبار
 ```
 
-Gradle project paths are flat (`:lang-kotlin` lives in `lang/lang-kotlin`); `settings.gradle.kts` maps
-them. [docs/modules.md](docs/modules.md) describes each module.
+مسارات مشاريع Gradle مسطحة (`:lang-kotlin` موجود في `lang/lang-kotlin`)،
+وملف `settings.gradle.kts` بيربطها. [docs/modules.md](docs/modules.md) بيوصف كل وحدة.
 
-## Tests and benchmarks
+## الاختبارات والأداء
 
-Completion quality, editor latency, indexing and build performance are checked against committed
-baselines by the `regressionTest` tasks. The numbers below are regenerated on each release.
+جودة الإكمال وزمن المحرر والفهرسة وأداء البناء بيتقاسوا مقابل خطوط أساس محفوظة بمهام
+`regressionTest`، والأرقام دي بتتجدد مع كل إصدار.
 
 <!-- AUTOGEN:benchmarks:START -->
-| Area | Metric | Result |
+| المجال | القياس | النتيجة |
 |---|---|---|
-| Java completion **quality** | recall / top-1 / MRR | **100%** / 75% / 0.88 |
-| Java completion **latency** (per keystroke) | member access / type ref | **4.3 ms** / 2.8 ms |
-| Symbol **index** quality | recall / top-1 / MRR | **100%** / 90% / 0.95 |
-| Symbol **index** query | prefix / fuzzy | ~4.4 µs / ~56 ns |
+| **جودة** إكمال Java | recall / top-1 / MRR | **100%** / 75% / 0.88 |
+| **زمن** إكمال Java (لكل ضغطة) | member access / type ref | **4.3 ms** / 2.8 ms |
+| **جودة** فهرس الرموز | recall / top-1 / MRR | **100%** / 90% / 0.95 |
+| **استعلام** فهرس الرموز | prefix / fuzzy | ~4.4 µs / ~56 ns |
 <!-- AUTOGEN:benchmarks:END -->
 
-Recall is how often the expected item appears in the completion list at all, top-1 how often it is
-first, and MRR the average of 1/rank. Latency is measured on the maintainer's machine, so treat it as a
-rough figure.
+الـ recall يعني العنصر المتوقع ظهر في قائمة الإكمال ولا لأ، وtop-1 يعني ظهر أول واحد،
+وMRR متوسط مقلوب الترتيب. الزمن متقاس على جهاز المطوّر، فاعتبره رقمًا تقريبيًا.
 
 <!-- AUTOGEN:tests:START -->
-**2659** tests passing across **446** suites · 0 failing · 8 skipped (framework / `CI_CORE_ONLY`).
+**2659** اختبار ناجح في **446** مجموعة · 0 فاشل · 8 متخطى (framework / `CI_CORE_ONLY`).
 <!-- AUTOGEN:tests:END -->
 
-## Contributing
+## المساهمة
 
-Bug reports and pull requests are welcome. For anything larger than a small fix, open an issue first so
-we can agree on the approach. Before sending a pull request, run `CI_CORE_ONLY=true ./gradlew check`; it
-is what CI runs.
+تقارير الأخطاء وطلبات الدمج مرحب بيها. لأي حاجة أكبر من إصلاح صغير، افتح issue الأول
+عشان نتفق على الأسلوب. قبل ما تبعت pull request شغّل `CI_CORE_ONLY=true ./gradlew check`،
+وهو نفس اللي CI بيشغّله.
 
-Plugin authors should start with [docs/writing-plugins.md](docs/writing-plugins.md).
+مطوّرو الإضافات يبدأوا من [docs/writing-plugins.md](docs/writing-plugins.md).
 
-For questions and discussion, join the [Discord server](https://discord.gg/y2gycT6pDW).
+## الحقوق والترخيص
 
-## License
+**© 2026 FLASH Team. All Rights Reserved**
 
-CodeAssist is licensed under the GNU General Public License v3.0 or later. See [LICENSE](LICENSE).
+CodeFlash مشروع فريق **FLASH Team** — إبراهيم (ꜱɪʀ ʙᴀʀʜᴏᴏᴏᴍ) وصحابه في منظمة
+[Flash-Team-1](https://github.com/Flash-Team-1) على GitHub:
 
-The plugin SPI modules (`plugin-api`, `plugin-ui-api`, `platform-core`, `vfs-api`, `project-model-api`,
-`language-api`, `index-api`, `analysis-api` and `build-api`, published under `io.github.tyron12233`) also
-carry the Classpath exception (see [LICENSE-EXCEPTION](LICENSE-EXCEPTION)), so a plugin compiled against
-them can use any license.
+- GitHub: [Hema8756](https://github.com/Hema8756)
+- إنستجرام: [x9_sung_7x](https://www.instagram.com/x9_sung_7x/)
+- فيسبوك: [Hema EL Knany](https://facebook.com/hema.el.knany)
+- واتساب: [راسلنا](https://wa.me/+201067668406/?text=السلام+عليكم)
 
-The license covers the code, not the name. A modified build needs its own name, icon and application id: see
-[TRADEMARKS.md](TRADEMARKS.md).
+المشروع مبني على **CodeAssist** من المطوّر الأصلي
+[tyron12233](https://github.com/tyron12233/CodeAssist)، وحقوقه الأصلية محفوظة.
+
+الكود مرخّص تحت رخصة GNU General Public License v3.0 أو أحدث. شوف [LICENSE](LICENSE).
+
+وحدات واجهة الإضافات (`plugin-api` و`plugin-ui-api` و`platform-core` و`vfs-api`
+و`project-model-api` و`language-api` و`index-api` و`analysis-api` و`build-api`) شايلة كمان
+استثناء Classpath (شوف [LICENSE-EXCEPTION](LICENSE-EXCEPTION))، فأي إضافة مترجمة ضدها
+تقدر تستخدم أي رخصة.
+
+الرخصة بتغطي الكود مش الاسم، وعشان كده النسخة المعدّلة دي شايلة اسمها الخاص CodeFlash
+بهوية فريق FLASH Team. شوف [TRADEMARKS.md](TRADEMARKS.md).
