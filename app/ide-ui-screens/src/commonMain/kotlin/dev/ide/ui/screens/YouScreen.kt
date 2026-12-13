@@ -583,7 +583,6 @@ private fun YouPage(
  */
 @Composable
 private fun VerifiedPlusCard(backend: IdeBackend, isModerator: Boolean) {
-    if (!backend.store.verifiedPlusAvailable()) return
     val c = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
     var account by remember { mutableStateOf<dev.ide.ui.backend.UiVerifiedPlusAccount?>(null) }
@@ -647,6 +646,13 @@ private fun VerifiedPlusCard(backend: IdeBackend, isModerator: Boolean) {
         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
     ) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (!backend.store.verifiedPlusAvailable()) {
+                Text(
+                    "خدمات Verified+ غير مهيأة في إعدادات هذا البناء. ستظهر الأدوات، لكن العمليات لن تعمل حتى يكتمل إعداد الاتصال.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = c.error,
+                )
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Verified+", style = MaterialTheme.typography.titleLarge, color = c.onSurface)
@@ -896,11 +902,10 @@ private fun VerifiedPlusCard(backend: IdeBackend, isModerator: Boolean) {
 
 @Composable
 private fun PublisherStudioPanel(backend: IdeBackend, isModerator: Boolean) {
-    if (!backend.store.verifiedPlusAvailable()) return
     val c = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
     val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
-    var expanded by rememberSaveable { mutableStateOf(false) }
+    var expanded by rememberSaveable { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -978,11 +983,19 @@ private fun PublisherStudioPanel(backend: IdeBackend, isModerator: Boolean) {
             } finally { loading = false }
         }
     }
+    LaunchedEffect(backend) { refresh() }
     Surface(
         shape = RoundedCornerShape(24.dp), color = c.surfaceContainerLow,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
     ) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            if (!backend.store.verifiedPlusAvailable()) {
+                Text(
+                    "الاتصال بخدمات Publisher Studio غير مهيأ. تظهر الأقسام للتعرّف عليها، لكن الحفظ والمزامنة يحتاجان إعداد الاتصال.",
+                    color = c.error,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Publisher Studio", style = MaterialTheme.typography.titleLarge, color = c.onSurface)
