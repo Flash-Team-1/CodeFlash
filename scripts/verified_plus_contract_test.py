@@ -12,7 +12,7 @@ def require(condition, message):
     if not condition:
         errors.append(message)
 
-expected = [f"{i:03d}_" for i in range(1, 17)]
+expected = [f"{i:03d}_" for i in range(1, 18)]
 files = sorted(MIGRATIONS.glob("*.sql"))
 names = [p.name for p in files]
 for prefix in expected:
@@ -35,6 +35,8 @@ require("cf_service_has_publisher_entitlement" in sql, "Service-role analytics e
 require("cf_admin_grant_entitlement" in sql and "verified_account_required" in sql, "Admin feature grants must require approved Verified+ status")
 admin_grants = (MIGRATIONS / "016_verified_plus_admin_feature_grants.sql").read_text(encoding="utf-8")
 require("creator_spotlight" not in admin_grants and "early_access" not in admin_grants and "priority_support" not in admin_grants, "Unimplemented future features must not be grantable")
+grant_lock = (MIGRATIONS / "017_verified_plus_admin_grant_concurrency.sql").read_text(encoding="utf-8")
+require("pg_advisory_xact_lock" in grant_lock, "Concurrent admin grants must be serialized per user/feature")
 require("revoke all on function %s from public, anon" in sql.lower(), "Verified+ RPCs must revoke inherited PUBLIC/anon execution")
 require("left(p.proname, 3) = 'cf_'" in sql, "Privilege hardening must target only Verified+ functions")
 require("store_item_version_id" in sql and "prepared_at" in sql, "GitHub release snapshots must link to canonical Store versions")
