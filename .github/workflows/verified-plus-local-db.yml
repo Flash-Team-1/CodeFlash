@@ -15,17 +15,18 @@ jobs:
       - uses: actions/checkout@v4
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 2.x
       - name: Initialize local Supabase config
         run: supabase init --force
       - name: Prepare isolated migration chain
         run: python3 scripts/prepare_verified_plus_local_db.py
       - name: Start local Supabase
+        id: start-local-supabase
         run: supabase start
       - name: Apply migrations to disposable local database
         run: supabase db reset --local
       - name: Assert schema, RLS and restricted grants
         run: supabase db query --local --file scripts/verified_plus_db_assertions.sql
       - name: Stop local Supabase
-        if: always()
+        if: always() && steps.start-local-supabase.outcome == 'success'
         run: supabase stop --no-backup
