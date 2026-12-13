@@ -109,30 +109,12 @@ internal class AgentBackend(private val ctx: BackendContext) : AgentService {
      * The built-in providers, with the free tier FIRST when this build has it: with no provider chosen yet the
      * first entry is the default, so someone who has never pasted a key starts on the one option that needs none.
      */
-    private val builtinProviders: dev.ide.agent.LlmProviderRegistry = run {
+    private val registry: dev.ide.agent.LlmProviderRegistry = run {
         val free = freeAiCredits.proxyBaseUrl()?.let { base ->
             CodeAssistFreeProvider(transport, listOfNotNull(base, freeAiCredits.proxyFallbackUrl())) { freeAiCredits.accessToken() }
         }
         dev.ide.agent.SimpleLlmProviderRegistry(listOfNotNull(free) + AgentProviders.defaults(transport))
     }
-
-    /** What plugins add to the agent: tools, prompt context and providers ([dev.ide.agent.AGENT_TOOL_EP] and kin). */
-    private val pluginAgent = PluginAgentExtensions { ctx.manager?.env?.platform?.extensions }
-
-    /** The built-in providers, then the plugins' ([dev.ide.agent.LLM_PROVIDER_EP]), read fresh each time. */
-    private val registry: dev.ide.agent.LlmProviderRegistry = object : dev.ide.agent.LlmProviderRegistry {
-        override val providers: List<dev.ide.agent.LlmProvider>
-            get() = builtinProviders.providers + pluginProviders()
-
-        override fun provider(id: String): dev.ide.agent.LlmProvider? =
-            builtinProviders.provider(id) ?: pluginProviders().firstOrNull { it.id == id }
-
-        private fun pluginProviders() = pluginAgent.providers(builtinProviders.providers.mapTo(HashSet()) { it.id })
-    }
-
-    /** A plugin provider that said it needs no key ([PluginAgentExtensions.keyless]); built-ins always need one. */
-    private fun keylessPluginProvider(id: String): Boolean =
-        builtinProviders.provider(id) == null && registry.provider(id)?.let(pluginAgent::keyless) == true
 
     init {
         adoptFreeAiAsDefault()
@@ -293,25 +275,19 @@ internal class AgentBackend(private val ctx: BackendContext) : AgentService {
     /** Conversations across every project, for the AI home tab. */
     private val recentChatIndex = AgentRecentChats { ctx.manager?.sharedRoot?.resolve("agent")?.resolve("recent-chats.json") }
 
-    private val builtinChatToolNames: Set<String> = builtinChatTools.mapTo(HashSet()) { it.spec.name }
-
-    /** The chat's tools: the built-ins, then the plugins' ([dev.ide.agent.AGENT_TOOL_EP]), then MCP's and skills'. */
     private val tools = object : dev.ide.agent.AgentToolRegistry {
         override val tools: List<AgentTool>
             get() {
                 if (creatingApp) return newAppTools
-                val plugin = pluginAgent.tools(builtinChatToolNames)
                 val extra = agentConnections.tools()
-                if (plugin.isEmpty() && extra.isEmpty()) return builtinChatTools
-                val taken = builtinChatToolNames + plugin.map { it.spec.name }
-                return builtinChatTools + plugin + extra.filter { it.spec.name !in taken }
+                if (extra.isEmpty()) return builtinChatTools
+                val builtinNames = builtinChatTools.mapTo(HashSet()) { it.spec.name }
+                return builtinChatTools + extra.filter { it.spec.name !in builtinNames }
             }
 
         override fun find(name: String): AgentTool? =
             if (creatingApp) newAppTools.firstOrNull { it.spec.name == name }
-            else builtinChatTools.firstOrNull { it.spec.name == name }
-                ?: pluginAgent.tools(builtinChatToolNames).firstOrNull { it.spec.name == name }
-                ?: agentConnections.tools().firstOrNull { it.spec.name == name }
+            else builtinChatTools.firstOrNull { it.spec.name == name } ?: agentConnections.tools().firstOrNull { it.spec.name == name }
     }
 
     /** The in-app MCP-over-HTTP server, started when the "MCP server" AI setting is on. The server is
@@ -616,11 +592,7 @@ internal class AgentBackend(private val ctx: BackendContext) : AgentService {
             clientProviderId = selected,
             // The free tier has no key: the provider fetches the session's token per request. A placeholder stands
             // in for it while signed in, which is what makes the config "ready" and the key pool non-empty.
-            apiKey = when {
-                selected == FREE_AI -> FREE_AI_SESSION_KEY.takeIf { freeAiCredits.signedIn() }
-                keylessPluginProvider(selected) -> pref(keyField(selected))?.takeIf { it.isNotBlank() } ?: KEYLESS_PLUGIN_KEY
-                else -> pref(keyField(selected))
-            },
+            apiKey = if (selected == FREE_AI) FREE_AI_SESSION_KEY.takeIf { freeAiCredits.signedIn() } else pref(keyField(selected)),
             model = chosenModel(selected) ?: preferredModels[selected] ?: provider?.defaultModel.orEmpty(),
             baseUrl = null,
             backupKeys = backupKeys(selected),
@@ -1576,7 +1548,7 @@ internal class AgentBackend(private val ctx: BackendContext) : AgentService {
             SystemPrompt.grounding(
                 tools.tools.map { it.spec.name },
                 ctx.servicesOrNull?.let { projectInstructions(it) },
-                listOf(ModuleTools.PROMPT) + agentConnections.promptSections() + pluginAgent.instructions(),
+                listOf(ModuleTools.PROMPT) + agentConnections.promptSections(),
             )
         }
 
@@ -1621,11 +1593,7 @@ internal class AgentBackend(private val ctx: BackendContext) : AgentService {
 
     /** The volatile half: rides after the history each turn, so refreshing it costs no cached tokens. */
     private fun sessionContext(): String =
-        SystemPrompt.sessionContext(
-            modePref(),
-            if (creatingApp) "No project is open yet; create one first."
-            else listOfNotNull(projectContext(), pluginAgent.turnContext()).joinToString("\n\n").ifBlank { null },
-        )
+        SystemPrompt.sessionContext(modePref(), if (creatingApp) "No project is open yet; create one first." else projectContext())
 
     private fun projectContext(): String? {
         val engine = ctx.servicesOrNull ?: return null
@@ -1717,9 +1685,6 @@ internal class AgentBackend(private val ctx: BackendContext) : AgentService {
         const val GATEWAY = "gateway"
         /** CodeAssist Free AI ([CodeAssistFreeProvider]). */
         const val FREE_AI = CodeAssistFreeProvider.ID
-
-        /** Stands in for the key of a plugin provider that needs none, so its config counts as ready. */
-        const val KEYLESS_PLUGIN_KEY = "none"
         /** Stands in for the free tier's key; the provider ignores it and sends the session's access token. */
         private const val FREE_AI_SESSION_KEY = "codeassist-session"
         /** Free tier: old tool results are trimmed once the conversation passes this many characters (~50K tokens). */
