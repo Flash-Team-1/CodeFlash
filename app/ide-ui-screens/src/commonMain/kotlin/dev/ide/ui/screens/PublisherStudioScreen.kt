@@ -1865,7 +1865,7 @@ private fun StudioGitHub(backend: IdeBackend, epoch: Int, onBanner: (String, Boo
                             snapshot.preparedVersionId != null -> Text(
                                 stringResource(
                                     Res.string.premium_studio_github_prepared_done,
-                                    snapshot.preparedVersionId.take(8),
+                                    snapshot.preparedVersionId!!.take(8),
                                 ),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = c.primary,
