@@ -7,7 +7,7 @@ This workflow does not require a paid Supabase branch. Migrations 001–015 (inc
 - Migration 010 adds one-time GitHub OAuth state, Supabase Vault-backed encrypted token storage, and release snapshots that remain pending until publisher approval.
 - `verified-plus-github` handles OAuth start/callback, repository discovery, repository connection, release snapshot sync, and credential revocation.
 - `verified-plus-analytics` accepts authenticated, bounded, pseudonymous events and calls the service-role-only analytics RPC.
-- `verified-plus-api` validates scoped API keys and currently implements read-only profile and analytics endpoints. Projects/releases return 501 until the canonical Store ownership/release contracts are integrated; no unsafe placeholder writes are exposed.
+- `verified-plus-api` validates scoped API keys and implements read-only profile, analytics, publisher-owned project, and publisher-owned release endpoints. Project/release reads are filtered through canonical `store_items.publisher_id` ownership and use bounded pagination. Mutation routes remain unavailable until canonical Store write contracts are integrated; no unsafe placeholder writes are exposed.
 - `verified-plus-maintenance` performs authenticated retention cleanup for expired OAuth states and API/analytics rate-limit windows. A GitHub Actions workflow can call it daily once its two repository secrets are configured.
 - Migration 012 caps accepted analytics events at 600 per publisher per hour and adds retention cleanup for the ingest counters.
 - Migration 013 adds a service-role-only aggregate RPC for API analytics, avoiding raw event downloads and PostgREST row-limit truncation.
@@ -49,7 +49,7 @@ For a reproducible local run, the Verified+ local database workflow creates a lo
 ## Current hard limits
 
 - GitHub release sync imports metadata as pending snapshots. After publisher approval, the trusted Edge Function can validate a selected ZIP asset, reject unsafe paths/signing material, calculate SHA-256 and insert a pending row into the existing store_item_versions review queue. This does not publish automatically; normal moderator approval remains required.
-- API project/release routes intentionally return 501 until they can reuse the canonical project ownership and release mutation services.
+- API GET routes expose publisher-owned projects and releases with bounded pagination and canonical ownership filters. Project/release mutation routes remain unavailable (501) until they can reuse canonical Store write services.
 - Analytics client fingerprints are treated as pseudonymous input, validated and hashed by SQL. A production client should derive a stable random installation identifier, not send account IDs, email, IP addresses, or device hardware identifiers.
 - Migration 011 adds team role changes, member listing, team audit retrieval, collection reordering, and canonical ownership transfer for store_items and collab_projects. Publisher Studio now exposes member role changes, roster/audit history, and collection item listing/reordering.
 - All 16 SQL migration files are applied. The four Edge Functions are deployed and ACTIVE, but GitHub OAuth and scheduled cleanup remain disabled until required secrets are configured. Run authenticated end-to-end tests before enabling production traffic.
