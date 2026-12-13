@@ -412,6 +412,7 @@ fun ModerationScreen(
                         onGrant = { userId, feature, expiry -> decide { backend.store.adminGrantVerifiedPlus(userId, feature, expiry) } },
                         onRevoke = { id -> decide { backend.store.adminRevokeVerifiedPlus(id, "Revoked by moderator") } },
                         onLoadEntitlements = { userId -> backend.store.adminVerifiedPlusEntitlements(userId) },
+                        reloadKey = epoch,
                     )
                     ModerationTab.Log -> LogList(entries = adminLog)
                 }
@@ -449,6 +450,7 @@ private fun VerifiedPlusAdminPanel(
     onGrant: (String, String, String?) -> Unit,
     onRevoke: (String) -> Unit,
     onLoadEntitlements: suspend (String) -> List<dev.ide.ui.backend.UiPublisherEntitlement>,
+    reloadKey: Int,
 ) {
     val c = MaterialTheme.colorScheme
     var query by remember { mutableStateOf("") }
@@ -476,7 +478,7 @@ private fun VerifiedPlusAdminPanel(
         Triple("verified_collections", "المجموعات الموثقة", "إنشاء مجموعات مشاريع موثقة وترتيبها."),
         Triple("ownership_protection", "حماية ملكية المشاريع", "طلبات إثبات ملكية ومراجعتها."),
     )
-    LaunchedEffect(selected?.userId) {
+    LaunchedEffect(selected?.userId, reloadKey) {
         val userId = selected?.userId
         if (userId == null) {
             entitlements = emptyList()
@@ -567,7 +569,7 @@ private fun VerifiedPlusAdminPanel(
                     Text("الحساب المحدد", style = MaterialTheme.typography.labelMedium, color = c.onSecondaryContainer)
                     Text(user.displayName, style = MaterialTheme.typography.titleMedium, color = c.onSecondaryContainer)
                     Text("@${user.handle}", style = MaterialTheme.typography.bodyMedium, color = c.onSecondaryContainer)
-                    Text(if (user.verified) "حساب موثق" else "غير موثق — لن يقبل الخادم منح المميزات حتى تتم الموافقة على التوثيق", style = MaterialTheme.typography.bodySmall, color = c.onSecondaryContainer)
+                    Text(if (user.verified) "شارة الناشر ظاهرة كموثقة" else "الخادم يتحقق من حالة طلب Verified+ قبل أي منح", style = MaterialTheme.typography.bodySmall, color = c.onSecondaryContainer)
                 }
             }
             Text("اختار الميزة المطلوب منحها", style = MaterialTheme.typography.titleSmall, color = c.onSurface)
@@ -600,7 +602,7 @@ private fun VerifiedPlusAdminPanel(
             )
             Button(
                 onClick = { onGrant(user.userId, feature, expiry.trim().takeIf { it.isNotBlank() }) },
-                enabled = enabled && user.verified,
+                enabled = enabled,
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("منح الميزة المحددة") }
             androidx.compose.material3.HorizontalDivider()
@@ -609,7 +611,7 @@ private fun VerifiedPlusAdminPanel(
                 TextButton(onClick = { scope.launch { loadingGrants = true; entitlements = onLoadEntitlements(user.userId); loadingGrants = false } }, enabled = enabled) { Text("تحديث") }
             }
             if (loadingGrants) LinearProgressIndicator(Modifier.fillMaxWidth())
-            val active = entitlements.filter { it.revokedAt == null && (it.expiresAt == null || it.expiresAt > it.startsAt) }
+            val active = entitlements.filter { it.revokedAt == null }
             if (active.isEmpty() && !loadingGrants) {
                 Text("لا توجد مميزات مفعّلة لهذا الحساب.", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
             }

@@ -88,7 +88,6 @@ class SupabaseVerifiedPlusService(
                 startsAt = JsonReader.str(row, "starts_at") ?: "",
                 expiresAt = JsonReader.str(row, "expires_at"),
                 revokedAt = JsonReader.str(row, "revoked_at"),
-                id = id,
             )
         }
 
