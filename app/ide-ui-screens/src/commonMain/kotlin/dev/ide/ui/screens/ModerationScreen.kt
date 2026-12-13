@@ -403,7 +403,6 @@ fun ModerationScreen(
                     )
 
                     ModerationTab.VerifiedPlus -> VerifiedPlusAdminPanel(
-                        backend = backend,
                         users = users,
                         requests = verifiedPlusRequests,
                         enabled = !working,
