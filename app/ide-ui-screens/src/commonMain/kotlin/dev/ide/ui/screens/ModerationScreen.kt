@@ -409,7 +409,7 @@ fun ModerationScreen(
                         requests = verifiedPlusRequests,
                         claims = verifiedPlusClaims,
                         enabled = !working,
-                        onRefreshRequests = { verifiedPlusRequests = runCatching { backend.store.adminVerifiedPlusRequests() }.getOrDefault(emptyList()) },
+                        onRefreshRequests = { scope.launch { verifiedPlusRequests = runCatching { backend.store.adminVerifiedPlusRequests() }.getOrDefault(emptyList()) } },
                         onReview = { id, approved -> decide { backend.store.adminReviewVerifiedPlusRequest(id, approved, if (approved) null else "Rejected by moderator") } },
                         onReviewClaim = { id, approved -> decide { backend.store.reviewPublisherOwnershipClaim(id, approved) } },
                         onGrant = { userId, feature, expiry -> decide { backend.store.adminGrantVerifiedPlus(userId, feature, expiry) } },
@@ -667,7 +667,7 @@ private fun VerifiedPlusAdminPanel(
                     Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(label, style = MaterialTheme.typography.titleSmall, color = c.onSurface)
-                            Text(if (grant.expiresAt == null) "دائمة" else "تنتهي: ${grant.expiresAt.take(10)}", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+                            Text(grant.expiresAt?.let { "تنتهي: ${it.take(10)}" } ?: "دائمة", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
                         }
                         TextButton(enabled = enabled && grant.id.isNotBlank(), onClick = { onRevoke(grant.id) }) { Text("سحب") }
                     }
