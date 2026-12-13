@@ -22,7 +22,7 @@ import org.jetbrains.compose.resources.stringResource
 private const val INSPECTIONS_PAGE = "analysis"
 
 /**
- * The notice for an installed plugin's inspection that CodeAssist switched off for slowing the editor down or
+ * The notice for an installed plugin's inspection that CodeFlash switched off for slowing the editor down or
  * failing. Without it the only trace was a line in the logs, and the user just saw a check stop reporting.
  *
  * One such inspection gets its own notice: what happened and to which plugin's check, with Turn back on and a way
