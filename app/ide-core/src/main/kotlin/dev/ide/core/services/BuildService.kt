@@ -1985,9 +1985,12 @@ internal class BuildService(private val ctx: EngineContext) : Disposable, BuildC
      * bounded by [timeoutMs]. The run sandbox is auto-allowed for the duration so a lesson snippet never
      * blocks on a permission prompt.
      */
+    override suspend fun runAndCapture(moduleName: String, stdin: String, timeoutMs: Long): RunCapture =
+        runAndCapture(moduleName, stdin, timeoutMs, null)
+
     override suspend fun runAndCapture(
         moduleName: String, stdin: String, timeoutMs: Long,
-        debugSession: dev.ide.build.ProgramDebugSession? = null,
+        debugSession: dev.ide.build.ProgramDebugSession?,
     ): RunCapture {
         ctx.flushOpenDocuments()
         runCatching { ctx.ensureKotlinStdlib() }
