@@ -1659,7 +1659,18 @@ data class UiSyncResult(val ok: Boolean, val message: String, val notes: List<St
  * one (see [ProjectService.convertToNative]/[ProjectService.revertToGradle]). [canRevert] is true after a
  * successful convert (the Gradle files were backed up and can be restored).
  */
-data class UiConvertResult(val ok: Boolean, val message: String, val canRevert: Boolean = false)
+data class UiConvertResult(
+    val ok: Boolean,
+    val message: String = "",
+    val canRevert: Boolean = false,
+    /** Java→Kotlin conversion: the new `.kt` path on success. */
+    val newPath: String? = null,
+    /** Java→Kotlin conversion: constructs the converter could not convert faithfully, left for review. */
+    val warnings: List<String> = emptyList(),
+) {
+    /** Alias used by the Java→Kotlin conversion call sites. */
+    val success: Boolean get() = ok
+}
 
 /** How the project tree is shaped — a curated module view, or the raw filesystem (see [IdeBackend.fileTree]). */
 enum class TreeViewMode { Project, AllFiles }
@@ -1918,17 +1929,6 @@ data class UiInheritorTarget(val fqn: String, val kind: String)
 /** The renameable symbol under the caret: its current [oldName] and a human [kind] label (e.g. "method"). */
 data class UiRenameTarget(val oldName: String, val kind: String)
 
-/**
- * The outcome of converting one Java file to Kotlin: the new `.kt` path on success, and the
- * converter's [warnings] — the constructs it could not convert faithfully and left for review.
- * [message] is the backend's reason on failure (for example the `.kt` file already exists).
- */
-data class UiConvertResult(
-    val success: Boolean,
-    val message: String = "",
-    val newPath: String? = null,
-    val warnings: List<String> = emptyList(),
-)
 
 /** Outcome of a project-wide rename. [newPath] is set when the edited file was itself renamed (reopen it). */
 data class UiRenameResult(
