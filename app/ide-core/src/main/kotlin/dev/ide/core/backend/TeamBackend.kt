@@ -3,7 +3,9 @@ package dev.ide.core.backend
 import dev.ide.platform.JsonReader
 import dev.ide.platform.JsonWriter
 import dev.ide.store.StoreResult
+import dev.ide.store.TeamAttachment
 import dev.ide.store.TeamCollaborationService
+import dev.ide.store.TeamDiscussionMessage
 import dev.ide.store.TeamOfflineQueue
 import dev.ide.store.TeamOt
 import dev.ide.store.TeamRole
@@ -11,6 +13,7 @@ import dev.ide.ui.backend.ProjectInfo
 import dev.ide.ui.backend.TeamService
 import dev.ide.ui.backend.UiTeam
 import dev.ide.ui.backend.UiTeamActivity
+import dev.ide.ui.backend.UiTeamAttachment
 import dev.ide.ui.backend.UiTeamComment
 import dev.ide.ui.backend.UiTeamDiscussionMessage
 import dev.ide.ui.backend.UiTeamDiscussionState
@@ -20,10 +23,12 @@ import dev.ide.ui.backend.UiTeamFlagAudit
 import dev.ide.ui.backend.UiTeamHistoryEntry
 import dev.ide.ui.backend.UiTeamInvite
 import dev.ide.ui.backend.UiTeamMember
+import dev.ide.ui.backend.UiTeamMessageEdit
 import dev.ide.ui.backend.UiTeamNotification
 import dev.ide.ui.backend.UiTeamOutcome
 import dev.ide.ui.backend.UiTeamPresence
 import dev.ide.ui.backend.UiTeamProject
+import dev.ide.ui.backend.UiTeamReadReceipt
 import dev.ide.ui.backend.UiTeamReaction
 import dev.ide.ui.backend.UiTeamSessionState
 import dev.ide.ui.backend.UiTeamStats
@@ -268,6 +273,14 @@ internal class TeamBackend(
         val root = base.resolve("team-" + projectId.take(8))
         val error = withContext(io) {
             runCatching {
+                // Mark the copy as team work, so Home can list it below the user's own projects with a
+                // Team Work label instead of as an indistinguishable same-named duplicate. Under
+                // `.codeflash/`, which collectProjectFiles skips, so the marker never uploads to the team.
+                val marker = root.resolve(".codeflash/team-project.json")
+                Files.createDirectories(marker.parent)
+                marker.writeText(JsonWriter.value(mapOf(
+                    "projectId" to projectId, "teamId" to snap.teamId,
+                )))
                 for (file in snap.files) {
                     val target = root.resolve(file.path).normalize()
                     if (!target.startsWith(root)) continue
@@ -751,24 +764,34 @@ internal class TeamBackend(
     override suspend fun discussion(teamId: String): UiTeamOutcome<UiTeamDiscussionState> =
         withContext(io) { service.discussion(teamId) }.mapOutcome { state ->
             UiTeamDiscussionState(
-                messages = state.messages.map { m ->
-                    UiTeamDiscussionMessage(
-                        id = m.id, teamId = m.teamId, projectId = m.projectId,
-                        author = m.author,
-                        authorLabel = label(m.handle, m.displayName, m.author),
-                        handle = m.handle, avatarUrl = m.avatarUrl,
-                        verified = m.verified, role = m.role.wire, label = m.label,
-                        body = m.body, replyTo = m.replyTo,
-                        replyAuthorLabel = m.replyAuthorLabel, replyBody = m.replyBody,
-                        edited = m.edited, deleted = m.deleted, pinned = m.pinned,
-                        createdAt = m.createdAt, mine = m.mine,
-                        reactions = m.reactions.map { UiTeamReaction(it.emoji, it.count, it.mine) },
-                    )
-                },
+                messages = state.messages.map(::mapMessage),
                 lastReadAt = state.lastReadAt,
                 unread = state.unread,
             )
         }
+
+    private fun mapMessage(m: TeamDiscussionMessage): UiTeamDiscussionMessage =
+        UiTeamDiscussionMessage(
+            id = m.id, teamId = m.teamId, projectId = m.projectId,
+            author = m.author,
+            authorLabel = label(m.handle, m.displayName, m.author),
+            handle = m.handle, avatarUrl = m.avatarUrl,
+            verified = m.verified, role = m.role.wire, label = m.label,
+            body = m.body, replyTo = m.replyTo,
+            replyAuthorLabel = m.replyAuthorLabel, replyBody = m.replyBody,
+            edited = m.edited, deleted = m.deleted, pinned = m.pinned,
+            createdAt = m.createdAt, mine = m.mine,
+            reactions = m.reactions.map { UiTeamReaction(it.emoji, it.count, it.mine) },
+            attachments = m.attachments.map(::mapAttachment),
+        )
+
+    private fun mapAttachment(a: TeamAttachment): UiTeamAttachment =
+        UiTeamAttachment(
+            id = a.id, messageId = a.messageId, teamId = a.teamId,
+            uploader = a.uploader, storagePath = a.storagePath,
+            fileName = a.fileName, contentType = a.contentType,
+            sizeBytes = a.sizeBytes, createdAt = a.createdAt,
+        )
 
     override suspend fun postDiscussion(teamId: String, body: String, replyTo: String?): String? =
         withContext(io) { service.postDiscussion(teamId, null, body, replyTo) }.errorOrNull()
@@ -793,6 +816,83 @@ internal class TeamBackend(
 
     override suspend fun setMemberLabel(teamId: String, userId: String, label: String?): String? =
         withContext(io) { service.setMemberLabel(teamId, userId, label) }.errorOrNull()
+
+    // ---- advanced chat: attachments, receipts, edit history, search ----
+
+    override suspend fun discussionAttachments(
+        teamId: String, messageId: String?,
+    ): UiTeamOutcome<List<UiTeamAttachment>> =
+        withContext(io) { service.discussionAttachments(teamId, messageId) }
+            .mapOutcome { list -> list.map(::mapAttachment) }
+
+    override suspend fun uploadDiscussionAttachment(
+        teamId: String, messageId: String, fileName: String,
+        contentType: String, bytes: ByteArray,
+    ): UiTeamOutcome<UiTeamAttachment> =
+        withContext(io) {
+            service.uploadDiscussionAttachment(teamId, messageId, fileName, contentType, bytes)
+        }.mapOutcome(::mapAttachment)
+
+    override suspend fun deleteDiscussionAttachment(attachment: UiTeamAttachment): String? =
+        withContext(io) {
+            service.deleteDiscussionAttachment(
+                TeamAttachment(
+                    id = attachment.id, messageId = attachment.messageId,
+                    teamId = attachment.teamId, uploader = attachment.uploader,
+                    storagePath = attachment.storagePath,
+                    fileName = attachment.fileName,
+                    contentType = attachment.contentType,
+                    sizeBytes = attachment.sizeBytes,
+                    createdAt = attachment.createdAt,
+                ),
+            )
+        }.errorOrNull()
+
+    override suspend fun discussionAttachmentSignedUrl(
+        storagePath: String, expiresSeconds: Int,
+    ): UiTeamOutcome<String> =
+        withContext(io) { service.discussionAttachmentSignedUrl(storagePath, expiresSeconds) }
+            .mapOutcome { it }
+
+    override suspend fun downloadDiscussionAttachment(
+        storagePath: String,
+    ): UiTeamOutcome<ByteArray> =
+        withContext(io) { service.downloadDiscussionAttachment(storagePath) }
+            .mapOutcome { it }
+
+    override suspend fun discussionReadReceipts(
+        teamId: String,
+    ): UiTeamOutcome<List<UiTeamReadReceipt>> =
+        withContext(io) { service.discussionReadReceipts(teamId) }.mapOutcome { list ->
+            list.map { r ->
+                UiTeamReadReceipt(
+                    userId = r.userId,
+                    authorLabel = label(r.handle, r.displayName, r.userId),
+                    handle = r.handle, avatarUrl = r.avatarUrl,
+                    role = r.role.wire, label = r.label, verified = r.verified,
+                    lastReadAt = r.lastReadAt, mine = r.mine,
+                )
+            }
+        }
+
+    override suspend fun discussionEditHistory(
+        messageId: String,
+    ): UiTeamOutcome<List<UiTeamMessageEdit>> =
+        withContext(io) { service.discussionEditHistory(messageId) }.mapOutcome { list ->
+            list.map { e ->
+                UiTeamMessageEdit(e.id, e.messageId, e.editor, e.previousBody, e.editedAt)
+            }
+        }
+
+    override suspend fun searchDiscussion(
+        teamId: String, query: String?, authorId: String?,
+        pinnedOnly: Boolean, hasCode: Boolean, projectId: String?, limit: Int,
+    ): UiTeamOutcome<List<UiTeamDiscussionMessage>> =
+        withContext(io) {
+            service.searchDiscussion(
+                teamId, query, authorId, pinnedOnly, hasCode, projectId, limit,
+            )
+        }.mapOutcome { list -> list.map(::mapMessage) }
 
     // ---- moderation flag control ----
 
