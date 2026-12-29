@@ -729,23 +729,58 @@ internal class TeamBackend(
         dirty.keys.forEach { scheduleSubmit(it, delayMs = 0) }
     }
 
+    private fun canonicalPath(path: Path): Path {
+        val abs = path.toAbsolutePath().normalize()
+        runCatching { return abs.toRealPath() }
+        val parent = abs.parent ?: return abs
+        val realParent = runCatching { parent.toRealPath() }.getOrNull() ?: return abs
+        return realParent.resolve(abs.name)
+    }
+
+    /**
+     * The team-relative path of an editor file, or null when it is not part of this session.
+     *
+     * The same shared project exists under TWO roots on the owner's device: the original project
+     * (`projects/c-xyz-beta/…`, where it was shared from) and the team copy
+     * (`projects/team-<id>/…`, opened from Home / the team screen). A tab restored from one root
+     * while the other root is the open project used to relativize to null here — so the edit never
+     * synced — and the save then failed in Local History with "outside the project root"
+     * (IOException dialog, nothing recorded). A file under a SIBLING project directory whose
+     * relative path is a known team file IS that team file: map it by relative path.
+     */
+    internal fun relativizeToSession(path: Path): String? {
+        val root = sessionRoot ?: return null
+        return relativize(root, path.toString())
+    }
+
+    /** [path] rewritten under the live session root when it names a team file from the sibling root. */
+    internal fun mapToSessionRoot(path: Path): Path? {
+        val root = sessionRoot ?: return null
+        val rel = relativize(root, path.toString()) ?: return null
+        return root.resolve(rel).normalize()
+    }
+
     private fun relativize(root: Path, path: String): String? {
         val p = Path.of(path)
         if (!p.isAbsolute) return p.toString().replace('\\', '/')
         // Canonicalize both sides: the editor path and the session root can spell the same place
         // differently on Android (/data/data/… vs /data/user/0/…), and a plain startsWith then dropped
         // the edit from team sync (and history) entirely.
-        fun canonical(path: Path): Path {
-            val abs = path.toAbsolutePath().normalize()
-            runCatching { return abs.toRealPath() }
-            val parent = abs.parent ?: return abs
-            val realParent = runCatching { parent.toRealPath() }.getOrNull() ?: return abs
-            return realParent.resolve(abs.name)
+        val realRoot = canonicalPath(root)
+        val realPath = canonicalPath(p)
+        if (realPath.startsWith(realRoot)) {
+            return realRoot.relativize(realPath).toString().replace('\\', '/')
         }
-        val realRoot = canonical(root)
-        val realPath = canonical(p)
-        if (!realPath.startsWith(realRoot)) return null
-        return realRoot.relativize(realPath).toString().replace('\\', '/')
+        // Sibling-root mapping (original project <-> team copy, see relativizeToSession): the file
+        // sits under another project directory beside the session root, at a relative path this
+        // session knows. Only known team files map — an unrelated project's same-named file must
+        // never be adopted into the team.
+        val base = projectsRoot()?.let { canonicalPath(it) } ?: realRoot.parent ?: return null
+        if (!realPath.startsWith(base) || realPath == base) return null
+        val underBase = base.relativize(realPath)
+        if (underBase.nameCount < 2) return null
+        val rel = underBase.subpath(1, underBase.nameCount).joinToString("/")
+        return rel.takeIf { it in fileStates }
     }
 
     private fun scheduleSubmit(relPath: String, delayMs: Long = 600) {
