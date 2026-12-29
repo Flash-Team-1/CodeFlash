@@ -40,6 +40,7 @@ import dev.ide.ui.backend.IdeBackend
 import dev.ide.ui.backend.UiError
 import dev.ide.ui.generated.resources.Res
 import dev.ide.ui.generated.resources.errdlg_dismiss
+import dev.ide.ui.generated.resources.errdlg_save_failed
 import dev.ide.ui.generated.resources.errdlg_hide_details
 import dev.ide.ui.generated.resources.errdlg_show_details
 import dev.ide.ui.generated.resources.errdlg_unexpected
@@ -86,7 +87,10 @@ private fun ErrorCard(err: UiError, onDismiss: () -> Unit) {
                 contentAlignment = Alignment.Center,
             ) { Icon(CaIcons.error, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.error) }
             Column(Modifier.weight(1f)) {
-                Text(err.title, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                // A raw exception class name (IOException…) is not a user-facing title: save/history
+                // IO failures get the clean localized one; details stay behind Show details.
+                Text(
+                    if (err.title == "IOException") stringResource(Res.string.errdlg_save_failed) else err.title, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
                 if (err.timeLabel.isNotEmpty()) {
                     Text(err.timeLabel, color = MaterialTheme.colorScheme.outline, style = MaterialTheme.typography.labelSmall)
                 }
