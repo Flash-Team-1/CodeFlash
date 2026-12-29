@@ -51,9 +51,6 @@ import dev.ide.ui.backend.AgentService
 import dev.ide.ui.components.BetaInfo
 import dev.ide.ui.components.CircularProgressIndicator
 import dev.ide.ui.generated.resources.Res
-import dev.ide.ui.generated.resources.team_cancel
-import dev.ide.ui.generated.resources.team_share_project
-import dev.ide.ui.generated.resources.team_sharing
 import dev.ide.ui.generated.resources.settings_title
 import dev.ide.ui.ext.ScreenContext
 import dev.ide.ui.ext.ScreenRegistry
@@ -61,6 +58,7 @@ import dev.ide.ui.navigation.ScreenHost
 import dev.ide.ui.theme.Motion
 import dev.ide.ui.screens.ModerationScreen
 import dev.ide.ui.screens.TeamCollaborationScreen
+import dev.ide.ui.screens.TeamShareDialog
 import dev.ide.ui.screens.NotificationBell
 import dev.ide.ui.screens.NotificationsSheet
 import dev.ide.ui.screens.PublisherProfileScreen
@@ -1147,7 +1145,7 @@ private fun ProjectPickerRoute(
         loadIconImage = { backend.projects.imageBytes(it) },
     )
     shareTeamProject?.let { project ->
-        TeamSharePickerDialog(
+        TeamShareDialog(
             backend = backend,
             project = project,
             onDismiss = { shareTeamProject = null },
@@ -1457,68 +1455,3 @@ private const val CLAUDE_ANNOUNCED_KEY = "announce.useWithClaude"
 
 /** Set once Home's Preview Match NEW card is dismissed with "Not now", so it never shows again. */
 private const val PREVIEW_MATCH_CARD_KEY = "announce.previewMatch"
-
-
-/** Pick a team to share [project] into, from the project page. */
-@Composable
-private fun TeamSharePickerDialog(
-    backend: IdeBackend,
-    project: ProjectInfo,
-    onDismiss: () -> Unit,
-    onShared: () -> Unit,
-    scope: kotlinx.coroutines.CoroutineScope,
-) {
-    var teams by remember { mutableStateOf<List<dev.ide.ui.backend.UiTeam>>(emptyList()) }
-    var error by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(Unit) {
-        val outcome = backend.team.teams()
-        teams = outcome.value.orEmpty()
-        error = outcome.error
-    }
-    dev.ide.ui.dialog.AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            androidx.compose.material3.Text(
-                org.jetbrains.compose.resources.stringResource(
-                    dev.ide.ui.generated.resources.Res.string.team_share_project,
-                ),
-            )
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                error?.let { androidx.compose.material3.Text(it) }
-                var sharing by remember { mutableStateOf(false) }
-                if (sharing) {
-                    androidx.compose.material3.Text(
-                        org.jetbrains.compose.resources.stringResource(
-                            dev.ide.ui.generated.resources.Res.string.team_sharing,
-                        ),
-                    )
-                }
-                teams.forEach { team ->
-                    androidx.compose.material3.TextButton(
-                        enabled = !sharing,
-                        onClick = {
-                            sharing = true
-                            scope.launch {
-                                val failure = backend.team.shareProjectAt(project.rootPath, project.name, team.id)
-                                sharing = false
-                                if (failure == null) onShared() else error = failure
-                            }
-                        },
-                    ) { androidx.compose.material3.Text(team.name) }
-                }
-            }
-        },
-        confirmButton = {},
-        dismissButton = {
-            androidx.compose.material3.TextButton(onClick = onDismiss) {
-                androidx.compose.material3.Text(
-                    org.jetbrains.compose.resources.stringResource(
-                        dev.ide.ui.generated.resources.Res.string.team_cancel,
-                    ),
-                )
-            }
-        },
-    )
-}
