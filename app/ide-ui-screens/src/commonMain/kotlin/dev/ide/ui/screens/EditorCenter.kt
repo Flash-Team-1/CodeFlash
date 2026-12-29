@@ -520,6 +520,20 @@ internal fun EditorCenter(
                     val paneFormatEpoch = paneEpoch(formatEpoch, focusedPane)
                     val paneOptimizeImportsEpoch = paneEpoch(optimizeImportsEpoch, focusedPane)
                     val paneFocusEpoch = paneEpoch(state.editorFocusEpoch, focusedPane)
+                    // Team presence rides inside the original chrome (breadcrumb row; tabs strip in
+                    // zen mode) at that row's height — no bar of its own over the editor.
+                    val teamControl: @Composable () -> Unit = {
+                        if (teamSession.active && active != null) {
+                            TeamPresenceControl(
+                                backend = state.backend,
+                                session = teamSession,
+                                activePath = active.path,
+                                caretLine = active.session.doc.lineForOffset(
+                                    active.session.selection.end.coerceIn(0, active.session.doc.length),
+                                ) + 1,
+                            )
+                        }
+                    }
                     TabsStrip(
                         openFiles = stripTabs,
                         activeIndex = stripTabs.indexOf(active),
@@ -547,6 +561,7 @@ internal fun EditorCenter(
                             // The breadcrumb row went with the rest of the chrome; its view switch stays, so a tab
                             // can still change between code, blocks and preview.
                             Row(verticalAlignment = Alignment.CenterVertically) {
+                                teamControl()
                                 if (active != null) ActiveViewModeToggle(state, active, hasPreviewHere)
                                 if (pane != null) PaneLayoutMenu(state, pane)
                                 ZenExitButton { state.setZen(false) }
@@ -554,18 +569,10 @@ internal fun EditorCenter(
                         }) else pane?.let { p -> { PaneLayoutMenu(state, p) } },
                     )
                     if (active != null) {
-                        if (teamSession.active) {
-                            TeamEditorBar(
-                                backend = state.backend,
-                                session = teamSession,
-                                activePath = active.path,
-                                caretLine = active.session.doc.lineForOffset(
-                                    active.session.selection.end.coerceIn(0, active.session.doc.length),
-                                ) + 1,
-                            )
-                        }
                         if (runsDaemon) EditorDaemonEffect(state, active, indexStatus) { daemonHasPreview = it }
-                        ChromeSlide(!state.zenMode) { BreadcrumbBar(state, active, hasPreviewHere) }
+                        ChromeSlide(!state.zenMode) {
+                            BreadcrumbBar(state, active, hasPreviewHere, trailing = teamControl)
+                        }
                         // The code editor and the preview, each as a Modifier-parameterized slot, so the single-pane modes
                         // and the Split layout can place the SAME surfaces without duplicating their (long) wiring.
                         // The editor is covered when an app-level overlay sits on top of it: the command palette or a
@@ -632,9 +639,7 @@ internal fun EditorCenter(
                                 onEditorAction = { actionId, selStart, selEnd ->
                                     // A run mark (a test, a `main`) carries its Run task: start it like a pick from
                                     // Run, which also makes it the Run button's task.
-                                    val debugLaunch = actionId.startsWith("ca.debug:")
                                     val runTask = when {
-                                        debugLaunch -> actionId.removePrefix("ca.debug:")
                                         actionId.startsWith(TestOutput.GUTTER_ACTION_PREFIX) ->
                                             actionId.removePrefix(TestOutput.GUTTER_ACTION_PREFIX)
                                         actionId.startsWith(RunGutter.ACTION_PREFIX) -> actionId.removePrefix(RunGutter.ACTION_PREFIX)
@@ -660,8 +665,6 @@ internal fun EditorCenter(
                                         val listed = if (!RunGutter.isUnnamed(option)) null else withContext(Dispatchers.Default) {
                                             runCatching { state.backend.build.runTasks().firstOrNull { it.id == runTask } }.getOrNull()
                                         }
-                                        // Debug beside the run marker: arm the debugger, then the same launch.
-                                        if (debugLaunch) state.backend.debug.armNextRun()
                                         state.startRun(listed ?: option)
                                     }
                                     else state.dispatchAction(
