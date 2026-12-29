@@ -2,7 +2,6 @@ package dev.ide.ui.editor
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.collectAsState
@@ -23,6 +22,8 @@ import dev.ide.ui.editor.core.EditorSession
  */
 @Composable
 internal fun BreakpointsGutterLayer(
+    /** The editor's original current-line highlight, for the paused line. */
+    pausedColor: Color,
     backend: IdeBackend,
     path: String,
     session: EditorSession,
@@ -39,32 +40,29 @@ internal fun BreakpointsGutterLayer(
     val pausedLine = paused?.takeIf { it.path == path }?.line?.minus(1)
     if (lines.isEmpty() && pausedLine == null) return
     val dotColor = Color(0xFFE5484D)
-    // Paused line in the theme's primary (teal in the original palette), matching the Debug
-    // tab's status chip; the breakpoint dot keeps its universal red, ringed in the page
-    // background so it stays crisp on the navy gutter.
-    val pausedColor = MaterialTheme.colorScheme.primary
-    val ringColor = MaterialTheme.colorScheme.background
     Canvas(Modifier.fillMaxSize()) {
         val doc = session.doc
         val shift = gutterShift()
         fun topOf(line: Int): Float =
             metrics.padTop + vlayout.topRow(line) * metrics.lineHeight - vOffset.floatValue
-        // The paused line first, under everything: a band across gutter and code.
+        // The paused line first, under everything: the original current-line highlight
+        // across gutter and code, nothing added.
         if (pausedLine != null && pausedLine in 0 until doc.lineCount && !session.foldModel.isHidden(pausedLine)) {
             val top = topOf(pausedLine)
             if (top + metrics.lineHeight >= 0f && top <= size.height) {
-                drawRect(pausedColor.copy(alpha = 0.14f), Offset(0f, top), Size(size.width, metrics.lineHeight))
-                drawRect(pausedColor, Offset(0f, top), Size(3.dp.toPx(), metrics.lineHeight))
+                drawRect(pausedColor, Offset(0f, top), Size(size.width, metrics.lineHeight))
             }
         }
         clipRect(right = gutterWidthPx - shift) {
-            val r = 4.5.dp.toPx()
+            // A standard small red dot, centred where the original gutter marks sit
+            // (their 20dp box starts at 1dp, so its centre is 11dp), only on lines
+            // where a breakpoint is actually set.
+            val r = 4.dp.toPx()
             for (line in lines) {
                 if (line !in 0 until doc.lineCount || session.foldModel.isHidden(line)) continue
                 val top = topOf(line)
                 if (top + metrics.lineHeight < 0f || top > size.height) continue
-                val center = Offset(9.dp.toPx() - shift, top + metrics.lineHeight / 2f)
-                drawCircle(ringColor, radius = r + 1.5.dp.toPx(), center = center)
+                val center = Offset(11.dp.toPx() - shift, top + metrics.lineHeight / 2f)
                 drawCircle(dotColor, radius = r, center = center)
             }
         }

@@ -29,76 +29,11 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * The editor's Halloween effects: embers off the candle caret, a cobweb that grows in the corner of an idle
+ * The editor's Halloween effects: a cobweb that grows in the corner of an idle
  * editor, a ghost that drifts across once a session, and slime drips under error squiggles. Every animated
  * one lives in a layer of its own and runs on a tween or a ticker that stops at rest, so the code layer is
  * never redrawn for them and an idle editor costs nothing.
  */
-
-// ---- candle embers ----
-
-/**
- * The sparks the candle caret throws off as you type. Particles are kept in content coordinates, so they stay
- * where they were struck while the view scrolls, and timed on the candle's own clock (the flame ticker), so
- * they move exactly as often as the flame redraws and stop with it.
- */
-internal class EmberField {
-    private class Ember(val x: Float, val y: Float, val born: Float, val sway: Float, val drift: Float, val size: Float)
-
-    private val embers = ArrayList<Ember>()
-    private var seed = 1
-
-    /** Strike one or two embers at the flame's tip ([x], [y] in content coordinates) at candle time [now]. */
-    fun spawn(x: Float, y: Float, now: Float) {
-        prune(now)
-        val count = 1 + (nextRandom() * 2).toInt().coerceAtMost(1)
-        repeat(count) {
-            if (embers.size >= MAX_EMBERS) embers.removeAt(0)
-            embers += Ember(
-                x = x,
-                y = y,
-                born = now,
-                sway = nextRandom() * 2f * PI.toFloat(),
-                drift = nextRandom() * 2f - 1f,
-                size = 1.3f + nextRandom() * 0.8f,
-            )
-        }
-    }
-
-    fun isEmpty(): Boolean = embers.isEmpty()
-
-    /** Draw the embers alive at candle time [now], offset by the scroll; dead ones are dropped. */
-    fun DrawScope.draw(now: Float, vOff: Float, hOff: Float, lineHeight: Float) {
-        prune(now)
-        val unit = 1.dp.toPx()
-        for (e in embers) {
-            val age = ((now - e.born) / EMBER_LIFE).coerceIn(0f, 1f)
-            val x = e.x - hOff + sin(age * 7f + e.sway) * 2.5f * unit + e.drift * age * 6f * unit
-            val y = e.y - vOff - age * lineHeight * 1.3f
-            val fade = 1f - age * age
-            val color = lerp(Color(0xFFFFE9A0), Color(0xFFFF7A1A), age)
-            val r = e.size * unit * (1f - age * 0.5f)
-            drawCircle(color.copy(alpha = 0.25f * fade), radius = r * 2.4f, center = Offset(x, y))
-            drawCircle(color.copy(alpha = fade), radius = r, center = Offset(x, y))
-        }
-    }
-
-    private fun prune(now: Float) {
-        embers.removeAll { now - it.born >= EMBER_LIFE }
-    }
-
-    // A tiny LCG: the embers only need to look scattered, and this keeps the field free of a Random instance.
-    private fun nextRandom(): Float {
-        seed = seed * 1103515245 + 12345
-        return ((seed ushr 8) and 0xFFFF) / 65535f
-    }
-
-    private companion object {
-        const val MAX_EMBERS = 12
-        /** Seconds an ember lives, on the candle clock. */
-        const val EMBER_LIFE = 1f
-    }
-}
 
 // ---- slime drips under error squiggles ----
 

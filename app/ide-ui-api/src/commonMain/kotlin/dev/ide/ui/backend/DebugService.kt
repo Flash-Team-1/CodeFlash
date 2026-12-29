@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.StateFlow
  *
  * A breakpoint is set by tapping the gutter beside a line number (or the toggle command); it is
  * stored against the file [UiBreakpoint.path] at a 1-based [UiBreakpoint.line]. Launching with
- * Debug (the bug mark beside a `main` run mark, or [armNextRun] then Run) runs the console
+ * Debug ([armNextRun] from the run picker, then Run) runs the console
  * program on the bytecode VM with the debugger attached; a plain Run stays undebugged. When the
  * program pauses, [state] carries the location and every frame's variables, nested, and the
  * editor highlights the paused line. Plugin Run inputs that asked to debug (a bytecode session

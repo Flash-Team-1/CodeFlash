@@ -150,6 +150,7 @@ import dev.ide.ui.generated.resources.redo
 import dev.ide.ui.generated.resources.retry
 import dev.ide.ui.generated.resources.run
 import dev.ide.ui.generated.resources.run_choose_task
+import dev.ide.ui.generated.resources.debug_next_run
 import dev.ide.ui.generated.resources.run_clean_project
 import dev.ide.ui.generated.resources.run_current_file
 import dev.ide.ui.generated.resources.save
@@ -194,6 +195,10 @@ fun EditorTopBar(
     onOpenPalette: () -> Unit,
     runTasks: () -> List<RunTaskOption> = { emptyList() },
     onPickTask: (RunTaskOption) -> Unit = {},
+    /** Arms the debugger for the next run, from the run picker; null leaves the item out. */
+    onDebugNextRun: (() -> Unit)? = null,
+    /** Whether the next run is already armed for the debugger (the picker's Debug row reads selected). */
+    debugArmed: Boolean = false,
     /** What a plain Run starts (the last task picked or run from the gutter); null makes Run open the picker. */
     selectedRunTask: RunTaskOption? = null,
     /** The active build variant to show in the switcher chip, or null to hide it (non-Android project). */
@@ -313,7 +318,7 @@ fun EditorTopBar(
                     IconButtonCa(CaIcons.redo, stringResource(Res.string.redo), onRedo, tint = if (canRedo) null else dim)
                 }
                 PluginToolbarActions(pluginActions, dim, onPluginAction)
-                RunControl(runTasks, onPickTask, selectedRunTask, compact = true)
+                RunControl(runTasks, onPickTask, selectedRunTask, compact = true, onDebugNextRun, debugArmed)
                 EditorOverflowMenu(
                     onOpenPalette = onOpenPalette,
                     hasActiveFile = hasActiveFile,
@@ -347,7 +352,7 @@ fun EditorTopBar(
                 }
                 IconButtonCa(CaIcons.command, stringResource(Res.string.edchrome_command_palette), onOpenPalette)
                 PluginToolbarActions(pluginActions, dim, onPluginAction)
-                RunCluster(activeVariant, variants, onPickVariant, runTasks, onPickTask, selectedRunTask)
+                RunCluster(activeVariant, variants, onPickVariant, runTasks, onPickTask, selectedRunTask, onDebugNextRun, debugArmed)
                 if (rightToolInBar && rightToolIconId != null) {
                     IconButtonCa(actionIcon(rightToolIconId), rightToolTitle, onToggleRightTool, Modifier.busyRing(rightToolBusy), active = rightToolOpen)
                 }
@@ -855,6 +860,8 @@ private fun RunCluster(
     runTasks: () -> List<RunTaskOption>,
     onPickTask: (RunTaskOption) -> Unit,
     selected: RunTaskOption?,
+    onDebugNextRun: (() -> Unit)? = null,
+    debugArmed: Boolean = false,
 ) {
     Row(
         Modifier.clip(RoundedCornerShape(Ca.radius.sm)).background(MaterialTheme.colorScheme.surfaceContainerHigh),
@@ -864,7 +871,7 @@ private fun RunCluster(
             VariantChip(activeVariant, variants, onPickVariant, compact = false)
             Box(Modifier.width(1.dp).height(18.dp).background(MaterialTheme.colorScheme.outlineVariant))
         }
-        RunControl(runTasks, onPickTask, selected, compact = false)
+        RunControl(runTasks, onPickTask, selected, compact = false, onDebugNextRun, debugArmed)
     }
 }
 
@@ -879,6 +886,8 @@ private fun RunControl(
     onPickTask: (RunTaskOption) -> Unit,
     selected: RunTaskOption?,
     compact: Boolean = false,
+    onDebugNextRun: (() -> Unit)? = null,
+    debugArmed: Boolean = false,
 ) {
     var open by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
@@ -1010,6 +1019,16 @@ private fun RunControl(
                 query.isBlank() || it.label.contains(query, ignoreCase = true) || it.group.contains(
                     query,
                     ignoreCase = true
+                )
+            }
+            // Debug launch lives here, in the original run picker: arm it, then pick the task
+            // below (the menu stays open) and that run starts under the debugger.
+            if (onDebugNextRun != null) {
+                CaMenuItem(
+                    label = stringResource(Res.string.debug_next_run),
+                    onClick = { onDebugNextRun() },
+                    icon = CaIcons.bug,
+                    selected = debugArmed,
                 )
             }
             if (items.isEmpty()) {

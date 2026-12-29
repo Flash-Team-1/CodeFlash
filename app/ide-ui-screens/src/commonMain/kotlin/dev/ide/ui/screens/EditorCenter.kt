@@ -212,6 +212,7 @@ internal fun EditorCenter(
     val active = state.active
     // Team co-editing: presence bar, local edit/cursor reporting, remote reload.
     val teamSession by state.backend.team.session.collectAsState()
+    val debugState by state.backend.debug.state.collectAsState()
     val teamRelPath = remember(teamSession.localRoot, active?.path) {
         val root = teamSession.localRoot
         val path = active?.path
@@ -333,6 +334,8 @@ internal fun EditorCenter(
                     ) + listed
                 },
                 onPickTask = { state.startRun(it) },
+                onDebugNextRun = { state.backend.debug.armNextRun() },
+                debugArmed = debugState.armed,
                 selectedRunTask = state.selectedRunTask,
                 activeVariant = activeVariant,
                 variants = {
@@ -629,9 +632,7 @@ internal fun EditorCenter(
                                 onEditorAction = { actionId, selStart, selEnd ->
                                     // A run mark (a test, a `main`) carries its Run task: start it like a pick from
                                     // Run, which also makes it the Run button's task.
-                                    val debugLaunch = actionId.startsWith("ca.debug:")
                                     val runTask = when {
-                                        debugLaunch -> actionId.removePrefix("ca.debug:")
                                         actionId.startsWith(TestOutput.GUTTER_ACTION_PREFIX) ->
                                             actionId.removePrefix(TestOutput.GUTTER_ACTION_PREFIX)
                                         actionId.startsWith(RunGutter.ACTION_PREFIX) -> actionId.removePrefix(RunGutter.ACTION_PREFIX)
@@ -657,8 +658,6 @@ internal fun EditorCenter(
                                         val listed = if (!RunGutter.isUnnamed(option)) null else withContext(Dispatchers.Default) {
                                             runCatching { state.backend.build.runTasks().firstOrNull { it.id == runTask } }.getOrNull()
                                         }
-                                        // Debug beside the run marker (B28): arm the debugger, then the same launch.
-                                        if (debugLaunch) state.backend.debug.armNextRun()
                                         state.startRun(listed ?: option)
                                     }
                                     else state.dispatchAction(

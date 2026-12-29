@@ -364,7 +364,7 @@ internal data class QuickDefinition(
 @Composable
 internal fun QuickDefinitionPopup(def: QuickDefinition, onOpen: () -> Unit, modifier: Modifier = Modifier) {
     Column(
-        modifier.widthIn(max = 460.dp).heightIn(max = 380.dp)
+        modifier.widthIn(max = 440.dp).heightIn(max = 360.dp)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(Ca.radius.lg))
             .border(1.dp, Ide.colors.glassEdge, RoundedCornerShape(Ca.radius.lg))
             .padding(14.dp),

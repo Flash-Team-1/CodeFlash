@@ -11,12 +11,11 @@ enum class CaretStyle(val id: String) {
     Block("block"),
     /** A bar under the character after the caret. */
     Underline("underline"),
-    /** The bar as a little wax candle with a flickering flame on top. It does not blink: the flame moves. */
-    Candle("candle"),
     ;
 
     companion object {
-        /** The style persisted as [id], or [Line] for anything unknown (an older or hand-edited prefs file). */
+        /** The style persisted as [id], or [Line] for anything unknown — including a stored "candle"
+         *  from an older build, which migrates to the line. */
         fun fromId(id: String?): CaretStyle = entries.firstOrNull { it.id == id } ?: Line
     }
 }

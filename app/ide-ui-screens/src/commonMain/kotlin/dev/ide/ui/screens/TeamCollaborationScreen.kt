@@ -1428,7 +1428,7 @@ private fun MemberLabelDialog(
 
 /** A section title with its count badge, like the profile sections. */
 @Composable
-internal fun SectionTitle(text: String, count: Int = 0) {
+private fun SectionTitle(text: String, count: Int = 0) {
     val c = MaterialTheme.colorScheme
     Row(
         Modifier.fillMaxWidth().padding(top = 6.dp),

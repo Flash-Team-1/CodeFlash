@@ -23,7 +23,6 @@ import dev.ide.ui.platform.PlatformBackHandler
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.IntState
-import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.MutableState
 import dev.ide.ui.theme.CodeAssistColors
 import androidx.compose.runtime.NonSkippableComposable
@@ -33,7 +32,6 @@ import kotlinx.coroutines.CoroutineScope
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -198,8 +196,8 @@ fun CodeEditor(
     scrollGutter: Boolean = false,
     /** Show who last changed the caret's line after its end, in a Git project (Settings → Editor; on). */
     inlineBlame: Boolean = true,
-    /** Usage counts at declaration line ends (Settings → Editor; on). */
-    usageCounts: Boolean = true,
+    /** Usage counts at declaration line ends (Settings → Editor; off). */
+    usageCounts: Boolean = false,
     /** Faint separator above each method/function (Settings → Editor; off). */
     methodSeparators: Boolean = false,
     /** Render programming ligatures (`->`, `!=`, …) when the code font provides them (Settings → Editor; on). */
@@ -299,8 +297,8 @@ private fun CodeEditorContent(
     horizontalScrollbar: Boolean = true,
     scrollGutter: Boolean = false,
     inlineBlame: Boolean = true,
-    /** Usage counts at declaration line ends (Settings → Editor; on). */
-    usageCounts: Boolean = true,
+    /** Usage counts at declaration line ends (Settings → Editor; off). */
+    usageCounts: Boolean = false,
     /** Faint separator above each method/function (Settings → Editor; off). */
     methodSeparators: Boolean = false,
     fontLigatures: Boolean = true,
@@ -366,9 +364,7 @@ private fun CodeEditorContent(
     var blinkOn by blink
     // Where the code area starts below the sticky headers, as the editor's last draw left it for the caret's.
     val caretClip = remember { CaretClip() }
-    val flameTime = remember { mutableFloatStateOf(0f) }
-    val embers = remember { EmberField() }
-    CaretClockEffects(editorSession, interaction, metrics, effectiveCaretStyle, isFocused, blink, flameTime, embers)
+    CaretClockEffects(editorSession, isFocused, blink)
     // The seasonal overlays (Halloween's cobweb, ghost and slime drips; winter's snow, lights and icicles),
     // only during their season, with Seasonal touches on.
     val season = LocalSeason.current
@@ -1565,8 +1561,6 @@ private fun CodeEditorContent(
             season = season,
             caretStyle = effectiveCaretStyle,
             caretClip = caretClip,
-            flameTime = flameTime,
-            embers = embers,
             undoFeedback = undoFeedback,
             diagnostics = diagnostics,
             conflicts = conflicts,
@@ -1672,20 +1666,15 @@ private fun EditorFetchEffects(
 }
 
 /**
- * The caret's clocks: the blink (solid through every edit or move, toggling only at rest), the candle flame's tick,
- * and the embers an edit throws off. Extracted from [CodeEditorContent] to keep that method under ART's huge-method
- * limit; it emits nothing. [blink], [flameTime] and [embers] are owned by the caller, which draws from them.
+ * The caret's clock: the blink (solid through every edit or move, toggling only at rest). Extracted from
+ * [CodeEditorContent] to keep that method under ART's huge-method limit; it emits nothing. [blink] is owned
+ * by the caller, which draws from it.
  */
 @Composable
 private fun CaretClockEffects(
     editorSession: EditorSession,
-    interaction: EditorInteraction,
-    metrics: EditorMetrics,
-    caretStyle: CaretStyle,
     isFocused: Boolean,
     blink: MutableState<Boolean>,
-    flameTime: MutableFloatState,
-    embers: EmberField,
 ) {
     var blinkOn by blink
     LaunchedEffect(editorSession.editCount, editorSession.selection.start, isFocused) {
@@ -1694,26 +1683,6 @@ private fun CaretClockEffects(
             delay(530.milliseconds)
             blinkOn = !blinkOn
         }
-    }
-    // The candle caret's clock. Ticked at ~16 fps rather than every frame: a flame only has to look alive, and
-    // this redraws just the caret layer. Stops whenever the editor is unfocused or another style is chosen.
-    LaunchedEffect(caretStyle, isFocused) {
-        if (caretStyle != CaretStyle.Candle || !isFocused) return@LaunchedEffect
-        while (true) {
-            delay(60.milliseconds)
-            flameTime.floatValue += 0.06f
-        }
-    }
-    // Embers the candle throws off on each edit, on the same clock (so they only move while the flame does).
-    val lastEmberEdit = remember { intArrayOf(editorSession.editCount) }
-    LaunchedEffect(editorSession.editCount) {
-        val edits = editorSession.editCount
-        if (edits == lastEmberEdit[0]) return@LaunchedEffect
-        lastEmberEdit[0] = edits
-        if (caretStyle != CaretStyle.Candle || !isFocused) return@LaunchedEffect
-        // The flame's tip sits about a fifth of a line above the caret's line top (see drawCandle).
-        val caret = interaction.caretContent
-        embers.spawn(caret.x, caret.y - metrics.lineHeight * 0.15f, flameTime.floatValue)
     }
 }
 
@@ -1744,8 +1713,6 @@ private fun BoxScope.EditorOverlayLayers(
     season: Season?,
     caretStyle: CaretStyle,
     caretClip: CaretClip,
-    flameTime: MutableFloatState,
-    embers: EmberField,
     undoFeedback: UndoGestureFeedback,
     diagnostics: List<UiDiagnostic>,
     conflicts: List<MergeConflict>,
@@ -1783,8 +1750,7 @@ private fun BoxScope.EditorOverlayLayers(
         Modifier
             .matchParentSize()
             .graphicsLayer {
-                // A candle does not blink; its flame flickering is the at-rest motion.
-                val lit = blinkOn() || caretStyle == CaretStyle.Candle
+                val lit = blinkOn()
                 alpha = when {
                     // Under a floating cursor the caret marks where the text will take it: steady and faint.
                     editorSession.floatingCaret != null -> 0.45f
@@ -1820,15 +1786,7 @@ private fun BoxScope.EditorOverlayLayers(
                     color = drawColors.caret,
                     style = caretStyle,
                     charWidth = metrics.charWidth,
-                    flameTime = if (caretStyle == CaretStyle.Candle) flameTime.floatValue else 0f,
                 )
-                if (caretStyle == CaretStyle.Candle && !embers.isEmpty()) {
-                    clipRect(left = geometry.gutterEdge(), top = caretClip.codeTop) {
-                        with(embers) {
-                            draw(flameTime.floatValue, geometry.vOffset.floatValue, geometry.hOffset.floatValue, metrics.lineHeight)
-                        }
-                    }
-                }
             },
     )
 
@@ -1985,6 +1943,7 @@ private fun BoxScope.EditorOverlayLayers(
     )
 
     BreakpointsGutterLayer(
+        pausedColor = drawColors.currentLine,
         backend = backend,
         path = path,
         session = editorSession,
