@@ -731,7 +731,7 @@ We never collect your code, file or project names, what you type, or anything th
     <string name="home_delete">Delete</string>
     <string name="home_dismiss">Dismiss</string>
     <string name="halloween_title">Happy Halloween</string>
-    <string name="halloween_offer">Dress the IDE up for the season: a pumpkin theme, spooky editor colors and a candle for a caret.</string>
+    <string name="halloween_offer">Dress the IDE up for the season: a pumpkin theme and spooky editor colors.</string>
     <string name="halloween_dress_up">Dress up</string>
     <string name="halloween_not_now">Not now</string>
     <string name="halloween_applied">All dressed up. You can change any of it in Settings.</string>
@@ -743,7 +743,7 @@ We never collect your code, file or project names, what you type, or anything th
     <string name="halloween_boo">Boo!</string>
     <!-- winter:begin -->
     <string name="winter_title">Happy holidays</string>
-    <string name="winter_offer">Dress the IDE up for winter: an aurora theme, frosty editor colors and a candle for a caret.</string>
+    <string name="winter_offer">Dress the IDE up for winter: an aurora theme and frosty editor colors.</string>
     <string name="winter_applied">All set. You can change any of it in Settings.</string>
     <string name="winter_over_title">The holidays are over</string>
     <string name="countdown_title">New Year countdown</string>
@@ -1471,7 +1471,7 @@ We never collect your code, file or project names, what you type, or anything th
     <string name="vcs_msg_issue_opened">Opened issue #%1$s</string>
     <string name="vcs_msg_issue_title_required">Enter a title for the issue</string>
     <string name="run_tab_debug">Debug</string>
-    <string name="debug_main_gutter">Debug main()</string>
+    <string name="debug_next_run">Debug next run</string>
     <string name="debug_continue">Continue</string>
     <string name="debug_step_over">Step over</string>
     <string name="debug_step_into">Step into</string>
@@ -1483,7 +1483,7 @@ We never collect your code, file or project names, what you type, or anything th
     <string name="debug_location">%1$s:%2$d</string>
     <string name="debug_stack">Call stack</string>
     <string name="debug_variables">Variables</string>
-    <string name="debug_no_session">No debug session. Tap the gutter to set a breakpoint, then tap the bug beside a main() run marker.</string>
+    <string name="debug_no_session">No debug session. Tap the gutter to set a breakpoint, then choose Debug next run in the run picker and run.</string>
     <string name="debug_breakpoints">Breakpoints (%1$d)</string>
     <string name="debug_clear_breakpoints">Clear all</string>
     <string name="symbolbar_multi_caret">Carets</string>

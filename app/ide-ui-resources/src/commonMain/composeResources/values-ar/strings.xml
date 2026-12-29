@@ -1550,7 +1550,6 @@
     <string name="vcs_msg_issue_opened">فُتحت المشكلة رقم %1$s</string>
     <string name="vcs_msg_issue_title_required">أدخل عنوانًا للمشكلة</string>
     <string name="run_tab_debug">تصحيح الأخطاء</string>
-    <string name="debug_main_gutter">تصحيح main()</string>
     <string name="debug_continue">متابعة</string>
     <string name="debug_step_over">تخطي</string>
     <string name="debug_step_into">دخول</string>

@@ -1330,7 +1330,6 @@
     <string name="vcs_msg_issue_opened">Issue #%1$s を開きました</string>
     <string name="vcs_msg_issue_title_required">Issue のタイトルを入力してください</string>
     <string name="run_tab_debug">デバッグ</string>
-    <string name="debug_main_gutter">main() をデバッグ</string>
     <string name="debug_continue">続行</string>
     <string name="debug_step_over">ステップオーバー</string>
     <string name="debug_step_into">ステップイン</string>
