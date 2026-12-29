@@ -76,7 +76,7 @@ jobs:
           gh release upload "${{ github.event.release.tag_name }}" "CodeFlash-${{ github.event.release.tag_name }}.apk" "CodeFlash-Beta-${{ github.event.release.tag_name }}.apk" --clobber
 
   build-release:
-    name: assembleRelease (stable + beta, unsigned)
+    name: assembleRelease (stable + beta, signed)
     if: github.event_name != 'release'
     runs-on: ubuntu-latest
     timeout-minutes: 120
@@ -102,25 +102,69 @@ jobs:
           mkdir -p ~/.gradle
           echo "kotlin.incremental=false" >> ~/.gradle/gradle.properties
 
-      - name: Build release APKs (stable + beta)
+      # Release signing from the org secrets (values never printed): decode the keystore to a
+      # runner-temp file, derive the single private-key alias with keytool, and hand Gradle the
+      # RELEASE_* env it already reads. Fails closed if secrets are missing or the alias is
+      # ambiguous (then a RELEASE_KEY_ALIAS secret is the exact fix).
+      - name: Prepare release signing
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          set +x
+          if [ -z "$RELEASE_KEYSTORE_BASE64" ] || [ -z "$RELEASE_STORE_PASSWORD" ] || [ -z "$RELEASE_KEY_PASSWORD" ]; then
+            echo "::error::Release signing secrets are missing (RELEASE_KEYSTORE_BASE64 / RELEASE_STORE_PASSWORD / RELEASE_KEY_PASSWORD)."
+            exit 1
+          fi
+          umask 077
+          keystore="$RUNNER_TEMP/codeflash-release.keystore"
+          printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 -d > "$keystore"
+          aliases=$(keytool -list -keystore "$keystore" -storepass "$RELEASE_STORE_PASSWORD" 2>/dev/null | awk -F, '/PrivateKeyEntry/ {print $1}')
+          count=$(printf '%s\n' "$aliases" | grep -c .)
+          if [ "$count" != "1" ]; then
+            echo "::error::Expected exactly one private-key alias in the release keystore, found $count. Add a RELEASE_KEY_ALIAS secret naming the signing alias."
+            exit 1
+          fi
+          echo "::add-mask::$aliases"
+          echo "RELEASE_STORE_FILE=$keystore" >> "$GITHUB_ENV"
+          echo "RELEASE_KEY_ALIAS=$aliases" >> "$GITHUB_ENV"
+          echo "Release signing prepared."
+
+      - name: Build release APKs (stable + beta, signed)
         # Full R8 minification of this app starves the hosted runner (lost
         # communication at both 3g and 10g heap). CI validates the release
         # compile/package path with R8 off; shipping builds keep R8 on.
-        # No keystore in CI, so both release APKs are unsigned.
+        env:
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
         run: ./gradlew :ide-android:assembleStableRelease :ide-android:assembleBetaRelease --console=plain --stacktrace --max-workers=2 -Pcodeassist.r8=false -Dorg.gradle.jvmargs="-Xmx6g -Dfile.encoding=UTF-8"
 
-      - name: Upload stable release APK (unsigned)
+      - name: Verify release signatures
+        run: |
+          set +x
+          apksigner="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          for apk in app/ide-android/build/outputs/apk/stable/release/*.apk app/ide-android/build/outputs/apk/beta/release/*.apk; do
+            echo "Verifying $apk"
+            "$apksigner" verify --verbose "$apk"
+          done
+
+      - name: Remove release keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/codeflash-release.keystore"
+
+      - name: Upload stable release APK (signed)
         uses: actions/upload-artifact@v4
         with:
-          name: codeflash-stable-release-unsigned-apk
+          name: codeflash-stable-release-signed-apk
           path: app/ide-android/build/outputs/apk/stable/release/*.apk
           if-no-files-found: error
           retention-days: 30
 
-      - name: Upload beta release APK (unsigned)
+      - name: Upload beta release APK (signed)
         uses: actions/upload-artifact@v4
         with:
-          name: codeflash-beta-release-unsigned-apk
+          name: codeflash-beta-release-signed-apk
           path: app/ide-android/build/outputs/apk/beta/release/*.apk
           if-no-files-found: error
           retention-days: 30
