@@ -83,6 +83,7 @@ import kotlinx.coroutines.withContext
 import kotlin.time.Duration.Companion.seconds
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
+import java.nio.file.Path
 import java.nio.file.Paths
 
 /**
@@ -519,6 +520,8 @@ class IdeServicesBackend(
             (manager?.applicationContainer?.getServiceOrNull(STORE_ACCOUNT_SERVICE)
                 as? dev.ide.store.StoreAccountService)?.current()?.userId
         },
+        // Team-synced versions are recorded in local history too, attributed like a manual save.
+        historyAuthor = { file -> historyAuthorFor(file) },
     )
 
     override val store: StoreService = StoreBackend(
@@ -597,8 +600,32 @@ class IdeServicesBackend(
         }.onFailure { Log.logger("ide.preview").warn("could not publish the layout services", it) }
     }
 
+    /**
+     * Attribute local-history versions to the signed-in account, with the team role when the file is inside
+     * the live team session. Read lazily per edit, so signing in/out or joining a team needs no rewiring.
+     */
+    private fun wireHistoryAuthor(svc: IdeServices) {
+        svc.historyAuthorProvider = { file -> historyAuthorFor(file) }
+    }
+
+    /** The signed-in account, plus the team role when [file] is inside the live team session. */
+    private fun historyAuthorFor(file: Path): LocalHistory.Author? {
+        val account = (manager?.applicationContainer?.getServiceOrNull(STORE_ACCOUNT_SERVICE)
+            as? dev.ide.store.StoreAccountService)?.current()
+        val session = team.session.value
+        val root = session.localRoot
+        val inTeam = session.active && root != null &&
+            file.toAbsolutePath().normalize().startsWith(Paths.get(root).toAbsolutePath().normalize())
+        return LocalHistory.Author(
+            label = account?.displayName ?: account?.handle?.let { "@$it" },
+            avatarUrl = account?.avatarUrl,
+            role = if (inTeam) session.myRole else null,
+        ).takeIf { it.label != null || it.avatarUrl != null || it.role != null }
+    }
+
     init {
         Log.addSink(errorDialogSink)
+        activeServices?.let(::wireHistoryAuthor)
         followFileSystem(activeServices)
         activeServices?.let(::publishLayoutServices)
 
@@ -1248,6 +1275,7 @@ class IdeServicesBackend(
     /** Make [next] the active project: swap it in, bump the epoch (re-keys UI state), and close the old one. */
     override fun swapEngine(next: IdeServices) {
         val prev = activeServices
+        wireHistoryAuthor(next)
         publishLayoutServices(next)
         activeServices = next
         // Point the shared application environment at the now-active engine, for app-level extension callbacks
