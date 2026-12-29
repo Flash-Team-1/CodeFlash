@@ -1953,9 +1953,10 @@ class IdeUiState(
         scope.launch {
             val result = withContext(ioDispatcher) { backend.files.convertJavaToKotlin(path) }
             loadTree()
-            if (result.success && result.newPath != null) {
-                val name = result.newPath.substringAfterLast('/').substringAfterLast('\\')
-                open(result.newPath, name)
+            val newPath = result.newPath
+            if (result.success && newPath != null) {
+                val name = newPath.substringAfterLast('/').substringAfterLast('\\')
+                open(newPath, name)
                 notify(
                     FileOpKind.Converted, 1, name, emptyMap(), emptyList(),
                     message = result.warnings.joinToString("\n"),

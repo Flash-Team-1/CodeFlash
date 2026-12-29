@@ -164,10 +164,11 @@ class EditorSession(
     private fun multiCaretEdit(editFor: (TextRange) -> Triple<Int, Int, String>?) {
         if (!editable) return
         val carets = allSelections
-        val planned = carets.mapNotNull { caret ->
+        val primaryIndex = carets.indexOfFirst { it == selection }
+        val planned = carets.mapIndexedNotNull { index, caret ->
             editFor(caret)?.let { (start, end, text) ->
                 val s0 = start.coerceIn(0, doc.length); val e0 = end.coerceIn(s0, doc.length)
-                if (s0 == e0 && text.isEmpty()) null else PlannedCaretEdit(caret === selection || caret == selection && carets.indexOf(caret) == 0, s0, e0, text)
+                if (s0 == e0 && text.isEmpty()) null else PlannedCaretEdit(index == primaryIndex, s0, e0, text)
             }
         }
         if (planned.isEmpty()) return
