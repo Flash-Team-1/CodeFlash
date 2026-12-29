@@ -681,8 +681,8 @@ android {
         minSdk = 26
         targetSdk = 36
         // versionCode must exceed the last published release (the previous-codebase app reached ~29).
-        versionCode = 183
-        versionName = "3.56.4"
+        versionCode = 184
+        versionName = "3.56.5"
         // connectedAndroidTest harness (the on-device Kotlin-compiler discovery spike).
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -864,7 +864,7 @@ android {
         create("stable") {
             dimension = "edition"
             applicationId = "org.flash.codeflash"
-            versionName = "3.56.4"
+            versionName = "3.56.5"
             buildConfigField("String", "EDITION", "\"stable\"")
             manifestPlaceholders["editionScheme"] = "codeflash"
             manifestPlaceholders["legacyScheme"] = "codeassist"
@@ -873,7 +873,7 @@ android {
         create("beta") {
             dimension = "edition"
             applicationId = "org.flash.codeflash.beta"
-            versionName = "3.56.4-beta"
+            versionName = "3.56.5-beta"
             buildConfigField("String", "EDITION", "\"beta\"")
             manifestPlaceholders["editionScheme"] = "codeflash-beta"
             manifestPlaceholders["legacyScheme"] = "codeflash-beta"
