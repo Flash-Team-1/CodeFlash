@@ -218,8 +218,16 @@ interface EditorService {
     /** Parameter-info / signature help for the call surrounding [offset], or null. */
     suspend fun signatureHelp(path: String, text: String, offset: Int): UiSignatureHelp? = null
 
-    /** The saved versions of [path] kept in local history, newest first. */
+    /** The versions of [path] kept in local history, newest first. */
     suspend fun localHistory(path: String): List<UiHistoryVersion> = emptyList()
+
+    /**
+     * An edit settled in [path]'s buffer: [after] is the buffer, [before] the text it diverged from (the
+     * last saved/loaded text). Local history keeps it automatically — debounced in the backend, attributed
+     * to the signed-in account — so a version exists whether or not the user ever saves. The UI reports the
+     * settled buffer; it never has to ask for a snapshot.
+     */
+    fun recordLocalHistoryEdit(path: String, before: String?, after: String) {}
 
     /** The text of [path]'s local-history version [id], or null when it is gone. */
     suspend fun localHistoryText(path: String, id: Long): String? = null
