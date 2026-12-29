@@ -1307,6 +1307,16 @@ class CodeAssistAppState(
         screen = Screen.ChallengeBoard
     }
 
+    /** Opens Preview Match, from the Home card or the Challenges tab. */
+    fun openPreviewMatch() {
+        screen = Screen.PreviewMatch
+    }
+
+    /** Leaves Preview Match for Home, keeping the tab it was entered from. */
+    fun exitPreviewMatch() {
+        screen = Screen.Projects
+    }
+
     // ---- Winter ----
 
     /**
@@ -1709,6 +1719,7 @@ class CodeAssistAppState(
 
             screen == Screen.ChallengePlayer -> exitChallenge()
             screen == Screen.ChallengeBoard -> exitChallengeBoard()
+            screen == Screen.PreviewMatch -> exitPreviewMatch()
             screen == Screen.Countdown -> exitCountdown()
 
             screen == Screen.CreateProject -> screen = Screen.Projects

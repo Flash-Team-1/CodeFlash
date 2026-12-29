@@ -169,6 +169,11 @@ object EmbeddedEngineHost {
         manager.applicationContainer.registerServiceIfAbsent(dev.ide.core.DAILY_CHALLENGE_SERVICE) {
             dev.ide.store.impl.SupabaseDailyService(url = url, apiKey = key, judgeUrl = judge, accounts = AppSession)
         }
+        // Preview Match rides the same session; the remote UI reaches it through
+        // the challenge service's defaults until the remote protocol carries it.
+        manager.applicationContainer.registerServiceIfAbsent(dev.ide.core.PREVIEW_MATCH_SERVICE) {
+            dev.ide.store.impl.SupabasePreviewMatchService(url = url, apiKey = key, accounts = AppSession)
+        }
     }
 
     /** One line in the app's log: whether Free AI is wired, whether there is a session, which providers the agent offers. */

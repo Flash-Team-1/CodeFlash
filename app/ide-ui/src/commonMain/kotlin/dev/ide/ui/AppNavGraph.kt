@@ -65,6 +65,8 @@ import dev.ide.ui.screens.PublishingGuideScreen
 import dev.ide.ui.screens.ChallengeBoardScreen
 import dev.ide.ui.screens.ChallengePlayerScreen
 import dev.ide.ui.screens.DailyChallengeScreen
+import dev.ide.ui.screens.PreviewMatchEntryCard
+import dev.ide.ui.screens.PreviewMatchScreen
 import dev.ide.ui.screens.StoreSignInSheet
 import dev.ide.ui.screens.SubmitProjectScreen
 import dev.ide.ui.screens.CodeStyleScreen
@@ -467,6 +469,8 @@ private fun AppRoute(
             date = app.challengeDate,
             onBack = app::exitChallengeBoard,
         )
+
+        Screen.PreviewMatch -> PreviewMatchRoute(app, state, fileActions)
 
         Screen.PublisherProfile -> PublisherProfileScreen(
             backend = backend,
@@ -1045,7 +1049,10 @@ private fun ProjectPickerRoute(
         } else null
     // The server's announcements (at most two), under the seasonal card and the Claude card.
     val served = rememberHomeAnnouncements(app, fileActions)
-    val cardSlots = listOfNotNull(seasonal, announcement, served)
+    val previewMatchCard: (@Composable (Modifier) -> Unit) = { cardModifier ->
+        PreviewMatchEntryCard(onOpen = app::openPreviewMatch, modifier = cardModifier)
+    }
+    val cardSlots = listOfNotNull(seasonal, announcement, served, previewMatchCard)
     ProjectsHomeScreen(
         updates = updates,
         onOpenUpdate = { app.openStoreItem(it.item) },
@@ -1291,6 +1298,31 @@ private fun StoreRoute(app: CodeAssistAppState, fileActions: FileActions) {
 }
 
 /**
+ * Preview Match, with the store's sign-in sheet behind its sign-in prompt:
+ * the race account is the store account, like the daily challenge's.
+ */
+@Composable
+private fun PreviewMatchRoute(app: CodeAssistAppState, state: IdeUiState, fileActions: FileActions) {
+    var signInVisible by remember { mutableStateOf(false) }
+    val signedIn = app.backend.store.authState().collectAsState().value.signedIn
+    PreviewMatchScreen(
+        backend = app.backend,
+        host = state.composePreviewHost,
+        signedIn = signedIn,
+        onSignIn = { signInVisible = true },
+        onExit = app::exitPreviewMatch,
+    )
+    if (signInVisible) {
+        StoreSignInSheet(
+            backend = app.backend,
+            onDismiss = { signInVisible = false },
+            onSubmitProject = null,
+            onOpenUrl = if (fileActions.canOpenUrl) ({ url: String -> fileActions.openUrl(url) }) else null,
+        )
+    }
+}
+
+/**
  * The Challenges tab.
  *
  * Signing in is offered through the same sheet the store uses, because it is the same account: a user
@@ -1308,6 +1340,7 @@ private fun ChallengeRoute(app: CodeAssistAppState, fileActions: FileActions) {
         onSignIn = { signInVisible = true },
         onOpenBoard = { app.openChallengeBoard() },
         onOpenArchive = { date -> app.openChallenge(date) },
+        onOpenPreviewMatch = { app.openPreviewMatch() },
     )
     if (signInVisible) {
         StoreSignInSheet(

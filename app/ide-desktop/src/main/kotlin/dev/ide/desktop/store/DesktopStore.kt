@@ -1,6 +1,7 @@
 package dev.ide.desktop.store
 
 import dev.ide.core.DAILY_CHALLENGE_SERVICE
+import dev.ide.core.PREVIEW_MATCH_SERVICE
 import dev.ide.core.STORE_ACCOUNT_SERVICE
 import dev.ide.core.STORE_CATALOG_SOURCE
 import dev.ide.core.STORE_MODERATION_SERVICE
@@ -11,6 +12,7 @@ import dev.ide.store.StoreAuth
 import dev.ide.store.StoreProvider
 import dev.ide.store.impl.SupabaseAccountService
 import dev.ide.store.impl.SupabaseDailyService
+import dev.ide.store.impl.SupabasePreviewMatchService
 import dev.ide.store.impl.SupabaseModerationService
 import dev.ide.store.impl.SupabaseReviewService
 import dev.ide.store.impl.SupabaseStoreSource
@@ -56,6 +58,9 @@ internal fun registerDesktopStore(manager: ProjectManager, sessionFile: Path): L
     services.registerServiceIfAbsent(STORE_MODERATION_SERVICE) { SupabaseModerationService(url, key, accounts) }
     services.registerServiceIfAbsent(DAILY_CHALLENGE_SERVICE) {
         SupabaseDailyService(url = url, apiKey = key, judgeUrl = StoreConfig.JUDGE_URL, accounts = accounts)
+    }
+    services.registerServiceIfAbsent(PREVIEW_MATCH_SERVICE) {
+        SupabasePreviewMatchService(url = url, apiKey = key, accounts = accounts)
     }
     services.registerServiceIfAbsent(dev.ide.core.PLUGIN_DOWNLOAD_SERVICE) {
         dev.ide.store.impl.SupabasePluginDownloads(url, key)

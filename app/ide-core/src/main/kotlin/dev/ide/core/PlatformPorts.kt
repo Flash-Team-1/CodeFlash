@@ -84,6 +84,11 @@ val STORE_MODERATION_SERVICE = ServiceKey<dev.ide.store.StoreModerationService>(
  *  reports challenges unavailable, and the tab explains itself rather than failing. */
 val DAILY_CHALLENGE_SERVICE = ServiceKey<dev.ide.store.DailyChallengeService>("platform.dailyChallenges")
 
+/** Preview Match races. Registered by the launcher beside the daily challenges, over the same store
+ *  session. Absent resolves to a service that reports the server half unavailable; solo practice is
+ *  local and keeps working either way. */
+val PREVIEW_MATCH_SERVICE = ServiceKey<dev.ide.store.PreviewMatchService>("platform.previewMatch")
+
 /** The "Get plugins" page's list of downloadable plugins (the backend's `plugin_catalog`). Absent (tests,
  *  unconfigured builds) leaves the page saying the list is unavailable. */
 val PLUGIN_DOWNLOAD_SERVICE = ServiceKey<dev.ide.store.PluginDownloadService>("platform.pluginDownloads")

@@ -22,8 +22,20 @@ create table if not exists public.store_publishers (
   id uuid primary key references auth.users(id) on delete cascade,
   handle text unique,
   verified boolean not null default false,
-  verified_until timestamptz
+  verified_until timestamptz,
+  avatar_url text
 );
+-- The downloadable-plugin catalog as it exists before 024 adds `changelog`.
+create table if not exists public.plugin_catalog (
+  id text primary key, name text not null, version text not null default '',
+  download_url text not null default '', sort integer not null default 0
+);
+-- Already returns authorAvatarUrl, so 022 is a no-op against the fixture.
+create or replace function public.store_item_reviews(
+  p_item text, p_sort text default null, p_limit integer default 50, p_offset integer default 0)
+returns jsonb language sql stable as $$
+  select jsonb_build_object('reviews', '[]'::jsonb, 'authorAvatarUrl', null)
+$$;
 create table if not exists public.store_items (
   id uuid primary key default gen_random_uuid(), slug text not null unique,
   publisher_id uuid references public.store_publishers(id) on delete set null,

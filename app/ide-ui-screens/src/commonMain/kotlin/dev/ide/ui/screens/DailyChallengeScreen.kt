@@ -104,6 +104,7 @@ fun DailyChallengeScreen(
     onSignIn: () -> Unit,
     onOpenBoard: () -> Unit,
     onOpenArchive: (String) -> Unit,
+    onOpenPreviewMatch: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val state = rememberChallengeTab(backend, epoch)
@@ -135,6 +136,8 @@ fun DailyChallengeScreen(
             }
             if (day.you.solved) item { YourResultCard(day) }
         }
+
+        item { PreviewMatchEntryCard(onOpen = onOpenPreviewMatch) }
 
         if (state.board.rows.isNotEmpty()) {
             item { ChallengeSectionHeader(

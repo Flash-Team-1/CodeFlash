@@ -214,6 +214,11 @@ object AndroidIde {
         manager.applicationContainer.registerServiceIfAbsent(DAILY_CHALLENGE_SERVICE) {
             buildDailyChallenges(supabaseAccounts)
         }
+        // Preview Match: same project, same session, no judge. Solo practice is
+        // local, so an unconfigured build still races the target offline.
+        manager.applicationContainer.registerServiceIfAbsent(dev.ide.core.PREVIEW_MATCH_SERVICE) {
+            buildPreviewMatch(supabaseAccounts)
+        }
         // The "Get plugins" page: a public, read-only list, so it needs only the project config.
         if (BuildConfig.SUPABASE_URL.isNotBlank() && BuildConfig.SUPABASE_KEY.isNotBlank()) {
             manager.applicationContainer.registerServiceIfAbsent(dev.ide.core.PLUGIN_DOWNLOAD_SERVICE) {
@@ -911,6 +916,17 @@ object AndroidIde {
             judgeUrl = BuildConfig.JUDGE_URL,
             accounts = accounts,
         )
+    }
+
+    private fun buildPreviewMatch(
+        accounts: dev.ide.store.impl.SupabaseAccountService?,
+    ): dev.ide.store.PreviewMatchService {
+        val url = BuildConfig.SUPABASE_URL
+        val key = BuildConfig.SUPABASE_KEY
+        if (url.isBlank() || key.isBlank() || accounts == null) {
+            return dev.ide.store.PreviewMatchService.Unsupported
+        }
+        return dev.ide.store.impl.SupabasePreviewMatchService(url = url, apiKey = key, accounts = accounts)
     }
 
     private fun buildStoreReviews(

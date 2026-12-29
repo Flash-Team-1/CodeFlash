@@ -35,6 +35,11 @@ import dev.ide.ui.backend.UiJudgeProgress
 import dev.ide.ui.backend.UiJudgeStep
 import dev.ide.ui.backend.UiJudgeStepState
 import dev.ide.ui.backend.UiLocalRun
+import dev.ide.ui.backend.UiPreviewMatch
+import dev.ide.ui.backend.UiPreviewMatchGhost
+import dev.ide.ui.backend.UiPreviewMatchOutcome
+import dev.ide.ui.backend.UiPreviewMatchProfile
+import dev.ide.ui.backend.UiPreviewMatchSample
 import dev.ide.ui.backend.UiSampleOutcome
 import dev.ide.ui.backend.UiSolutionLock
 import kotlinx.coroutines.Dispatchers
@@ -66,6 +71,8 @@ import kotlin.math.abs
 internal class ChallengeBackend(
     private val ctx: BackendContext,
     private val remote: DailyChallengeService,
+    private val previewMatch: dev.ide.store.PreviewMatchService =
+        dev.ide.store.PreviewMatchService.Unsupported,
 ) : ChallengeService {
 
     override fun challengesAvailable(): Boolean = remote.challengesAvailable()
@@ -471,6 +478,95 @@ internal class ChallengeBackend(
 
     private fun reason(t: Throwable): String = t.message?.takeIf { it.isNotBlank() } ?: t::class.simpleName.orEmpty()
 
+    // ---- Preview Match -----------------------------------------------------------------------
+    // Thin over the store port, like the daily half: the server pairs, finishes
+    // and rates; this only carries answers across and keeps "cannot reach the
+    // server half" apart from a refusal, so the screen can offer solo practice
+    // for the first and words for the second.
+
+    override fun previewMatchAvailable(): Boolean = previewMatch.previewMatchAvailable()
+
+    override suspend fun previewMatchMe(): UiPreviewMatchOutcome = withContext(Dispatchers.IO) {
+        when (val r = previewMatch.me()) {
+            is StoreResult.Ok -> UiPreviewMatchOutcome(ok = true, profile = r.value.toUi())
+            is StoreResult.Unavailable -> UiPreviewMatchOutcome(offline = true, error = r.reason)
+            is StoreResult.Failed -> UiPreviewMatchOutcome(error = r.message)
+        }
+    }
+
+    override suspend fun previewMatchEnqueue(difficulty: Int): UiPreviewMatchOutcome =
+        queueOutcome { previewMatch.enqueue(difficulty) }
+
+    override suspend fun previewMatchPoll(): UiPreviewMatchOutcome =
+        queueOutcome { previewMatch.poll() }
+
+    override suspend fun previewMatchCancelQueue(): UiPreviewMatchOutcome = withContext(Dispatchers.IO) {
+        previewMatch.cancelQueue()
+        UiPreviewMatchOutcome(ok = true)
+    }
+
+    override suspend fun previewMatchStartGhost(difficulty: Int): UiPreviewMatchOutcome =
+        matchOutcome { previewMatch.startGhost(difficulty) }
+
+    override suspend fun previewMatchCreateFriend(): UiPreviewMatchOutcome = withContext(Dispatchers.IO) {
+        when (val r = previewMatch.createFriend()) {
+            is StoreResult.Ok -> UiPreviewMatchOutcome(ok = true, code = r.value.code, match = r.value.match.toUi())
+            is StoreResult.Unavailable -> UiPreviewMatchOutcome(offline = true, error = r.reason)
+            is StoreResult.Failed -> UiPreviewMatchOutcome(error = r.message)
+        }
+    }
+
+    override suspend fun previewMatchJoinFriend(code: String): UiPreviewMatchOutcome =
+        matchOutcome { previewMatch.joinFriend(code) }
+
+    override suspend fun previewMatchState(matchId: String): UiPreviewMatchOutcome =
+        matchOutcome { previewMatch.state(matchId) }
+
+    override suspend fun previewMatchProgress(matchId: String, pct: Double): UiPreviewMatchOutcome =
+        matchOutcome { previewMatch.progress(matchId, pct) }
+
+    override suspend fun previewMatchFinish(
+        matchId: String,
+        pct: Double,
+        samples: List<UiPreviewMatchSample>,
+    ): UiPreviewMatchOutcome = matchOutcome {
+        previewMatch.finish(matchId, pct, samples.map { dev.ide.store.PreviewMatchSample(it.tMs, it.pct) })
+    }
+
+    override suspend fun previewMatchRematch(matchId: String, round: Int): UiPreviewMatchOutcome =
+        matchOutcome { previewMatch.rematch(matchId, round) }
+
+    override suspend fun previewMatchLeave(matchId: String): UiPreviewMatchOutcome = withContext(Dispatchers.IO) {
+        previewMatch.leave(matchId)
+        UiPreviewMatchOutcome(ok = true)
+    }
+
+    private suspend fun queueOutcome(
+        call: () -> StoreResult<dev.ide.store.PreviewMatchQueueState>,
+    ): UiPreviewMatchOutcome = withContext(Dispatchers.IO) {
+        when (val r = call()) {
+            is StoreResult.Ok -> UiPreviewMatchOutcome(
+                ok = true,
+                queueState = r.value.state,
+                waitedSeconds = r.value.waitedSeconds,
+                ghostAvailable = r.value.ghostAvailable,
+                match = r.value.match?.toUi(),
+            )
+            is StoreResult.Unavailable -> UiPreviewMatchOutcome(offline = true, error = r.reason)
+            is StoreResult.Failed -> UiPreviewMatchOutcome(error = r.message)
+        }
+    }
+
+    private suspend fun matchOutcome(
+        call: () -> StoreResult<dev.ide.store.PreviewMatch>,
+    ): UiPreviewMatchOutcome = withContext(Dispatchers.IO) {
+        when (val r = call()) {
+            is StoreResult.Ok -> UiPreviewMatchOutcome(ok = true, match = r.value.toUi())
+            is StoreResult.Unavailable -> UiPreviewMatchOutcome(offline = true, error = r.reason)
+            is StoreResult.Failed -> UiPreviewMatchOutcome(error = r.message)
+        }
+    }
+
     private companion object {
         const val USER_CODE = "{{USER_CODE}}"
         const val MARKER_BEGIN = "__CA_BEGIN__"
@@ -698,3 +794,31 @@ private fun UiJudgeProgress.apply(event: DailyJudgeEvent): UiJudgeProgress {
     )
 }
 
+private fun dev.ide.store.PreviewMatchProfile.toUi(): UiPreviewMatchProfile = UiPreviewMatchProfile(
+    rating = rating, rank = rank, wins = wins, losses = losses, draws = draws, matches = matches,
+)
+
+private fun dev.ide.store.PreviewMatch.toUi(): UiPreviewMatch = UiPreviewMatch(
+    id = id,
+    mode = mode.wire,
+    status = status.wire,
+    difficulty = difficulty,
+    round = round,
+    targetId = targetId,
+    opponentHandle = opponentHandle,
+    yourPct = yourPct,
+    opponentPct = opponentPct,
+    winner = winner,
+    finishReason = finishReason,
+    ratingDelta = ratingDelta,
+    startedAt = startedAt,
+    endsAt = endsAt,
+    serverNow = serverNow,
+    ghost = ghost?.let { g ->
+        UiPreviewMatchGhost(
+            samples = g.samples.map { UiPreviewMatchSample(it.tMs, it.pct) },
+            durationMs = g.durationMs,
+            finalPct = g.finalPct,
+        )
+    },
+)

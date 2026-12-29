@@ -295,6 +295,80 @@ data class UiJudgeProgress(
     fun of(step: UiJudgeStep): UiJudgeStepStatus = steps.first { it.step == step }
 }
 
+/** One point of a recorded Preview Match run: [pct] match at [tMs] into the round. */
+data class UiPreviewMatchSample(val tMs: Long, val pct: Double)
+
+/** A recorded real-player run, raced when nobody is queueing. */
+data class UiPreviewMatchGhost(
+    val samples: List<UiPreviewMatchSample> = emptyList(),
+    val durationMs: Long = 0,
+    val finalPct: Double = 0.0,
+) {
+    /** The recorded match percentage [elapsedMs] into the race. */
+    fun pctAt(elapsedMs: Long): Double {
+        if (samples.isEmpty()) return 0.0
+        if (elapsedMs <= samples.first().tMs) return samples.first().pct
+        if (elapsedMs >= samples.last().tMs) return samples.last().pct
+        val next = samples.first { it.tMs >= elapsedMs }
+        val prev = samples.last { it.tMs < elapsedMs }
+        val span = (next.tMs - prev.tMs).coerceAtLeast(1)
+        return prev.pct + (next.pct - prev.pct) * (elapsedMs - prev.tMs).toDouble() / span
+    }
+}
+
+/**
+ * One Preview Match race from the caller's side. [mode] is ranked, friend or
+ * ghost; [status] waiting, active, finished, abandoned or cancelled;
+ * [winner] you, opponent or draw once finished. [yourPct] is always the
+ * caller's. Times are the server's ISO strings; [serverNow] corrects the
+ * device clock against [endsAt].
+ */
+data class UiPreviewMatch(
+    val id: String,
+    val mode: String = "ranked",
+    val status: String = "waiting",
+    val difficulty: Int = 1,
+    val round: Int = 1,
+    val targetId: String = "",
+    val opponentHandle: String? = null,
+    val yourPct: Double = 0.0,
+    val opponentPct: Double = 0.0,
+    val winner: String? = null,
+    val finishReason: String? = null,
+    val ratingDelta: Int? = null,
+    val startedAt: String? = null,
+    val endsAt: String? = null,
+    val serverNow: String? = null,
+    val ghost: UiPreviewMatchGhost? = null,
+)
+
+/** The caller's Preview Match rating, rank band and record. */
+data class UiPreviewMatchProfile(
+    val rating: Int = 1200,
+    val rank: String = "bronze",
+    val wins: Int = 0,
+    val losses: Int = 0,
+    val draws: Int = 0,
+    val matches: Int = 0,
+)
+
+/**
+ * What a Preview Match call answered. [offline] separates "the server half
+ * cannot be reached or is not applied yet" (solo practice still works) from a
+ * refusal the player can act on, which arrives as [error] in words.
+ */
+data class UiPreviewMatchOutcome(
+    val ok: Boolean = false,
+    val error: String? = null,
+    val offline: Boolean = false,
+    val match: UiPreviewMatch? = null,
+    val profile: UiPreviewMatchProfile? = null,
+    val queueState: String = "idle",
+    val waitedSeconds: Int = 0,
+    val ghostAvailable: Boolean = false,
+    val code: String? = null,
+)
+
 interface ChallengeService {
     fun challengesAvailable(): Boolean = false
 
@@ -352,6 +426,50 @@ interface ChallengeService {
     suspend fun prepare(language: UiChallengeLanguage): Boolean = true
 
     suspend fun indexing(language: UiChallengeLanguage): Boolean = false
+
+    // ---- Preview Match -----------------------------------------------------------------------
+    // Races live on this service because they share the challenge tab, the
+    // store account and the server project with the daily challenge. Solo
+    // practice is local to the screen and never comes through here, so it
+    // keeps working when these answer offline. The defaults are that offline
+    // answer, which is also what a host without the service (or the remote
+    // backend before its next regeneration) reports.
+
+    fun previewMatchAvailable(): Boolean = false
+
+    suspend fun previewMatchMe(): UiPreviewMatchOutcome = UiPreviewMatchOutcome(offline = true)
+
+    suspend fun previewMatchEnqueue(difficulty: Int): UiPreviewMatchOutcome =
+        UiPreviewMatchOutcome(offline = true)
+
+    suspend fun previewMatchPoll(): UiPreviewMatchOutcome = UiPreviewMatchOutcome(offline = true)
+
+    suspend fun previewMatchCancelQueue(): UiPreviewMatchOutcome = UiPreviewMatchOutcome(ok = true)
+
+    suspend fun previewMatchStartGhost(difficulty: Int): UiPreviewMatchOutcome =
+        UiPreviewMatchOutcome(offline = true)
+
+    suspend fun previewMatchCreateFriend(): UiPreviewMatchOutcome = UiPreviewMatchOutcome(offline = true)
+
+    suspend fun previewMatchJoinFriend(code: String): UiPreviewMatchOutcome =
+        UiPreviewMatchOutcome(offline = true)
+
+    suspend fun previewMatchState(matchId: String): UiPreviewMatchOutcome =
+        UiPreviewMatchOutcome(offline = true)
+
+    suspend fun previewMatchProgress(matchId: String, pct: Double): UiPreviewMatchOutcome =
+        UiPreviewMatchOutcome(offline = true)
+
+    suspend fun previewMatchFinish(
+        matchId: String,
+        pct: Double,
+        samples: List<UiPreviewMatchSample>,
+    ): UiPreviewMatchOutcome = UiPreviewMatchOutcome(offline = true)
+
+    suspend fun previewMatchRematch(matchId: String, round: Int): UiPreviewMatchOutcome =
+        UiPreviewMatchOutcome(offline = true)
+
+    suspend fun previewMatchLeave(matchId: String): UiPreviewMatchOutcome = UiPreviewMatchOutcome(ok = true)
 
     object Unsupported : ChallengeService
 }
