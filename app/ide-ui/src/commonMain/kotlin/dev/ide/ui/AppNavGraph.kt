@@ -53,6 +53,7 @@ import dev.ide.ui.components.CircularProgressIndicator
 import dev.ide.ui.generated.resources.Res
 import dev.ide.ui.generated.resources.team_cancel
 import dev.ide.ui.generated.resources.team_share_project
+import dev.ide.ui.generated.resources.team_sharing
 import dev.ide.ui.generated.resources.settings_title
 import dev.ide.ui.ext.ScreenContext
 import dev.ide.ui.ext.ScreenRegistry
