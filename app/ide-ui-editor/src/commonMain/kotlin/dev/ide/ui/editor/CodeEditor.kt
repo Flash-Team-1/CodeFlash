@@ -1265,7 +1265,7 @@ private fun CodeEditorContent(
             }
 
             EditorCommands.TOGGLE_MULTI_CARET ->
-                editorSession.setMultiCaretTapMode(!editorSession.multiCaretTapMode)
+                editorSession.updateMultiCaretTapMode(!editorSession.multiCaretTapMode)
 
             EditorCommands.TOGGLE_BREAKPOINT -> {
                 val line = editorSession.doc.lineForOffset(editorSession.selection.end) + 1

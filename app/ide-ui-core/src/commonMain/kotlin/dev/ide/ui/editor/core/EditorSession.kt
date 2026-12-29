@@ -79,7 +79,7 @@ class EditorSession(
     // funnels must not collapse or shift the secondaries: the op computes their final ranges itself.
     private var keepSecondary = false
 
-    fun setMultiCaretTapMode(on: Boolean) { multiCaretTapMode = on }
+    fun updateMultiCaretTapMode(on: Boolean) { multiCaretTapMode = on }
 
     /** Add a caret/selection at [range], merging with any it overlaps. The primary does not move
      *  unless the new range merges into it. Returns false when it added nothing (already there). */
