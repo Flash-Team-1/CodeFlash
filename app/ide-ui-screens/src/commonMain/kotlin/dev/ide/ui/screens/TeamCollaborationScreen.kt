@@ -2283,15 +2283,18 @@ private fun TeamChatPage(
                 }
             }
             itemsIndexed(visible, key = { _, m -> m.id }) { index, message ->
-                val day = message.createdAt.take(10)
-                if (index == 0 || visible[index - 1].createdAt.take(10) != day) {
+                val day = (message.createdAt ?: "").take(10)
+                if (day.isNotEmpty() &&
+                    (index == 0 || (visible[index - 1].createdAt ?: "").take(10) != day)
+                ) {
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                         TeamChip(day)
                     }
                 }
-                val firstUnread = unread > 0 && lastReadAt != null &&
-                    message.createdAt > (lastReadAt ?: "") &&
-                    (index == 0 || visible[index - 1].createdAt <= (lastReadAt ?: ""))
+                val readMark = lastReadAt ?: ""
+                val firstUnread = unread > 0 && readMark.isNotEmpty() &&
+                    (message.createdAt ?: "") > readMark &&
+                    (index == 0 || (visible[index - 1].createdAt ?: "") <= readMark)
                 if (firstUnread) {
                     Row(
                         Modifier.fillMaxWidth(),
