@@ -65,6 +65,15 @@ data class TeamSummary(
     val myStatus: String = "active",
     val memberCount: Int = 0,
     val projectCount: Int = 0,
+    /** Team description set by an owner/admin (031), or null. */
+    val description: String? = null,
+    /** Role a new invitee joins with when the inviter picks none (server default). */
+    val defaultRole: TeamRole = TeamRole.EDITOR,
+    val createdAt: String? = null,
+    /** Active members with a fresh presence heartbeat in this team's projects. */
+    val onlineCount: Int = 0,
+    /** Pending invitations (owner/admin only; 0 for editor/viewer). */
+    val pendingInvites: Int = 0,
 )
 
 data class TeamMember(
@@ -170,6 +179,8 @@ data class TeamHistoryEntry(
     val fileVersion: Long,
     val sizeChars: Int,
     val createdAt: String?,
+    /** The author's current team role, when the server returns it (older servers do not). */
+    val role: TeamRole? = null,
 )
 
 data class TeamActivityEntry(
@@ -319,9 +330,19 @@ interface TeamCollaborationService {
 
     fun myTeams(): StoreResult<List<TeamSummary>> =
         StoreResult.Unavailable("Team collaboration is not available in this build")
-    fun createTeam(name: String, photoUrl: String? = null): StoreResult<TeamSummary> =
+    fun createTeam(
+        name: String, photoUrl: String? = null,
+        description: String? = null, defaultRole: TeamRole? = null,
+    ): StoreResult<TeamSummary> =
         StoreResult.Unavailable("Team collaboration is not available in this build")
-    fun updateTeam(teamId: String, name: String, photoUrl: String?): StoreResult<Unit> =
+    /**
+     * Admin+. A null [description]/[defaultRole] keeps the stored value; an
+     * empty description clears it (the server applies the same rule).
+     */
+    fun updateTeam(
+        teamId: String, name: String, photoUrl: String?,
+        description: String? = null, defaultRole: TeamRole? = null,
+    ): StoreResult<Unit> =
         StoreResult.Unavailable("Team collaboration is not available in this build")
     fun members(teamId: String): StoreResult<List<TeamMember>> =
         StoreResult.Unavailable("Team collaboration is not available in this build")
