@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -130,6 +131,9 @@ import dev.ide.ui.generated.resources.team_role_owner
 import dev.ide.ui.generated.resources.team_role_viewer
 import dev.ide.ui.generated.resources.team_save
 import dev.ide.ui.generated.resources.team_share_current
+import dev.ide.ui.generated.resources.team_chat_private
+import dev.ide.ui.generated.resources.team_chat_search
+import dev.ide.ui.generated.resources.team_open_chat
 import dev.ide.ui.generated.resources.team_shared
 import dev.ide.ui.generated.resources.team_sharing
 import dev.ide.ui.generated.resources.team_stats
@@ -411,6 +415,7 @@ private fun TeamDetail(
     val scope = rememberCoroutineScope()
     @Suppress("DEPRECATION") val clipboard = LocalClipboardManager.current
     var epoch by remember(team.id) { mutableStateOf(0) }
+    var chatOpen by remember(team.id) { mutableStateOf(false) }
     var members by remember(team.id) { mutableStateOf<List<UiTeamMember>>(emptyList()) }
     var projects by remember(team.id) { mutableStateOf<List<UiTeamProject>>(emptyList()) }
     var activity by remember(team.id) { mutableStateOf<List<UiTeamActivity>>(emptyList()) }
@@ -484,6 +489,18 @@ private fun TeamDetail(
             epoch++
             onChanged()
         }
+    }
+
+    PlatformBackHandler(enabled = chatOpen) { chatOpen = false }
+    if (chatOpen) {
+        TeamChatPage(
+            backend = backend,
+            team = team,
+            canManage = canManage,
+            onBack = { chatOpen = false },
+            onNotice = onNotice,
+        )
+        return
     }
 
     LazyColumn(
@@ -578,6 +595,14 @@ private fun TeamDetail(
 
         item(key = "discussion-title") {
             SectionTitle(stringResource(Res.string.team_discussion_title), discussionUnread)
+        }
+        item(key = "open-chat") {
+            TeamPill(
+                label = stringResource(Res.string.team_open_chat),
+                glyph = CaSymbols.forum,
+                onClick = { chatOpen = true },
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
         val pinnedMessages = messages.filter { it.pinned && !it.deleted }
         if (pinnedMessages.isNotEmpty()) {
@@ -2104,3 +2129,289 @@ private fun DiscussionMessageCard(
         }
     }
 }
+
+/**
+ * Full-screen private chat for ONE team — never a general/global room.
+ * Every read/write is scoped by team id and re-authorized server-side
+ * (members only; outsiders and kicked/suspended members get refusals).
+ * Bubbles, quoted replies with jump-to-original, mention autocomplete,
+ * reactions, pinned bar with jump, edit/delete, typing, unread divider,
+ * date separators, search, rich formatting and code blocks — the same
+ * components and sizes as the embedded discussion, at chat-app scale.
+ */
+@Composable
+private fun TeamChatPage(
+    backend: IdeBackend,
+    team: UiTeam,
+    canManage: Boolean,
+    onBack: () -> Unit,
+    onNotice: (String?) -> Unit,
+) {
+    val c = MaterialTheme.colorScheme
+    val scope = rememberCoroutineScope()
+    var messages by remember(team.id) { mutableStateOf<List<UiTeamDiscussionMessage>>(emptyList()) }
+    var members by remember(team.id) { mutableStateOf<List<UiTeamMember>>(emptyList()) }
+    var lastReadAt by remember(team.id) { mutableStateOf<String?>(null) }
+    var unread by remember(team.id) { mutableStateOf(0) }
+    var typingLabels by remember(team.id) { mutableStateOf<List<String>>(emptyList()) }
+    var composer by remember(team.id) { mutableStateOf("") }
+    var replyTo by remember(team.id) { mutableStateOf<UiTeamDiscussionMessage?>(null) }
+    var editing by remember(team.id) { mutableStateOf<UiTeamDiscussionMessage?>(null) }
+    var search by remember(team.id) { mutableStateOf("") }
+    var highlightedId by remember(team.id) { mutableStateOf<String?>(null) }
+    val listState = rememberLazyListState()
+
+    suspend fun refresh() {
+        backend.team.discussion(team.id).value?.let { state ->
+            if (lastReadAt == null) { lastReadAt = state.lastReadAt; unread = state.unread }
+            messages = state.messages
+        }
+    }
+    LaunchedEffect(team.id) {
+        members = backend.team.members(team.id).value.orEmpty()
+        refresh()
+        backend.team.markDiscussionRead(team.id)
+        while (true) {
+            delay(2_000)
+            refresh()
+            typingLabels = backend.team.discussionTyping(team.id, composer.isNotBlank())
+                .value.orEmpty()
+            backend.team.markDiscussionRead(team.id)
+        }
+    }
+    fun act(action: suspend () -> String?) {
+        scope.launch {
+            onNotice(runCatching { action() }.getOrElse { it.message })
+            refresh()
+        }
+    }
+    fun jumpTo(messageId: String) {
+        val index = messages.indexOfFirst { it.id == messageId }
+        if (index >= 0) {
+            highlightedId = messageId
+            scope.launch { listState.animateScrollToItem(index) }
+        }
+    }
+    val visible = if (search.isBlank()) messages else messages.filter {
+        it.body.contains(search, ignoreCase = true) ||
+            it.authorLabel.contains(search, ignoreCase = true)
+    }
+    val pinned = messages.filter { it.pinned && !it.deleted }
+    // Mention autocomplete: trailing @partial in the composer.
+    val mentionQuery = composer.substringAfterLast('@', "")
+        .takeIf { composer.contains('@') && !it.contains(' ') && !it.contains('\n') }
+    val mentionMatches = if (mentionQuery == null) emptyList() else members.filter {
+        (it.handle ?: "").contains(mentionQuery, ignoreCase = true) ||
+            it.displayLabel.contains(mentionQuery, ignoreCase = true)
+    }.take(5)
+
+    Column(Modifier.fillMaxSize().background(c.background)) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Symbol(
+                CaSymbols.arrowBack,
+                contentDescription = stringResource(Res.string.team_cancel),
+                size = 24.dp, tint = c.onSurface,
+                modifier = Modifier.clip(CircleShape).clickable { onBack() }.padding(6.dp),
+            )
+            TeamAvatar(team.name, team.photoUrl, size = 44.dp)
+            Column(Modifier.weight(1f)) {
+                Text(
+                    team.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold, color = c.onSurface,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    stringResource(Res.string.team_chat_private) + " · " +
+                        stringResource(Res.string.team_members_count, members.size),
+                    style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        HorizontalDivider(color = c.outlineVariant)
+        Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+            TeamField(
+                value = search,
+                onValueChange = { search = it },
+                label = stringResource(Res.string.team_chat_search),
+                minLines = 1,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        if (pinned.isNotEmpty()) {
+            val latest = pinned.last()
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                    .clip(RoundedCornerShape(16.dp)).background(c.tertiaryContainer)
+                    .clickable { jumpTo(latest.id) }
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Symbol(
+                    CaSymbols.bookmark, contentDescription = null, size = 18.dp,
+                    tint = c.onTertiaryContainer, filled = true,
+                )
+                Text(
+                    "${latest.authorLabel}: ${latest.body}",
+                    style = MaterialTheme.typography.bodySmall, color = c.onTertiaryContainer,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                TeamChip(pinned.size.toString())
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (visible.isEmpty()) {
+                item(key = "chat-empty") {
+                    TeamEmptyState(
+                        glyph = CaSymbols.forum,
+                        title = team.name,
+                        body = stringResource(Res.string.team_discussion_empty),
+                    )
+                }
+            }
+            itemsIndexed(visible, key = { _, m -> m.id }) { index, message ->
+                val day = message.createdAt.take(10)
+                if (index == 0 || visible[index - 1].createdAt.take(10) != day) {
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        TeamChip(day)
+                    }
+                }
+                val firstUnread = unread > 0 && lastReadAt != null &&
+                    message.createdAt > (lastReadAt ?: "") &&
+                    (index == 0 || visible[index - 1].createdAt <= (lastReadAt ?: ""))
+                if (firstUnread) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        HorizontalDivider(Modifier.weight(1f), color = c.primary)
+                        Text(
+                            stringResource(Res.string.team_discussion_unread),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold, color = c.primary,
+                        )
+                        HorizontalDivider(Modifier.weight(1f), color = c.primary)
+                    }
+                }
+                DiscussionMessageCard(
+                    backend = backend,
+                    message = message,
+                    highlighted = highlightedId == message.id,
+                    canManage = canManage,
+                    onQuoteClick = { jumpTo(it) },
+                    onReply = { replyTo = message; editing = null },
+                    onEdit = { editing = message; composer = message.body; replyTo = null },
+                    onDelete = { act { backend.team.deleteDiscussion(message.id) } },
+                    onPin = { act { backend.team.pinDiscussion(message.id, !message.pinned) } },
+                    onReact = { emoji -> act { backend.team.reactDiscussion(message.id, emoji) } },
+                )
+            }
+            if (typingLabels.isNotEmpty()) {
+                item(key = "chat-typing") {
+                    Text(
+                        stringResource(
+                            Res.string.team_discussion_typing, typingLabels.joinToString(", "),
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontStyle = FontStyle.Italic, color = c.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+        if (mentionMatches.isNotEmpty()) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                mentionMatches.forEach { member ->
+                    val handle = member.handle ?: member.displayLabel
+                    PillChip(
+                        label = "@$handle",
+                        selected = false,
+                        onClick = {
+                            composer = composer.substringBeforeLast('@') + "@$handle "
+                        },
+                    )
+                }
+            }
+        }
+        Column(
+            Modifier.fillMaxWidth().background(c.surfaceContainerLow)
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            replyTo?.let { replying ->
+                ComposerContextBar(
+                    glyph = CaSymbols.forum,
+                    text = stringResource(
+                        Res.string.team_discussion_replying_to, replying.authorLabel,
+                    ),
+                    onCancel = { replyTo = null },
+                )
+            }
+            if (editing != null) {
+                ComposerContextBar(
+                    glyph = CaSymbols.edit,
+                    text = stringResource(Res.string.team_discussion_editing),
+                    onCancel = { editing = null; composer = "" },
+                )
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Symbol(
+                    CaSymbols.codeBlocks,
+                    contentDescription = stringResource(Res.string.team_discussion_markdown_hint),
+                    size = 24.dp, tint = c.onSurfaceVariant,
+                    modifier = Modifier.clip(CircleShape).clickable {
+                        composer += if (composer.isBlank()) "```kotlin\n\n```" else "\n```kotlin\n\n```"
+                    }.padding(6.dp),
+                )
+                Box(Modifier.weight(1f)) {
+                    TeamField(
+                        value = composer,
+                        onValueChange = { composer = it },
+                        label = stringResource(Res.string.team_discussion_hint),
+                        minLines = 1,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                TeamPill(
+                    label = stringResource(
+                        if (editing != null) Res.string.team_save
+                        else Res.string.team_discussion_send,
+                    ),
+                    glyph = if (editing != null) CaSymbols.check else CaSymbols.arrowForward,
+                    height = 48.dp,
+                    enabled = composer.isNotBlank(),
+                    onClick = {
+                        val body = composer.trim()
+                        val editingId = editing?.id
+                        val replyId = replyTo?.id
+                        composer = ""; replyTo = null; editing = null
+                        act {
+                            if (editingId != null) backend.team.editDiscussion(editingId, body)
+                            else backend.team.postDiscussion(team.id, body, replyId)
+                        }
+                    },
+                )
+            }
+        }
+    }
+}
+
