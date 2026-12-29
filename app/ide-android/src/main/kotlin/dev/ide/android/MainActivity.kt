@@ -81,7 +81,7 @@ open class MainActivity : ComponentActivity() {
     private var pendingAuthRedirect: String? = null
 
     /**
-     * A store item id from a `codeassist://store/...` link, pending the composition that can act on it.
+     * A store item id from a `codeflash://store/...` link, pending the composition that can act on it.
      *
      * Held outside composition for the same reason [inbound] is: the link can arrive by `onNewIntent` on a
      * warm activity, or on the launch intent before anything is composed.
@@ -135,7 +135,7 @@ open class MainActivity : ComponentActivity() {
         AppIcons.host = AndroidAppIcons(applicationContext)
         // Before extractStream: a sign-in redirect is an ACTION_VIEW with a URI, which would otherwise be
         // taken for a file to import.
-        if (!takeAuthRedirect(intent) && !takeStoreLink(intent) && !takeAgentReturn(intent) && !takeNotificationTap(intent)) {
+        if (!takeAuthRedirect(intent) && !takeStoreLink(intent) && !takeTeamInviteLink(intent) && !takeAgentReturn(intent) && !takeNotificationTap(intent)) {
             inbound.value = extractStream(intent)
         }
         // Gather UMP consent BEFORE initializing the Ads SDK (mediation + EEA/UK requirement). Failure resolves
@@ -580,29 +580,43 @@ open class MainActivity : ComponentActivity() {
      * Claim [intent] if it is a store link, and return whether it was claimed.
      *
      * The URI is cleared off the intent for the same reason the sign-in redirect is: this activity also
-     * handles `file` and `content` VIEW intents, and a `codeassist://store/...` left sitting in
+     * handles `file` and `content` VIEW intents, and a `codeflash://store/...` left sitting in
      * `getIntent()` would be read as a file to import on the next configuration change.
      */
     private fun takeStoreLink(intent: Intent?): Boolean {
         if (intent?.action != Intent.ACTION_VIEW) return false
         val url = intent.data?.toString()
         if (!dev.ide.store.StoreLink.isStoreLink(url)) return false
-        // A bare `codeassist://store` names no item, which the app reads as "the Store tab".
+        // A bare `codeflash://store` names no item, which the app reads as "the Store tab".
         storeLink.value = dev.ide.store.StoreLink.itemId(url) ?: ""
         intent.data = null
         return true
     }
 
     /**
-     * Claim [intent] if it is a team-collaboration invite link
-     * (`<edition-scheme>://team/invite/{token}`); the token is held for the composition, which opens
-     * the team screen where the invite can be accepted or declined. URI cleared like the others.
+     * Claim [intent] if it is a team-collaboration invite link; the token is held for the
+     * composition, which opens the team screen where the invite can be accepted or declined.
+     * URI cleared like the others. Three shapes are accepted:
+     * `https://flash.deltadev.me/codeflash/team/invite/{token}` (the link now shared),
+     * `<edition-scheme>://team/invite/{token}` (older shared links), and on stable the legacy
+     * `codeassist://team/invite/{token}`.
      */
     private fun takeTeamInviteLink(intent: Intent?): Boolean {
         if (intent?.action != Intent.ACTION_VIEW) return false
         val data = intent.data ?: return false
-        if (data.scheme != dev.ide.store.StoreAuth.schemeForEdition(BuildConfig.EDITION) || data.host != "team") return false
-        teamInviteToken.value = data.pathSegments.lastOrNull().orEmpty()
+        val segments = data.pathSegments
+        val token = when {
+            data.scheme == "https" && data.host == "flash.deltadev.me" &&
+                segments.size == 4 && segments[0] == "codeflash" &&
+                segments[1] == "team" && segments[2] == "invite" -> segments[3]
+            (data.scheme == dev.ide.store.StoreAuth.schemeForEdition(BuildConfig.EDITION) ||
+                (BuildConfig.EDITION != "beta" &&
+                    data.scheme == dev.ide.store.StoreAuth.LEGACY_SCHEME)) &&
+                data.host == "team" && segments.size == 2 && segments[0] == "invite" -> segments[1]
+            else -> return false
+        }
+        if (token.isEmpty()) return false
+        teamInviteToken.value = token
         intent.data = null
         return true
     }
@@ -618,7 +632,9 @@ open class MainActivity : ComponentActivity() {
     private fun takeAgentReturn(intent: Intent?): Boolean {
         if (intent?.action != Intent.ACTION_VIEW) return false
         val data = intent.data ?: return false
-        if (data.scheme != dev.ide.store.StoreAuth.schemeForEdition(BuildConfig.EDITION) || data.host != "agent") return false
+        val schemeOk = data.scheme == dev.ide.store.StoreAuth.schemeForEdition(BuildConfig.EDITION) ||
+            (BuildConfig.EDITION != "beta" && data.scheme == dev.ide.store.StoreAuth.LEGACY_SCHEME)
+        if (!schemeOk || data.host != "agent") return false
         intent.data = null
         return true
     }
@@ -627,7 +643,7 @@ open class MainActivity : ComponentActivity() {
      * Claim [intent] if it is a store sign-in redirect, and return whether it was claimed.
      *
      * The URI is cleared off the intent once claimed: the activity is also the handler for `file` and
-     * `content` VIEW intents, and a stale `codeassist://auth-callback` sitting in `getIntent()` would be
+     * `content` VIEW intents, and a stale `codeflash://auth-callback` sitting in `getIntent()` would be
      * read as a file to import on the next configuration change. The tokens are in the fragment, so the
      * link is also not something to keep around.
      */

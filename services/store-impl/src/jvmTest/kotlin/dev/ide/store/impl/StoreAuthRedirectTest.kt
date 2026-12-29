@@ -15,6 +15,9 @@ class StoreAuthRedirectTest {
 
     @Test
     fun recognisesTheRedirectTheProviderSendsBack() {
+        assertTrue(StoreAuth.isAuthRedirect("codeflash://auth-callback?code=abc"))
+        assertTrue(StoreAuth.isAuthRedirect("codeflash-beta://auth-callback?code=abc"))
+        assertFalse(StoreAuth.isAuthRedirect("codeflash://auth-callbackXYZ?code=abc"))
         // Implicit flow: the session arrives in the fragment.
         assertTrue(StoreAuth.isAuthRedirect("codeassist://auth-callback#access_token=abc&refresh_token=d"))
         // PKCE: a code in the query instead.

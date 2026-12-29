@@ -217,7 +217,7 @@ class ForkedKotlinCompiler(
         val message = "The Kotlin compiler crashed. Android ${android.os.Build.VERSION.RELEASE}'s runtime is known to " +
             "miscompile parts of the Kotlin compiler, and compiling in the build process instead would crash it the " +
             "same way. Build again; if it keeps failing, please add to " +
-            "https://github.com/tyron12233/CodeAssist/issues/1748"
+            "https://flash.deltadev.me/codeflash/support/"
         return KotlinCompileResult(
             success = false,
             messages = listOf("error: $message", "worker: $reason"),

@@ -18,6 +18,8 @@ class StoreLinkTest {
 
     @Test
     fun recognisesLinksIntoTheStore() {
+        assertTrue(StoreLink.isStoreLink("codeflash://store/ktor-service"))
+        // Legacy pre-rebrand links keep opening.
         assertTrue(StoreLink.isStoreLink("codeassist://store"))
         assertTrue(StoreLink.isStoreLink("codeassist://store/"))
         assertTrue(StoreLink.isStoreLink("codeassist://store/ktor-service"))
@@ -78,7 +80,7 @@ class StoreLinkTest {
     @Test
     fun theLinkIsBuiltFromTheSchemeAndHost() {
         assertEquals("${StoreAuth.SCHEME}://${StoreLink.HOST}", StoreLink.PREFIX)
-        assertEquals("codeassist://store/kmp-starter", StoreLink.forItem("kmp-starter"))
+        assertEquals("codeflash://store/kmp-starter", StoreLink.forItem("kmp-starter"))
         assertEquals("kmp-starter", StoreLink.itemId(StoreLink.forItem("kmp-starter")))
     }
 }

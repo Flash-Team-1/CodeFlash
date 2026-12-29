@@ -745,7 +745,8 @@ android {
         // sent to the server with team-collaboration calls; it is client-reported (see
         // supabase/migrations/025_team_collaboration.sql) — audience/role enforcement is server-side.
         buildConfigField("String", "EDITION", "\"stable\"")
-        manifestPlaceholders["editionScheme"] = "codeassist"
+        manifestPlaceholders["editionScheme"] = "codeflash"
+        manifestPlaceholders["legacyScheme"] = "codeassist"
         manifestPlaceholders["editionLabel"] = "CodeFlash"
         // CodeFlash Free AI's primary proxy (a Cloudflare Worker); the Supabase `ai-proxy` function is its fallback.
         // Blank uses the Supabase function alone.
@@ -852,9 +853,12 @@ android {
     // Editions: stable and beta install side by side (distinct applicationId => separate local data,
     // providers and task affinity via ${applicationId} placeholders), share the same account/server, and
     // differ in label, launcher badge, versionName suffix and deep-link scheme so an auth callback or a
-    // team invite link can never land in the wrong edition. The beta scheme (codeflash-beta://) must be
-    // added to Supabase additional_redirect_urls alongside codeassist://auth-callback before beta sign-in
-    // works end to end; until then beta OAuth redirects simply have nowhere to land.
+    // team invite link can never land in the wrong edition. codeflash://auth-callback (stable) and
+    // codeflash-beta://auth-callback (beta) must both be in Supabase additional_redirect_urls before
+    // OAuth sign-in works end to end (keep legacy codeassist://auth-callback listed too); until then
+    // OAuth redirects simply have nowhere to land. Stable also declares the legacy codeassist://
+    // scheme (legacyScheme) so pre-rename links still open; beta sets legacyScheme to its own scheme
+    // so it never steals them.
     flavorDimensions += "edition"
     productFlavors {
         create("stable") {
@@ -862,7 +866,8 @@ android {
             applicationId = "org.flash.codeflash"
             versionName = "3.56.0"
             buildConfigField("String", "EDITION", "\"stable\"")
-            manifestPlaceholders["editionScheme"] = "codeassist"
+            manifestPlaceholders["editionScheme"] = "codeflash"
+            manifestPlaceholders["legacyScheme"] = "codeassist"
             manifestPlaceholders["editionLabel"] = "CodeFlash"
         }
         create("beta") {
@@ -871,6 +876,7 @@ android {
             versionName = "3.56.0-beta"
             buildConfigField("String", "EDITION", "\"beta\"")
             manifestPlaceholders["editionScheme"] = "codeflash-beta"
+            manifestPlaceholders["legacyScheme"] = "codeflash-beta"
             manifestPlaceholders["editionLabel"] = "CodeFlash Beta"
             // Badge variant of the launcher icon + "CodeFlash Beta" label live in src/beta/res.
         }

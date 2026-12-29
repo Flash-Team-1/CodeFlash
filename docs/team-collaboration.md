@@ -11,7 +11,7 @@ Product flavors in `:ide-android` (dimension `edition`):
 | Icon | standard | badge variant (`ic_beta_badge` overlay) |
 | versionName | 3.56.0 | 3.56.0-beta |
 | versionCode | 179 | 179 |
-| Deep-link scheme | `codeassist://` | `codeflash-beta://` |
+| Deep-link scheme | `codeflash://` (legacy `codeassist://` still accepted) | `codeflash-beta://` |
 
 Both install side by side with separate local data (distinct applicationId:
 providers, documents provider, sandbox task affinity and file-provider
@@ -20,9 +20,13 @@ same Supabase project. Auth callbacks, store links, the OpenRouter return
 link and team invite links are edition-scoped by scheme, so one edition
 never steals the other's links.
 
-**Required server config before beta sign-in works:** add
-`codeflash-beta://auth-callback` to the Supabase project's
-`additional_redirect_urls` (next to `codeassist://auth-callback`).
+**Required server config before sign-in works:** add
+`codeflash://auth-callback` and `codeflash-beta://auth-callback` to the
+Supabase project's `additional_redirect_urls` (keep the legacy
+`codeassist://auth-callback` entry while old links circulate). Team invite
+links are shared as `https://flash.deltadev.me/codeflash/team/invite/{token}`
+(preview RPC: migration `027_team_invite_preview.sql`); the edition/legacy
+schemes above are still accepted by the app.
 
 CI (`apk.yml`) builds both editions: artifacts
 `codeflash-stable-debug-apk`, `codeflash-beta-debug-apk`,

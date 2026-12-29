@@ -31,7 +31,7 @@ CodeFlash is — and discloses any binary blobs as *Anti-Features* rather than r
 - [ ] **Promo images (optional)** — add to `fastlane/metadata/android/en-US/images/`:
       `icon.png` (512×512, optional — IzzyOnDroid otherwise extracts it from the APK),
       `featureGraphic.png` (1024×500), and `phoneScreenshots/1.png …` (real device screenshots).
-- [x] **Public source** — https://github.com/tyron12233/CodeFlash (branch `main`).
+- [x] **Public source** — https://github.com/Flash-Team-1/CodeFlash (branch `main`).
 
 ## Signing — important
 
@@ -76,8 +76,8 @@ Open a **Request For Packaging** issue at the IzzyOnDroid repo:
 https://gitlab.com/IzzyOnDroid/repo/-/issues (use the "Request packaging of an app" template), with:
 
 - **App name:** CodeFlash
-- **Source / repo:** https://github.com/tyron12233/CodeFlash
-- **Releases (APK):** https://github.com/tyron12233/CodeFlash/releases
+- **Source / repo:** https://github.com/Flash-Team-1/CodeFlash
+- **Releases (APK):** https://github.com/Flash-Team-1/CodeFlash/releases
 - **Licence:** GPL-3.0-or-later
 - **applicationId:** `com.tyron.code`
 - **Update mechanism:** GitHub Releases (APK attached per release)

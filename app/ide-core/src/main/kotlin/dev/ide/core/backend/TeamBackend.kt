@@ -167,8 +167,9 @@ internal class TeamBackend(
     ): UiTeamOutcome<String> =
         withContext(io) { service.inviteLink(teamId, TeamRole.fromWire(role), maxUses, expiresHours) }
             .mapOutcome { link ->
-                // Edition-scoped scheme: a beta invite never opens stable.
-                "${dev.ide.store.StoreAuth.schemeForEdition(service.edition())}://team/invite/${link.token}"
+                // Web link first: it previews in any browser/chat and opens the app when installed
+                // (MainActivity also accepts the edition/legacy schemes for older shared links).
+                "https://flash.deltadev.me/codeflash/team/invite/${link.token}"
             }
 
     override suspend fun invites(): UiTeamOutcome<List<UiTeamInvite>> =

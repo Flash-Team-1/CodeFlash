@@ -1428,7 +1428,7 @@ private fun LearnRoute(app: CodeAssistAppState, fileActions: FileActions) {
         // Shown only when Learn has an account backend (UiLearnAccount.available), so always offered here.
         onSignIn = { signInVisible = true },
         onOpenDocs = if (fileActions.canOpenUrl) {
-            { fileActions.openUrl(BetaInfo.REPO_URL) }
+            { fileActions.openUrl(BetaInfo.DOCS_URL) }
         } else null,
         onJoinDiscord = if (fileActions.canOpenUrl) {
             { fileActions.openUrl(BetaInfo.DISCORD_URL) }

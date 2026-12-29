@@ -1593,6 +1593,7 @@ private fun CodeEditorContent(
             onShowQuickDoc = { showQuickDoc() },
             onOpenNavMenu = { openNavMenu() },
             onAccept = { accept(it) },
+            remotePresence = remotePresence,
         )
         EditorDialogsLayer(
             popups = popups,
@@ -1771,6 +1772,7 @@ private fun BoxScope.EditorOverlayLayers(
     onShowQuickDoc: () -> Unit,
     onOpenNavMenu: () -> Unit,
     onAccept: (UiCompletionItem?) -> Unit,
+    remotePresence: List<dev.ide.ui.backend.UiTeamPresence> = emptyList(),
 ) {
     @Suppress("DEPRECATION") val clipboard = LocalClipboardManager.current
 

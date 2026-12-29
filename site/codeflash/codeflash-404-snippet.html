@@ -1,0 +1,24 @@
+<!--
+  CodeFlash routing for the site repo root 404.html (Flash-Team-1/Cipher-Updates).
+
+  GitHub Pages serves the repo-root 404.html for every unknown path, so a
+  shared invite URL like https://flash.deltadev.me/codeflash/team/invite/{token}
+  never reaches codeflash/team/invite/index.html on its own. Insert the script
+  below as the FIRST script in the root 404.html <head> (before any Flash X /
+  Cipher routing). It only intercepts /codeflash/team/invite/{token} and
+  rewrites it to the real invite page with ?token=, preserving the token
+  exactly. Every other path falls through to the existing routing untouched.
+  The token is never logged.
+-->
+<script>
+(function () {
+  "use strict";
+  var m = window.location.pathname.match(/^\/codeflash\/team\/invite\/([^/]+)\/?$/);
+  if (m) {
+    window.location.replace(
+      "/codeflash/team/invite/?token=" + m[1] +
+      (window.location.hash || "")
+    );
+  }
+})();
+</script>

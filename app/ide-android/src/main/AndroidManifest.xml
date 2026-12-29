@@ -147,8 +147,8 @@
                         android:host="auth-callback"
                         android:scheme="${editionScheme}" />
             </intent-filter>
-            <!-- A link into the Projects Store: `codeassist://store` for the store itself, and
-                 `codeassist://store/{item id}` for one item's page. The moderation page uses it to jump
+            <!-- A link into the Projects Store: `codeflash://store` for the store itself, and
+                 `codeflash://store/{item id}` for one item's page. The moderation page uses it to jump
                  from a submission into the app on the same phone. Same scheme as the sign-in redirect and
                  a different host, which is how MainActivity tells the two apart; both are declared in
                  dev.ide.store (StoreAuth / StoreLink). -->
@@ -161,7 +161,7 @@
                         android:host="store"
                         android:scheme="${editionScheme}" />
             </intent-filter>
-            <!-- `codeassist://agent`: the "Back to CodeFlash" button on the page the browser shows after
+            <!-- `<edition-scheme>://agent`: the "Back to CodeFlash" button on the page the browser shows after
                  "Sign in with OpenRouter" (dev.ide.core.agent.OpenRouterSignIn.RETURN_LINK). It carries no data;
                  the key has already reached the app over the loopback redirect. MainActivity only brings the
                  app forward for it. -->
@@ -175,7 +175,8 @@
                         android:scheme="${editionScheme}" />
             </intent-filter>
             <!-- Team-collaboration invite link: ${editionScheme}://team/invite/{token}. Edition-scoped
-                 scheme, so a beta invite never opens the stable edition (and vice versa). -->
+                 scheme, so a beta invite never opens the stable edition (and vice versa). Kept for
+                 links shared before the web link below became the shared form. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -184,6 +185,61 @@
                 <data
                         android:host="team"
                         android:scheme="${editionScheme}" />
+            </intent-filter>
+            <!-- Team invite web link: https://flash.deltadev.me/codeflash/team/invite/{token}, the
+                 form now shared. autoVerify is deliberately false: no assetlinks.json is published
+                 (signing is ephemeral), so verification would fail and could suppress the chooser;
+                 unverified, Android offers the app alongside the browser. Both editions declare it,
+                 so with both installed Android asks which one opens it. -->
+            <intent-filter android:autoVerify="false">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data
+                        android:host="flash.deltadev.me"
+                        android:pathPrefix="/codeflash/team/invite"
+                        android:scheme="https" />
+            </intent-filter>
+            <!-- Legacy pre-rebrand scheme (codeassist://) on stable, so auth redirects, store links,
+                 agent returns and team invites shared before the rename still land here. On beta
+                 ${legacyScheme} equals the beta scheme, making these harmless duplicates of the
+                 filters above rather than letting beta steal stable's legacy links. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data
+                        android:host="auth-callback"
+                        android:scheme="${legacyScheme}" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data
+                        android:host="store"
+                        android:scheme="${legacyScheme}" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data
+                        android:host="agent"
+                        android:scheme="${legacyScheme}" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data
+                        android:host="team"
+                        android:scheme="${legacyScheme}" />
             </intent-filter>
         </activity>
 

@@ -18,8 +18,8 @@
 	<string>$(PRODUCT_BUNDLE_PACKAGE_TYPE)</string>
 	<key>CFBundleShortVersionString</key>
 	<string>1.0</string>
-	<!-- The app's own URL scheme. `codeassist://store/<id>` opens a project's page in the store (the
-	     moderation page uses it to jump from a submission into the app), and `codeassist://auth-callback`
+	<!-- The app's own URL scheme. `codeflash://store/<id>` opens a project's page in the store (the
+	     moderation page uses it to jump from a submission into the app), and `codeflash://auth-callback` (legacy `codeassist://` kept below)
 	     is where a sign-in provider sends the user back. The same scheme the Android manifest registers. -->
 	<key>CFBundleURLTypes</key>
 	<array>
@@ -30,6 +30,7 @@
 			<string>dev.ide.codeassist.ios</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
+				<string>codeflash</string>
 				<string>codeassist</string>
 			</array>
 		</dict>

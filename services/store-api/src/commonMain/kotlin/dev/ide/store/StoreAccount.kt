@@ -70,19 +70,28 @@ object StoreAuth {
      * it is Supabase's `additional_redirect_urls`, which is a list of literal URLs — a second entry would
      * be a second thing to remember to add.
      */
-    const val MOBILE_REDIRECT = "codeassist://auth-callback"
+    const val MOBILE_REDIRECT = "codeflash://auth-callback"
 
     /** The desktop loopback redirect, for a host that can run a one-shot local listener. */
     const val DESKTOP_REDIRECT = "http://127.0.0.1:8976/auth-callback"
 
-    const val SCHEME = "codeassist"
+    const val SCHEME = "codeflash"
+
+    /**
+     * The pre-rebrand scheme. Never generated any more, but still accepted everywhere a link can
+     * arrive (auth redirect, store link, team invite, agent return) so links shared before the
+     * rename keep working; the Android manifest keeps a legacy intent-filter for it on stable.
+     */
+    const val LEGACY_SCHEME = "codeassist"
     const val HOST = "auth-callback"
 
     /**
      * The beta edition's scheme/redirect (Android flavor `beta`, applicationId
      * `org.flash.codeflash.beta`). Distinct so the two editions, installed side by side, never steal
-     * each other's auth callbacks or invite links. `codeflash-beta://auth-callback` must be added to
-     * the Supabase project's `additional_redirect_urls` for beta OAuth sign-in to complete.
+     * each other's auth callbacks or invite links. `codeflash://auth-callback` (stable) and
+     * `codeflash-beta://auth-callback` (beta) must both be in the Supabase project's
+     * `additional_redirect_urls` for OAuth sign-in to complete; keep the legacy
+     * `codeassist://auth-callback` entry too while old links are in circulation.
      */
     const val BETA_SCHEME = "codeflash-beta"
     const val BETA_MOBILE_REDIRECT = "$BETA_SCHEME://$HOST"
@@ -100,16 +109,25 @@ object StoreAuth {
      * Checked by prefix rather than parsed, because the tokens arrive in the fragment and a URI parser is
      * not needed to tell a sign-in from a file.
      */
-    fun isAuthRedirect(url: String?): Boolean =
-        url != null && (url.startsWith("$SCHEME://$HOST", ignoreCase = true) ||
-            url.startsWith("$BETA_SCHEME://$HOST", ignoreCase = true))
+    fun isAuthRedirect(url: String?): Boolean {
+        if (url == null) return false
+        // New scheme, beta scheme, and the legacy scheme (links/redirects issued before the
+        // rename). The host is matched whole: what follows must end the URL or start a
+        // path/query/fragment, so `codeflash://auth-callbackXYZ` is not claimed.
+        return listOf(SCHEME, BETA_SCHEME, LEGACY_SCHEME).any { scheme ->
+            val prefix = "$scheme://$HOST"
+            if (!url.startsWith(prefix, ignoreCase = true)) return@any false
+            val next = url.getOrNull(prefix.length)
+            next == null || next == '/' || next == '?' || next == '#'
+        }
+    }
 }
 
 /**
  * A link that opens the store, for a host that can receive one.
  *
  * The same scheme as the sign-in redirect under a different host, so the activity can tell the two apart
- * without parsing either: `codeassist://store` opens the Store tab, `codeassist://store/<item id>` opens
+ * without parsing either: `codeflash://store` opens the Store tab, `codeflash://store/<item id>` opens
  * that item's page. Used by the moderation page to jump from a submission into the app on the same phone,
  * and by anything else that has an item id and wants to hand it to the app.
  *
@@ -127,15 +145,16 @@ object StoreLink {
     /**
      * Whether [url] is a store link.
      *
-     * The host is matched whole rather than by prefix, so a future `codeassist://storefront` would not be
+     * The host is matched whole rather than by prefix, so a future `codeflash://storefront` would not be
      * swallowed by this one.
      */
     fun isStoreLink(url: String?): Boolean {
         if (url == null) return false
-        // Both editions' schemes: each edition's manifest only declares its own, so a link that
-        // reaches this code already belongs to this edition; accepting both keeps the parser honest
-        // for hosts (desktop/iOS) that have no edition split.
-        return listOf(PREFIX, "${StoreAuth.BETA_SCHEME}://$HOST").any { prefix ->
+        // Both editions' schemes plus the legacy scheme: each edition's manifest only declares its
+        // own (stable also declares legacy), so a link that reaches this code already belongs to
+        // this edition; accepting all keeps the parser honest for hosts (desktop/iOS) that have
+        // no edition split, and old shared store links keep opening.
+        return listOf(PREFIX, "${StoreAuth.BETA_SCHEME}://$HOST", "${StoreAuth.LEGACY_SCHEME}://$HOST").any { prefix ->
             if (url.equals(prefix, ignoreCase = true)) return@any true
             val next = url.getOrNull(prefix.length)
             url.startsWith(prefix, ignoreCase = true) && (next == '/' || next == '?' || next == '#')
@@ -145,8 +164,8 @@ object StoreLink {
     /** The item id in [url], or null if it names the store itself (or is not a store link at all). */
     fun itemId(url: String?): String? {
         if (!isStoreLink(url)) return null
-        val prefix = if (url!!.startsWith(PREFIX, ignoreCase = true)) PREFIX
-            else "${StoreAuth.BETA_SCHEME}://$HOST"
+        val prefix = listOf(PREFIX, "${StoreAuth.BETA_SCHEME}://$HOST", "${StoreAuth.LEGACY_SCHEME}://$HOST")
+            .first { url!!.startsWith(it, ignoreCase = true) }
         return url.substring(prefix.length)
             .substringBefore('?')
             .substringBefore('#')

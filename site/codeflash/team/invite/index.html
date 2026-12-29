@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Team invite — CodeFlash</title>
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#8b5cf6">
+<meta property="og:site_name" content="CodeFlash">
+<meta property="og:title" content="CodeFlash team invite">
+<meta property="og:description" content="You are invited to join a team in CodeFlash.">
+<meta property="og:type" content="website">
+<link rel="stylesheet" href="../../assets/style.css">
+<script src="../../assets/site.js"></script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="../../"><span class="logo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4.5 13.5H11L9.5 22 19 10h-6.5L13 2z"/></svg></span>CodeFlash</a>
+  <div class="controls" style="margin-inline-start:auto">
+    <button id="lang-toggle" type="button">العربية</button>
+    <button id="theme-toggle" type="button" aria-label="Toggle light / dark">☾</button>
+  </div>
+</header>
+<main class="center">
+  <section class="card invite" aria-live="polite">
+    <div id="loading">
+      <div class="spinner" aria-hidden="true"></div>
+      <p class="meta" data-en="Loading your invite…" data-ar="جارٍ تحميل الدعوة…">Loading your invite…</p>
+    </div>
+
+    <div id="preview" hidden>
+      <div class="avatar" id="team-avatar" aria-hidden="true">⚡</div>
+      <span class="pill" id="status-pill" hidden></span>
+      <h1 id="team-name" style="font-size:27px;margin-top:12px"></h1>
+      <p class="meta" id="invite-meta"></p>
+      <p class="status-note" id="status-note" hidden></p>
+      <div class="cta">
+        <a class="btn" id="open-app" href="../../"
+           data-en="Open in CodeFlash" data-ar="الفتح في CodeFlash">Open in CodeFlash</a>
+        <a class="btn secondary" id="open-beta" href="../../"
+           data-en="Open in CodeFlash Beta" data-ar="الفتح في CodeFlash Beta">Open in CodeFlash Beta</a>
+        <a class="btn secondary" href="../../"
+           data-en="Get CodeFlash" data-ar="احصل على CodeFlash">Get CodeFlash</a>
+      </div>
+      <p class="meta" style="margin:20px 0 0;font-size:14px"
+         data-en="If the app does not open, install CodeFlash first, then tap this link again. Never share this invite link with anyone you do not trust."
+         data-ar="إذا لم يُفتح التطبيق، ثبِّت CodeFlash أولًا ثم انقر هذا الرابط مجددًا. لا تشارك رابط الدعوة مع من لا تثق به.">If the app does not open, install CodeFlash first, then tap this link again. Never share this invite link with anyone you do not trust.</p>
+    </div>
+  </section>
+</main>
+<footer>
+  <div>CodeFlash · © Flash Team — 2026</div>
+  <div>
+    <a href="../../privacy/" data-en="Privacy" data-ar="الخصوصية">Privacy</a>
+    <a href="../../terms/" data-en="Terms" data-ar="الشروط">Terms</a>
+    <a href="../../support/" data-en="Support" data-ar="الدعم">Support</a>
+  </div>
+</footer>
+<script src="invite.js"></script>
+</body>
+</html>
