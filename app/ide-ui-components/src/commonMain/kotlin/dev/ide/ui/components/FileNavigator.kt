@@ -112,6 +112,7 @@ import dev.ide.ui.generated.resources.filetree_import_from_file_manager
 import dev.ide.ui.generated.resources.filetree_export
 import dev.ide.ui.generated.resources.filetree_reveal_in_file_manager
 import dev.ide.ui.generated.resources.filetree_rename
+import dev.ide.ui.generated.resources.filetree_convert_to_kotlin
 import dev.ide.ui.generated.resources.filetree_move
 import dev.ide.ui.generated.resources.filetree_copy
 import dev.ide.ui.generated.resources.filetree_delete

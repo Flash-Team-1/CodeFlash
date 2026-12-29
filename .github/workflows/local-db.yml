@@ -26,11 +26,17 @@ jobs:
       - name: Apply migrations to disposable local database
         run: supabase db reset --local
       - name: Assert schema
-        run: supabase db query --local --file scripts/verified_priority_db_assertions.sql
+        run: |
+          DB_CONTAINER=$(docker ps -q --filter "name=^supabase_db_" | head -n 1)
+          docker exec -i "$DB_CONTAINER" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < scripts/verified_priority_db_assertions.sql
       - name: Assert Preview Match schema
-        run: supabase db query --local --file scripts/preview_match_db_assertions.sql
+        run: |
+          DB_CONTAINER=$(docker ps -q --filter "name=^supabase_db_" | head -n 1)
+          docker exec -i "$DB_CONTAINER" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < scripts/preview_match_db_assertions.sql
       - name: Assert Team Collaboration schema, flag and roles
-        run: supabase db query --local --file scripts/team_collaboration_db_assertions.sql
+        run: |
+          DB_CONTAINER=$(docker ps -q --filter "name=^supabase_db_" | head -n 1)
+          docker exec -i "$DB_CONTAINER" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < scripts/team_collaboration_db_assertions.sql
       - name: Stop local Supabase
         if: always() && steps.start-local-supabase.outcome == 'success'
         run: supabase stop --no-backup
