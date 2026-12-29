@@ -304,6 +304,9 @@ interface TeamCollaborationService {
         files: List<TeamFileSnapshot>,
     ): StoreResult<TeamProjectSummary> =
         StoreResult.Unavailable("Team collaboration is not available in this build")
+    /** Upload one batch of project files (chunked share / re-sync). Returns files stored. */
+    fun uploadFiles(projectId: String, files: List<TeamFileSnapshot>): StoreResult<Int> =
+        StoreResult.Unavailable("Team collaboration is not available in this build")
     fun projects(teamId: String): StoreResult<List<TeamProjectSummary>> =
         StoreResult.Unavailable("Team collaboration is not available in this build")
     fun snapshot(projectId: String): StoreResult<TeamProjectSnapshot> =
