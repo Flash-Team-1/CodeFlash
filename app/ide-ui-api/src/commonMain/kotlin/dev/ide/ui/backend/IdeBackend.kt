@@ -1524,6 +1524,10 @@ data class ProjectInfo(
     /** True when the project was adopted from a folder no build system recognized (a clone), so it holds
      *  files the user can edit but nothing that can be built. See [UiUnrecognizedProject]. */
     val unrecognized: Boolean = false,
+    /** True when this folder is the local copy of a shared team project (materialized by opening it from
+     *  a team), as opposed to the user's own project of the same name. Home lists these below the normal
+     *  projects, labelled as team work, so the two same-named copies are never confused. */
+    val teamWork: Boolean = false,
 )
 
 /** Options chosen in the Export-project screen (see [ProjectService.exportProject]). */
@@ -2366,7 +2370,7 @@ data class UiSettings(
     val horizontalScrollbar: Boolean = true,
     /** The line-number gutter scrolls sideways with the code instead of staying pinned at the left edge. */
     val scrollGutter: Boolean = false,
-    /** "line" | "block" | "underline" | "candle" (the editor's `CaretStyle` ids). */
+    /** "line" | "block" | "underline" (the editor's `CaretStyle` ids). */
     val caretStyle: String = "line",
     /** Free (two-axis) touch scrolling: a single drag pans both axes (off = orientation-locked). */
     val twoAxisScroll: Boolean = true,
@@ -2385,7 +2389,7 @@ data class UiSettings(
     /** Enter accepts the highlighted completion suggestion (Settings → Code Completion; on). */
     val completionEnterAccepts: Boolean = true,
     /** Show usage counts at the end of declaration lines (Settings → Editor; on). */
-    val usageCounts: Boolean = true,
+    val usageCounts: Boolean = false,
     /** Faint separator line above each method/function (Settings → Editor; off). */
     val methodSeparators: Boolean = false,
 ) {
