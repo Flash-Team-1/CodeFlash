@@ -60,6 +60,8 @@ internal fun BreadcrumbBar(
     state: IdeUiState,
     active: OpenFile,
     hasPreview: Boolean,
+    /** Extra controls at this row's own height, before the view switch (team presence while co-editing). */
+    trailing: @Composable () -> Unit = {},
 ) {
     var crumbs by remember(active.path) { mutableStateOf(breadcrumbFor(state, active)) }
     val caretOffset = active.session.selection.start
@@ -94,6 +96,7 @@ internal fun BreadcrumbBar(
         }
         // Tapping the location line opens the Structure panel in the left sidebar (IntelliJ-style outline).
         Box(Modifier.weight(1f).clickable { state.selectLeftPanel(LeftPanelId.STRUCTURE) }) { Breadcrumb(crumbs) }
+        trailing()
         ActiveViewModeToggle(state, active, hasPreview)
     }
 }
