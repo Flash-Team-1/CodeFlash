@@ -896,9 +896,10 @@ class IdeServices private constructor(
     suspend fun runAndCapture(
         moduleName: String,
         stdin: String = "",
-        timeoutMs: Long = 60_000
+        timeoutMs: Long = 60_000,
+        debugSession: dev.ide.build.ProgramDebugSession? = null,
     ): RunCapture =
-        build.runAndCapture(moduleName, stdin, timeoutMs)
+        build.runAndCapture(moduleName, stdin, timeoutMs, debugSession)
 
     // Tracks the index's building flag so the plugin-facing INDEXING topic fires one Started/Finished per
     // build rather than on every progress tick. Declared before the init block that registers the observer

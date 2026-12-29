@@ -28,6 +28,15 @@ interface BuildControl {
      * [RunCapture] carrying the reason in [RunCapture.diagnostics], not as an exception.
      */
     suspend fun runAndCapture(moduleName: String, stdin: String = "", timeoutMs: Long = 60_000): RunCapture
+
+    /** [runAndCapture] with the debugger attached (B28/B44). The default ignores [debugSession]
+     *  and runs plainly, so an older host implementation keeps working. */
+    suspend fun runAndCapture(
+        moduleName: String,
+        stdin: String = "",
+        timeoutMs: Long = 60_000,
+        debugSession: ProgramDebugSession?,
+    ): RunCapture = runAndCapture(moduleName, stdin, timeoutMs)
 }
 
 /**

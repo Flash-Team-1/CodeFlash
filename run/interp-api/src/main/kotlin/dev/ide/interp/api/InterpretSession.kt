@@ -98,6 +98,12 @@ interface BytecodeSession : InterpretSession {
      * from another thread; that is the point of it.
      */
     fun requestCancel()
+
+    /**
+     * The debugger for this session, when its [BytecodeConfig.debug] asked for one; null otherwise.
+     * Drive it from another thread while a call is paused in it — that is the point of it.
+     */
+    val debug: PluginDebugHandle? get() = null
 }
 
 /**

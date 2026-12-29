@@ -1250,6 +1250,24 @@ private fun CodeEditorContent(
             EditorCommands.JOIN_LINES -> editorSession.joinLines()
             EditorCommands.TOGGLE_BOOKMARK -> editorSession.toggleBookmark()
 
+            EditorCommands.ADD_CARET_BELOW -> {
+                val doc = editorSession.doc
+                val at = editorSession.selection.end
+                val line = doc.lineForOffset(at)
+                if (line + 1 < doc.lineCount) {
+                    val col = at - doc.lineStart(line)
+                    editorSession.addCaretAt(doc.lineStart(line + 1) + col.coerceAtMost(doc.lineLength(line + 1)))
+                }
+            }
+
+            EditorCommands.TOGGLE_MULTI_CARET ->
+                editorSession.setMultiCaretTapMode(!editorSession.multiCaretTapMode)
+
+            EditorCommands.TOGGLE_BREAKPOINT -> {
+                val line = editorSession.doc.lineForOffset(editorSession.selection.end) + 1
+                backend.debug.toggleBreakpoint(path, line)
+            }
+
             EditorCommands.MOVE_LINE_UP -> editorSession.moveLines(-1)
             EditorCommands.MOVE_LINE_DOWN -> editorSession.moveLines(1)
 
@@ -1372,6 +1390,8 @@ private fun CodeEditorContent(
             quickDefinition = null
             return true
         }
+        // Escape collapses multiple carets to the primary (B11).
+        if (ev.key == Key.Escape && editorSession.collapseToPrimaryCaret()) return true
         // The keymap owns the named commands. What it does not claim falls through to the modal handlers
         // below (the code-action menu, a live template, the completion popup), which own their keys while they
         // are open and are not rebindable for that reason.
@@ -1521,6 +1541,7 @@ private fun CodeEditorContent(
                 editorSession.setCaret(offset)
                 runNav(UiNavKind.DECLARATION)
             },
+            onGutterTap = { line -> backend.debug.toggleBreakpoint(path, line + 1) },
         )
 
         EditorOverlayLayers(
@@ -1761,11 +1782,27 @@ private fun BoxScope.EditorOverlayLayers(
                 alpha = when {
                     // Under a floating cursor the caret marks where the text will take it: steady and faint.
                     editorSession.floatingCaret != null -> 0.45f
-                    isFocused() && lit && editorSession.selection.collapsed -> 1f
+                    isFocused() && lit && (editorSession.selection.collapsed || editorSession.hasMultipleCarets) -> 1f
                     else -> 0f
                 }
             }
             .drawBehind {
+                // Secondary carets (B11) draw at their own positions, steady beside the primary.
+                for (secondary in editorSession.secondarySelections) {
+                    if (!secondary.collapsed) continue
+                    val (_, sx, stop) = geometry.caretGeometry(secondary.start)
+                    drawCaret(
+                        caretContent = Offset(sx + geometry.hOffset.floatValue, stop + geometry.vOffset.floatValue),
+                        vOff = geometry.vOffset.floatValue,
+                        hOff = geometry.hOffset.floatValue,
+                        gutterWidth = geometry.gutterEdge(),
+                        codeTop = caretClip.codeTop,
+                        lineHeight = metrics.lineHeight,
+                        color = drawColors.caret,
+                        style = caretStyle,
+                        charWidth = metrics.charWidth,
+                    )
+                }
                 if (!editorSession.selection.collapsed) return@drawBehind
                 drawCaret(
                     caretContent = interaction.caretContent,
@@ -1931,6 +1968,17 @@ private fun BoxScope.EditorOverlayLayers(
         metrics = metrics,
         gutterWidthPx = gutterWidthPx,
         largeFile = largeFile,
+    )
+
+    BreakpointsGutterLayer(
+        backend = backend,
+        path = path,
+        session = editorSession,
+        metrics = metrics,
+        vlayout = geometry.vlayout,
+        vOffset = geometry.vOffset,
+        gutterWidthPx = gutterWidthPx,
+        gutterShift = geometry::gutterShift,
     )
 
     BookmarksGutterLayer(
@@ -2108,6 +2156,7 @@ private fun EditorCanvasLayer(
     onKey: (KeyEvent) -> Boolean,
     onContextMenu: (Offset) -> Unit,
     onLinkClick: (Int) -> Unit,
+    onGutterTap: (Int) -> Unit = {},
 ) {
     var pointerOverGutter by remember { mutableStateOf(false) }
     // TalkBack name for the canvas itself: file, and where the caret is. The text is canvas-drawn,
@@ -2151,6 +2200,7 @@ private fun EditorCanvasLayer(
                 hover = hover,
                 onContextMenu = onContextMenu,
                 onLinkClick = onLinkClick,
+                onGutterTap = onGutterTap,
             )
             // A text (I-beam) cursor over the code, and the normal arrow over the gutter, as in IntelliJ. Reads
             // the hover position on the Initial pass without consuming it, so the editor's input is untouched.

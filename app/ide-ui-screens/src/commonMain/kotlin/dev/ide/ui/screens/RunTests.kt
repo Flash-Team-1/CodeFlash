@@ -42,6 +42,7 @@ import dev.ide.ui.backend.UiTestStatus
 import dev.ide.ui.components.CircularProgressIndicator
 import dev.ide.ui.components.IconButtonCa
 import dev.ide.ui.generated.resources.Res
+import dev.ide.ui.generated.resources.run_tab_debug
 import dev.ide.ui.generated.resources.run_tab_output
 import dev.ide.ui.generated.resources.run_tab_tests
 import dev.ide.ui.generated.resources.tests_class_failed
@@ -60,11 +61,11 @@ import dev.ide.ui.theme.Ide
 import org.jetbrains.compose.resources.stringResource
 
 /** What the Run screen shows of a test run: its results, or the program output beside them. */
-internal enum class RunView { Tests, Output }
+internal enum class RunView { Tests, Output, Debug }
 
 /** The Tests / Output switch above a test run's content. */
 @Composable
-internal fun RunViewTabs(selected: RunView, tests: UiTestRun, onSelect: (RunView) -> Unit, modifier: Modifier = Modifier) {
+internal fun RunViewTabs(selected: RunView, tests: UiTestRun?, onSelect: (RunView) -> Unit, modifier: Modifier = Modifier, hasDebug: Boolean = false) {
     Row(
         modifier
             .background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(Ca.radius.pill))
@@ -72,10 +73,13 @@ internal fun RunViewTabs(selected: RunView, tests: UiTestRun, onSelect: (RunView
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         for (view in RunView.entries) {
+            if (view == RunView.Tests && tests == null) continue
+            if (view == RunView.Debug && !hasDebug) continue
             val on = view == selected
             val label = when (view) {
-                RunView.Tests -> stringResource(Res.string.run_tab_tests) + if (tests.cases.isNotEmpty()) "  ${tests.cases.size}" else ""
+                RunView.Tests -> stringResource(Res.string.run_tab_tests) + if (tests?.cases?.isNotEmpty() == true) "  ${tests.cases.size}" else ""
                 RunView.Output -> stringResource(Res.string.run_tab_output)
+                RunView.Debug -> stringResource(Res.string.run_tab_debug)
             }
             Box(
                 Modifier

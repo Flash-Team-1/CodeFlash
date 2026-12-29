@@ -104,6 +104,8 @@ class JavaBuildSystem(
         programIo: ProgramIo? = null,
         /** True when [mainClass]'s `main` is an instance method (the interpreter constructs the class first). */
         instanceMain: Boolean = false,
+        /** Debug this run (B28); null = plain run. */
+        debugSession: dev.ide.build.ProgramDebugSession? = null,
     ): TaskGraph {
         val byId = project.modules.associateBy { it.id }
         val tasks = DefaultTaskContainer()
@@ -115,7 +117,7 @@ class JavaBuildSystem(
         val resources = closure.map { resourcesDir(it) }
         val runName = TaskName(":${module.name}:run")
         tasks.register(runName) {
-            InterpretExecTask(runName, mainClass, { runtimeClasspath(module, resources) }, interpreter, programArgs, instanceMain, programIo)
+            InterpretExecTask(runName, mainClass, { runtimeClasspath(module, resources) }, interpreter, programArgs, instanceMain, programIo, debugSession)
         }.configure { dependsOn(TaskName(":${module.name}:classes")) }
         return tasks.build()
     }

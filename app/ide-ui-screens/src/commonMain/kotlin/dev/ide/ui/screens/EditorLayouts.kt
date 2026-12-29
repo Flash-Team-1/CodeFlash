@@ -324,6 +324,10 @@ private fun dispatchSymbolAction(state: IdeUiState, action: String) {
         CustomizationActions.NEXT_PROBLEM -> s.goToDiagnostic(forward = true)
         CustomizationActions.PASTE_HISTORY -> s.requestPasteHistory()
         CustomizationActions.TOGGLE_BOOKMARK -> s.toggleBookmark()
+        CustomizationActions.MULTI_CARET -> s.setMultiCaretTapMode(!s.multiCaretTapMode)
+        CustomizationActions.TOGGLE_BREAKPOINT -> state.active?.path?.let { path ->
+            state.backend.debug.toggleBreakpoint(path, s.doc.lineForOffset(s.selection.end) + 1)
+        }
     }
 }
 

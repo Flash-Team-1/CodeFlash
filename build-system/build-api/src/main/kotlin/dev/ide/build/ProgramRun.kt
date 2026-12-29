@@ -148,6 +148,10 @@ class InterpretRunRequest(
     var interpretPrefixes: List<String> = emptyList()
         private set
 
+    /** Debug this run (breakpoints, stepping, variable inspection); null runs undebugged. Set by
+     *  the host for a Debug launch, or by a plugin for its own Run inputs (see [ProgramDebugSession]). */
+    var debugSession: ProgramDebugSession? = null
+
     // The primary constructor keeps its original shape (and so its default-arguments overload), which plugins
     // compiled before [interpretPrefixes] link against; the new field arrives through this one.
     constructor(
@@ -174,6 +178,8 @@ class InterpretExecTask(
     private val programArgs: List<String> = emptyList(),
     private val instanceMain: Boolean = false,
     private val programIo: ProgramIo? = null,
+    /** Debug this run in the IDE's Debug tab / through the session's listener (B44); null = plain run. */
+    private val debugSession: ProgramDebugSession? = null,
 ) : Task, AlwaysRun {
     override val inputs: TaskInputs get() = TaskInputsImpl()
     override val outputs: TaskOutputs get() = TaskOutputsImpl()
@@ -182,7 +188,9 @@ class InterpretExecTask(
         ctx.logger()("> Run $mainClass")
         val io = programIo ?: LoggingProgramIo(ctx.logger())
         val cp = runtimeClasspath().filter { Files.exists(it) }
-        val code = interpreter.run(InterpretRunRequest(cp, mainClass, instanceMain, programArgs), io)
+        val request = InterpretRunRequest(cp, mainClass, instanceMain, programArgs)
+        request.debugSession = debugSession
+        val code = interpreter.run(request, io)
         return if (code == 0) TaskResult.Success else TaskResult.Failed("$mainClass exited with code $code")
     }
 }

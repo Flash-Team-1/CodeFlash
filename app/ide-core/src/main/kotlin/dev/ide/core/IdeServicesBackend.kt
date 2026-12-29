@@ -50,6 +50,7 @@ import dev.ide.core.backend.SdkBackend
 import dev.ide.core.backend.SearchBackend
 import dev.ide.core.backend.SettingsBackend
 import dev.ide.core.backend.SigningBackend
+import dev.ide.core.backend.DebugBackend
 import dev.ide.core.backend.VcsBackend
 import dev.ide.model.event.ProjectEvent
 import dev.ide.model.event.ProjectTopics
@@ -551,6 +552,7 @@ class IdeServicesBackend(
     // UiPluginHost; a disabled plugin's facet isn't in this list, so its UI never appears. Empty with no manager.
     override fun uiPlugins(): List<dev.ide.ui.ext.UiPlugin> = manager?.env?.enabledUiPlugins ?: emptyList()
     override val diagnostics: DiagnosticsService = DiagnosticsBackend(this)
+    override val debug: dev.ide.ui.backend.DebugService = DebugBackend()
 
     /**
      * Draws the owned layout renderer's output into pixels for [HostLayoutRenderer]. Set by the launcher, which

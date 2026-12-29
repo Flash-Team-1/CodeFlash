@@ -5,12 +5,26 @@ import dev.ide.interp.api.BytecodeSession
 import dev.ide.interp.api.InterpretException
 import dev.ide.interp.api.InterpretProblem
 import dev.ide.interp.api.InterpretedObject
+import dev.ide.interp.api.PluginBreakpoint
+import dev.ide.interp.api.PluginDebugConfig
+import dev.ide.interp.api.PluginDebugFrame
+import dev.ide.interp.api.PluginDebugHandle
+import dev.ide.interp.api.PluginDebugPause
+import dev.ide.interp.api.PluginDebugSessions
+import dev.ide.interp.api.PluginDebugStep
+import dev.ide.interp.api.PluginDebugVariable
 import dev.ide.jvm.AsmPeerFactory
 import dev.ide.jvm.ClassBytesSource
 import dev.ide.jvm.InterpretPolicy
 import dev.ide.jvm.PeerFactory
 import dev.ide.jvm.ReflectiveBridge
 import dev.ide.jvm.Vm
+import dev.ide.jvm.VmBreakpoint
+import dev.ide.jvm.VmDebugFrame
+import dev.ide.jvm.VmDebugPause
+import dev.ide.jvm.VmDebugStep
+import dev.ide.jvm.VmDebugVariable
+import dev.ide.jvm.VmDebugger
 import dev.ide.jvm.VmMethodView
 import dev.ide.jvm.interpretedClassNameOf
 import dev.ide.jvm.interpretedConstructors
@@ -62,6 +76,17 @@ internal class BytecodeSessionImpl(
      * per-call to report (see [BytecodeConfig]). Present so both session kinds answer the same question the
      * same way.
      */
+    /**
+     * The debugger over this session's Run inputs (B44), when the config asked for one. Attached
+     * before the first call resolves any class, so class files keep their debug tables; registered
+     * for the IDE's Debug tab unless the config opted out.
+     */
+    override val debug: PluginDebugHandle? = config.debug?.let { debugConfig ->
+        val handle = SessionDebugHandle(debugConfig)
+        vm.debugger = handle.debugger
+        handle
+    }
+
     override val problems: List<InterpretProblem> get() = emptyList()
 
     override fun clearProblems() = Unit
@@ -99,6 +124,7 @@ internal class BytecodeSessionImpl(
     override fun dispose() {
         if (closed) return
         closed = true
+        (debug as? SessionDebugHandle)?.close()
         // Abandon anything still running rather than leaving an interpreted loop on a thread nobody owns.
         vm.requestCancel()
         jars.forEach { runCatching { it.close() } }
@@ -234,3 +260,65 @@ internal class VmInstance(
 
     override fun toString(): String = "interpreted $typeFqn"
 }
+
+
+/** [PluginDebugHandle] over the VM debugger, mirroring pauses to the config listener and the
+ *  Debug-tab registry. */
+private class SessionDebugHandle(private val config: PluginDebugConfig) : PluginDebugHandle {
+    @Volatile private var currentPause: PluginDebugPause? = null
+    @Volatile private var currentBreakpoints: List<PluginBreakpoint> = config.breakpoints
+
+    val debugger = VmDebugger(
+        config.breakpoints.map { it.toVm() },
+        onPause = { pause ->
+            val mapped = pause.toPlugin()
+            currentPause = mapped
+            runCatching { config.onPause(mapped) }
+            PluginDebugSessions.notifyChanged()
+        },
+        onResume = {
+            currentPause = null
+            runCatching { config.onResume() }
+            PluginDebugSessions.notifyChanged()
+        },
+    )
+
+    private val registryId: String? = if (config.showInDebugTab) PluginDebugSessions.register(this) else null
+
+    override val label: String get() = config.label
+    override val breakpoints: List<PluginBreakpoint> get() = currentBreakpoints
+    override val isPaused: Boolean get() = currentPause != null
+    override val pause: PluginDebugPause? get() = currentPause
+
+    override fun setBreakpoints(breakpoints: List<PluginBreakpoint>) {
+        currentBreakpoints = breakpoints
+        debugger.setBreakpoints(breakpoints.map { it.toVm() })
+    }
+
+    override fun continueExecution() = debugger.continueExecution()
+    override fun step(mode: PluginDebugStep) = debugger.step(
+        when (mode) {
+            PluginDebugStep.OVER -> VmDebugStep.OVER
+            PluginDebugStep.INTO -> VmDebugStep.INTO
+            PluginDebugStep.OUT -> VmDebugStep.OUT
+        }
+    )
+    override fun pause() = debugger.pause()
+    override fun detach() = debugger.detach()
+
+    fun close() {
+        debugger.detach()
+        registryId?.let { PluginDebugSessions.unregister(it) }
+    }
+}
+
+private fun PluginBreakpoint.toVm(): VmBreakpoint = VmBreakpoint(sourceFile, line, className)
+
+private fun VmDebugVariable.toPlugin(): PluginDebugVariable =
+    PluginDebugVariable(name, type, display, children.map { it.toPlugin() })
+
+private fun VmDebugFrame.toPlugin(): PluginDebugFrame =
+    PluginDebugFrame(className, methodName, sourceFile, line, variables.map { it.toPlugin() })
+
+private fun VmDebugPause.toPlugin(): PluginDebugPause =
+    PluginDebugPause(threadName, reason, frames.map { it.toPlugin() })

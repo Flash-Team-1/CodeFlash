@@ -164,6 +164,8 @@ enum class VcsMessage(val english: String) {
     PR_DETACHED("HEAD is detached, so there is no branch to propose"),
     PR_SAME_BRANCH("Pick a base branch other than %1\$s"),
     PR_OPENED("Opened pull request #%1\$s"),
+    ISSUE_TITLE_REQUIRED("Enter a title for the issue"),
+    ISSUE_OPENED("Opened issue #%1\$s"),
     NOT_UNDER_VCS("This project is not under version control"),
     NO_PROJECT("Open a project first"),
     NO_ENGINE("Version control is not available in this build"),

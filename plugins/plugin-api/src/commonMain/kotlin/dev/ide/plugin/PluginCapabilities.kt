@@ -185,6 +185,14 @@ object PluginCapabilities {
      */
     const val INTERP_RUN = "interp.run"
 
+    /**
+     * Debugs the code it runs: breakpoints, stepping, and variable inspection over its Run inputs,
+     * shown in the IDE's Debug tab (`BytecodeConfig.debug`). Engine facet. Declared separately from
+     * [INTERP_RUN] because a paused program holds its thread until someone resumes it, and the user
+     * should see that a plugin may stop their code mid-run.
+     */
+    const val INTERP_DEBUG = "interp.debug"
+
     /** Every capability this build understands. A manifest naming anything else is flagged as a typo. */
     val KNOWN: Set<String> = linkedSetOf(
         UI_ACTION, UI_SETTINGS_PAGE, UI_EDITOR_ACTION, UI_KEY_BINDING,
@@ -193,7 +201,7 @@ object PluginCapabilities {
         UI_NEW_FILE_TEMPLATE,
         BUILD_TASK, BUILD_SOURCE_GENERATOR, BUILD_RUN_TASK,
         LANG_BACKEND, LANG_SERVER, MODEL_MODULE_TYPE, MODEL_FACET,
-        INTERP_RUN,
+        INTERP_RUN, INTERP_DEBUG,
         FS_READ, FS_WRITE, NET,
     )
 
@@ -216,6 +224,6 @@ object PluginCapabilities {
         LANG_BACKEND, LANG_SERVER, MODEL_MODULE_TYPE, MODEL_FACET,
         // The interpreter is resolved through `PluginRegistration.appServices`, which only an engine facet
         // has. A UI facet reaches it the way it reaches everything else: through its own engine facet.
-        INTERP_RUN,
+        INTERP_RUN, INTERP_DEBUG,
     )
 }

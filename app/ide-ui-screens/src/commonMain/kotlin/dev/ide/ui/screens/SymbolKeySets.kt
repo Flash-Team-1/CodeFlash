@@ -24,6 +24,8 @@ private val ACTION_KEYS = listOf(
     UiSymbolKey("Delete line", "", action = CustomizationActions.DELETE_LINE),
     UiSymbolKey("Clipboard", "", action = CustomizationActions.PASTE_HISTORY),
     UiSymbolKey("Bookmark", "", action = CustomizationActions.TOGGLE_BOOKMARK),
+    UiSymbolKey("Carets", "", action = CustomizationActions.MULTI_CARET),
+    UiSymbolKey("Breakpoint", "", action = CustomizationActions.TOGGLE_BREAKPOINT),
 )
 
 private fun keys(vararg symbols: String) = ACTION_KEYS + symbols.map { UiSymbolKey(it, it) }

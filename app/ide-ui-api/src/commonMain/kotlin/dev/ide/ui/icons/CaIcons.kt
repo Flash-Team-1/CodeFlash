@@ -253,6 +253,16 @@ object CaIcons {
     )
     /** A mallet/hammer — build & run. */
     val hammer = build("hammer", roundRect(4.5f, 4.5f, 15f, 5f, 2f), s("M12 9.5V19.5"))
+    /** A bug — the Debug launch / Debug tab. */
+    val bug = build(
+        "bug",
+        s("M8.5 10.5a3.5 4.5 0 0 1 7 0v4a3.5 4.5 0 0 1-7 0z"),
+        s("M12 6V4M9 5l-1.5-1.5M15 5l1.5-1.5"),
+        s("M8.5 11H4.5M8.5 15H4M15.5 11h4M15.5 15H20M9.5 18.5L7 21M14.5 18.5L17 21"),
+        s("M12 10.5v8"),
+    )
+    /** Two carets — multiple-caret editing. */
+    val multiCaret = build("multi-caret", s("M8 4v16M16 4v16M5 7h6M13 17h6"))
     /** A solid heart — the "Support" affordance. */
     val heart = build(
         "heart",

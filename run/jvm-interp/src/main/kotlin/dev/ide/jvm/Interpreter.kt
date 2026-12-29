@@ -10,6 +10,7 @@ import org.objectweb.asm.tree.IincInsnNode
 import org.objectweb.asm.tree.IntInsnNode
 import org.objectweb.asm.tree.InvokeDynamicInsnNode
 import org.objectweb.asm.tree.JumpInsnNode
+import org.objectweb.asm.tree.LineNumberNode
 import org.objectweb.asm.tree.LabelNode
 import org.objectweb.asm.tree.LdcInsnNode
 import org.objectweb.asm.tree.LookupSwitchInsnNode
@@ -104,6 +105,16 @@ internal class Interpreter(private val vm: Vm) {
             }
         }
 
+        val methodName: String = m.name
+
+        /** Local-variable debug entries (name, descriptor, slot, [startPc, endPc)); empty when the
+         *  class was compiled without a LocalVariableTable or parsed with SKIP_DEBUG. */
+        val debugLocals: List<DebugLocal> = (m.localVariables ?: emptyList()).mapNotNull { lv ->
+            val start = labelIndex[lv.start] ?: return@mapNotNull null
+            val end = labelIndex[lv.end] ?: return@mapNotNull null
+            DebugLocal(lv.name, lv.desc, lv.index, start, end)
+        }
+
         val maxLocals: Int = m.maxLocals
         val maxStack: Int = m.maxStack
         val isStatic: Boolean = m.access and ACC_STATIC != 0
@@ -132,6 +143,8 @@ internal class Interpreter(private val vm: Vm) {
             Handler(start, end, handler, tc.type)
         }
     }
+
+    class DebugLocal(val name: String, val desc: String, val slot: Int, val startPc: Int, val endPc: Int)
 
     /** A `tableswitch` ([keys] null, a dense table starting at [min]) or `lookupswitch` ([keys] sorted, as the
      *  class file requires) with its targets resolved to instruction indices. */
@@ -187,6 +200,21 @@ internal class Interpreter(private val vm: Vm) {
         /** The concrete type a just-executed [reifiedOperationMarker] armed, consumed by the very next type op
          *  (`INSTANCEOF`/`CHECKCAST`/`ANEWARRAY`); the compiler always emits that op immediately after. */
         var pendingReified: String? = null
+
+        /** Interpreted frames for the debugger, outermost first; maintained only while a debugger
+         *  is attached, so an undebugged run allocates nothing here. */
+        val debugFrames = ArrayList<DebugFrameState>()
+    }
+
+    /** One frame as the debugger sees it; [line]/[pc] track the last line arrival in this frame. */
+    private class DebugFrameState(
+        val block: MethodBlock,
+        val frame: Frame,
+        val declaring: VmClass,
+    ) {
+        var line: Int = 0
+        var pc: Int = 0
+        var lastLinePc: Int = -1
     }
 
     private val execLocal = ThreadLocal.withInitial { Exec() }
@@ -533,9 +561,11 @@ internal class Interpreter(private val vm: Vm) {
     ): Any? {
         frame.declaring = declaring
         val monitor = if (block.isSynchronized) enterSyncMethod(block, frame, declaring) else null
+        val debugState = if (vm.debugger != null) DebugFrameState(block, frame, declaring).also { exec.debugFrames.add(it) } else null
         try {
-            return runLoop(block, frame, caller, exec)
+            return runLoop(block, frame, caller, exec, debugState)
         } finally {
+            if (debugState != null) exec.debugFrames.remove(debugState)
             monitor?.exit()
         }
     }
@@ -549,13 +579,34 @@ internal class Interpreter(private val vm: Vm) {
         return monitor
     }
 
-    private fun runLoop(block: MethodBlock, frame: Frame, caller: Frame?, exec: Exec): Any? {
+    private fun runLoop(block: MethodBlock, frame: Frame, caller: Frame?, exec: Exec, debugState: DebugFrameState? = null): Any? {
         val insns = block.insns
         var pc = 0
         while (true) {
             val insn = insns[pc]
             val op = insn.opcode
             if (op < 0) {
+                if (insn is LineNumberNode && debugState != null) {
+                    val dbg = vm.debugger
+                    // A line arrival: a new line, or the same line reached again by looping back.
+                    if (dbg != null && (insn.line != debugState.line || pc < debugState.lastLinePc)) {
+                        debugState.line = insn.line
+                        debugState.pc = pc
+                        debugState.lastLinePc = pc
+                        dbg.onLine(
+                            className = debugState.declaring.name,
+                            sourceFile = debugState.declaring.sourceFile,
+                            line = insn.line,
+                            depth = exec.debugFrames.size,
+                            snapshot = { debugSnapshot(exec) },
+                            cancelled = { cancelRequested },
+                        )
+                    } else {
+                        debugState.line = insn.line
+                        debugState.pc = pc
+                        debugState.lastLinePc = pc
+                    }
+                }
                 pc++; continue
             } // LabelNode, FrameNode, or LineNumberNode
             exec.localSteps++
@@ -589,6 +640,61 @@ internal class Interpreter(private val vm: Vm) {
             }
         }
     }
+
+    /** The paused thread's frames for the debugger, innermost first, variables decoded from the
+     *  typed locals. Without a LocalVariableTable the parameters appear as `arg0`… plus `this`. */
+    private fun debugSnapshot(exec: Exec): List<VmDebugFrame> =
+        exec.debugFrames.asReversed().map { state ->
+            val block = state.block
+            val frame = state.frame
+            val vars = ArrayList<VmDebugVariable>()
+            fun localValue(slot: Int, desc: String): Any? = when (desc.firstOrNull()) {
+                'I', 'Z', 'B', 'C', 'S' -> frame.lPrim.getOrElse(slot) { 0L }.toInt()
+                'J' -> frame.lPrim.getOrElse(slot) { 0L }
+                'F' -> Float.fromBits(frame.lPrim.getOrElse(slot) { 0L }.toInt())
+                'D' -> Double.fromBits(frame.lPrim.getOrElse(slot) { 0L })
+                else -> frame.lRef.getOrNull(slot)
+            }
+            val inScope = block.debugLocals.filter { state.pc >= it.startPc && state.pc < it.endPc }
+            if (inScope.isNotEmpty()) {
+                // A slot reused by two variables over disjoint scopes can list both when scopes
+                // overlap at a boundary; keep the last declaration per slot+name.
+                val seen = HashSet<String>()
+                for (lv in inScope) {
+                    if (!seen.add(lv.name)) continue
+                    if (lv.slot >= frame.lRef.size && lv.slot >= frame.lPrim.size) continue
+                    vars += VmDebugValues.variable(lv.name, VmDebugValues.typeName(lv.desc), localValue(lv.slot, lv.desc))
+                }
+            } else {
+                if (!block.isStatic) {
+                    vars += VmDebugValues.variable("this", state.declaring.name.replace('/', '.'), frame.lRef.getOrNull(0))
+                }
+                block.paramDescs.forEachIndexed { i, desc ->
+                    vars += VmDebugValues.variable("arg$i", VmDebugValues.typeName(desc), localValue(block.paramSlots[i], desc))
+                }
+            }
+            val statics = state.declaring.staticCells
+            if (statics.isNotEmpty()) {
+                vars += VmDebugVariable(
+                    "<statics>", state.declaring.name.replace('/', '.'),
+                    "${statics.size} static field(s)",
+                    statics.entries.sortedBy { it.key }.map { (name, cell) ->
+                        VmDebugValues.variable(
+                            name,
+                            VmDebugValues.typeName(state.declaring.staticFieldDescs[name] ?: "Ljava/lang/Object;"),
+                            cell.boxed(),
+                        )
+                    },
+                )
+            }
+            VmDebugFrame(
+                className = state.declaring.name.replace('/', '.'),
+                methodName = block.methodName,
+                sourceFile = state.declaring.sourceFile,
+                line = state.line,
+                variables = vars,
+            )
+        }
 
     /** The instruction index of a handler covering [pc] and matching [thrown], or -1 if none applies. */
     private fun findHandler(block: MethodBlock, pc: Int, thrown: Any?): Int {

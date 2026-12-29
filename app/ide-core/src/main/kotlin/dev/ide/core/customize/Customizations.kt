@@ -49,9 +49,11 @@ object SymbolActions {
     const val NEXT_PROBLEM = "nextProblem"
     const val PASTE_HISTORY = "pasteHistory"
     const val TOGGLE_BOOKMARK = "toggleBookmark"
+    const val MULTI_CARET = "multiCaret"
+    const val TOGGLE_BREAKPOINT = "toggleBreakpoint"
 
     /** Every action id, for the editor's "add an action key" picker. */
-    val ALL: List<String> = listOf(TAB, COMMENT, MOVE_LINE_UP, MOVE_LINE_DOWN, DUPLICATE_LINE, DELETE_LINE, NEXT_PROBLEM, PASTE_HISTORY, TOGGLE_BOOKMARK)
+    val ALL: List<String> = listOf(TAB, COMMENT, MOVE_LINE_UP, MOVE_LINE_DOWN, DUPLICATE_LINE, DELETE_LINE, NEXT_PROBLEM, PASTE_HISTORY, TOGGLE_BOOKMARK, MULTI_CARET, TOGGLE_BREAKPOINT)
 }
 
 /**

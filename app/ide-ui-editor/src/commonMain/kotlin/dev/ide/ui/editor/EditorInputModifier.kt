@@ -3,6 +3,7 @@ package dev.ide.ui.editor
 import androidx.compose.ui.input.pointer.areAnyPressed
 import androidx.compose.ui.input.pointer.isShiftPressed
 import androidx.compose.ui.input.pointer.isMetaPressed
+import androidx.compose.ui.input.pointer.isAltPressed
 import androidx.compose.ui.input.pointer.isCtrlPressed
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.foundation.focusable
@@ -92,6 +93,8 @@ internal fun Modifier.editorInput(
     onContextMenu: (Offset) -> Unit,
     /** A Ctrl/⌘-click on the identifier at this offset: go to its declaration. */
     onLinkClick: (Int) -> Unit,
+    /** A tap/click in the line-number gutter on this 0-based line: toggle its breakpoint (B28). */
+    onGutterTap: (Int) -> Unit = {},
 ): Modifier = this
     .fillMaxSize()
     .onSizeChanged { onViewportSize(it) }
@@ -305,6 +308,13 @@ internal fun Modifier.editorInput(
                         }
 
                         gutterDiag != null -> acts.openSheet(gutterDiag)
+                        // A gutter tap toggles the line's breakpoint (B28), beside the line number.
+                        pos.x < geometry.gutterEdge() -> onGutterTap(geometry.lineAtY(pos.y))
+                        // Multiple-caret tap mode (B11): each tap adds/removes a caret.
+                        session.multiCaretTapMode -> {
+                            session.toggleCaretAt(geometry.offsetAt(pos))
+                            if (interaction.lastInputWasTouch) editorIme.show()
+                        }
                         else -> {
                             val newCaret = geometry.offsetAt(pos)
                             val prev = session.selection
@@ -405,9 +415,14 @@ internal fun Modifier.editorInput(
                 // A click on a gutter error/warning glyph opens that line's diagnostic sheet.
                 val gutterDiag = if (down.position.x < geometry.gutterEdge())
                     acts.diagnosticOnLine(geometry.lineAtY(down.position.y)) else null
+                // Alt+click adds a caret (B11); Alt+Shift+drag makes a column selection below.
+                val altClick = mods.isAltPressed && down.position.x >= geometry.gutterEdge()
                 when {
                     interaction.mouseClicks == 1 && geometry.foldActionAt(down.position) -> {} // fold chevron / placeholder
                     gutterDiag != null && interaction.mouseClicks == 1 -> acts.openSheet(gutterDiag)
+                    down.position.x < geometry.gutterEdge() && interaction.mouseClicks == 1 ->
+                        onGutterTap(geometry.lineAtY(down.position.y)) // breakpoint toggle (B28)
+                    altClick && !mods.isShiftPressed -> session.addCaretAt(anchor)
                     interaction.mouseClicks == 1 -> session.setCaret(anchor)
                     // A double-click that began on a selection expands it (walk up the PSI/DOM tree) from the
                     // remembered span; otherwise it's the normal word select.
@@ -420,6 +435,29 @@ internal fun Modifier.editorInput(
                 // Anchor the drag at the current selection start so a drag after a double/triple click still
                 // extends from where the click landed.
                 val dragAnchor = session.selection.start
+                if (altClick && mods.isShiftPressed) {
+                    // Column (rectangular) selection from the press point (B11).
+                    val doc = session.doc
+                    val anchorLine = doc.lineForOffset(anchor)
+                    val anchorCol = anchor - doc.lineStart(anchorLine)
+                    session.setColumnSelection(anchorLine, anchorCol, anchorLine, anchorCol)
+                    drag(down.id) { change ->
+                        val at = geometry.offsetAt(change.position)
+                        val line = doc.lineForOffset(at)
+                        session.setColumnSelection(anchorLine, anchorCol, line, at - doc.lineStart(line))
+                        change.consume()
+                    }
+                    return@awaitEachGesture
+                }
+                if (altClick) {
+                    // Alt+drag: the added caret grows into a secondary selection.
+                    drag(down.id) { change ->
+                        val at = geometry.offsetAt(change.position)
+                        session.addCaret(androidx.compose.ui.text.TextRange(minOf(anchor, at), maxOf(anchor, at)))
+                        change.consume()
+                    }
+                    return@awaitEachGesture
+                }
                 drag(down.id) { change ->
                     session.setSelectionRange(dragAnchor, geometry.offsetAt(change.position))
                     change.consume()

@@ -173,6 +173,67 @@ interface AgentWorkspace {
         body: String? = null,
         maxChars: Int = 20_000,
     ): String = throw UnsupportedOperationException("HTTP requests are not supported here.")
+
+    // Version control (B41). All of these go through the IDE's own VCS services and its existing
+    // sign-in; a host never asks the model or the user for a token here. Results are formatted text.
+
+    /** Branch, ahead/behind, and staged/unstaged/conflicted paths. */
+    suspend fun gitStatus(): String =
+        throw UnsupportedOperationException("Git is not supported here.")
+
+    /** Unified diff for [path] (repository-relative), or every changed path when null. */
+    suspend fun gitDiff(path: String? = null, staged: Boolean = false): String =
+        throw UnsupportedOperationException("Git is not supported here.")
+
+    /** Stage [paths] (when non-empty) and commit the index with [message]. */
+    suspend fun gitCommit(message: String, paths: List<String> = emptyList()): String =
+        throw UnsupportedOperationException("Git is not supported here.")
+
+    /** Local and remote branches, marking the current one. */
+    suspend fun gitBranches(): String =
+        throw UnsupportedOperationException("Git is not supported here.")
+
+    suspend fun gitCreateBranch(name: String, checkout: Boolean = true): String =
+        throw UnsupportedOperationException("Git is not supported here.")
+
+    suspend fun gitCheckoutBranch(name: String): String =
+        throw UnsupportedOperationException("Git is not supported here.")
+
+    /** Issues on the origin repository, in [state] (`open`, `closed`, `all`), via the existing sign-in. */
+    suspend fun githubIssues(state: String = "open"): String =
+        throw UnsupportedOperationException("GitHub is not supported here.")
+
+    /** One issue with its body. */
+    suspend fun githubIssue(number: Int): String =
+        throw UnsupportedOperationException("GitHub is not supported here.")
+
+    suspend fun githubCreateIssue(title: String, body: String): String =
+        throw UnsupportedOperationException("GitHub is not supported here.")
+
+    /** Open pull requests on the origin repository, via the existing sign-in. */
+    suspend fun githubPullRequests(): String =
+        throw UnsupportedOperationException("GitHub is not supported here.")
+
+    /** Open a pull request from the current branch into [base] (the default branch when null). */
+    suspend fun githubCreatePullRequest(title: String, body: String, base: String? = null): String =
+        throw UnsupportedOperationException("GitHub is not supported here.")
+
+    // Debugger (B41, on B28). Breakpoints are `path:line` with a 1-based line.
+
+    /**
+     * Run [module]'s console program under the debugger with [breakpoints] set, waiting until it pauses
+     * or finishes. A pause leaves the program suspended for [debugControl]; the result describes the
+     * location, stack, and variables, or the finished program's output.
+     */
+    suspend fun debugRun(module: String?, breakpoints: List<String>, stdin: String = ""): String =
+        throw UnsupportedOperationException("The debugger is not supported here.")
+
+    /**
+     * Drive the paused debug session: [action] is `step_over`, `step_into`, `step_out`, `continue`,
+     * `pause`, `inspect`, or `detach`. Stepping/continuing waits for the next pause or the finish.
+     */
+    suspend fun debugControl(action: String): String =
+        throw UnsupportedOperationException("The debugger is not supported here.")
 }
 
 /**

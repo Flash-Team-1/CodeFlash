@@ -2370,7 +2370,11 @@ object CustomizationActions {
     const val PASTE_HISTORY = "pasteHistory"
     /** Bookmarks the caret's line, or removes its bookmark. */
     const val TOGGLE_BOOKMARK = "toggleBookmark"
-    val ALL: List<String> = listOf(TAB, COMMENT, MOVE_LINE_UP, MOVE_LINE_DOWN, DUPLICATE_LINE, DELETE_LINE, NEXT_PROBLEM, PASTE_HISTORY, TOGGLE_BOOKMARK)
+    /** Enters/leaves multiple-caret tap mode: each tap adds or removes a caret. */
+    const val MULTI_CARET = "multiCaret"
+    /** Sets or clears a breakpoint on the caret's line. */
+    const val TOGGLE_BREAKPOINT = "toggleBreakpoint"
+    val ALL: List<String> = listOf(TAB, COMMENT, MOVE_LINE_UP, MOVE_LINE_DOWN, DUPLICATE_LINE, DELETE_LINE, NEXT_PROBLEM, PASTE_HISTORY, TOGGLE_BOOKMARK, MULTI_CARET, TOGGLE_BREAKPOINT)
 }
 
 /**

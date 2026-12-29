@@ -89,6 +89,13 @@ class BytecodeConfig(
      * that spawns worker threads and recurses on them wants this set (the console run uses 16 MB).
      */
     val threadStackSize: Long = 0,
+
+    /**
+     * Debug this session's Run inputs (B44): breakpoints, stepping, and nested variable inspection
+     * on the VM debugger, shown in the IDE's Debug tab unless the config opts out. Null runs
+     * undebugged (and class files are parsed without their debug tables, as before).
+     */
+    val debug: PluginDebugConfig? = null,
 )
 
 /**

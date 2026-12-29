@@ -61,6 +61,9 @@ object EditorCommands {
     const val CODE_ACTIONS = "editor.codeActions"
     const val CODE_ACTIONS_ALTERNATE = "editor.codeActionsAlternate"
     const val SHOW_CONTEXT_MENU = "editor.showContextMenu"
+    const val ADD_CARET_BELOW = "editor.addCaretBelow"
+    const val TOGGLE_MULTI_CARET = "editor.toggleMultiCaret"
+    const val TOGGLE_BREAKPOINT = "editor.toggleBreakpoint"
 }
 
 /** Resolve [ev] against the installed keymap, in the editor context. */

@@ -26,6 +26,7 @@ import dev.ide.lang.incremental.DocumentEdit
 import dev.ide.lang.kotlin.NavKind
 import dev.ide.ui.backend.RunStatus
 import dev.ide.ui.backend.UiSearchOptions
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
@@ -594,10 +595,279 @@ internal class IdeAgentWorkspace(private val ctx: BackendContext) : AgentWorkspa
             "assemble:" + id.removePrefix(ANDROID_RUN).split(":", limit = 3).take(2).joinToString(":")
         } else null
 
+    // ---- Git / GitHub / debugger (B41) ----------------------------------------------------------
+    // Through the IDE's own VCS service and its existing sign-in; no token ever reaches the model.
+
+    private fun vcs(): dev.ide.ui.backend.VcsService =
+        (ctx as? dev.ide.ui.backend.IdeBackend)?.vcs
+            ?: throw IllegalStateException("Version control is not available in this host.")
+
+    private fun requireSignedIn() {
+        if (vcs().accounts.value.none { it.active && !it.needsSignIn }) {
+            throw IllegalStateException(
+                "Nobody is signed in to GitHub in the IDE. Ask the user to sign in from the Git/GitHub " +
+                    "panel first; do not ask them for a token in chat.",
+            )
+        }
+    }
+
+    override suspend fun gitStatus(): String {
+        val vcs = vcs()
+        vcs.refresh()
+        val s = vcs.status.value
+        if (!s.present) return "This project is not inside a Git working copy."
+        val sb = StringBuilder()
+        sb.append("Branch: ").append(s.branch.ifBlank { if (s.detached) "(detached HEAD)" else "(unborn)" })
+        if (s.upstream.isNotBlank()) sb.append("  upstream: ").append(s.upstream)
+        if (s.ahead > 0 || s.behind > 0) sb.append("  ahead ${s.ahead}, behind ${s.behind}")
+        if (s.headShortId.isNotBlank()) sb.append("\nHEAD: ").append(s.headShortId).append(' ').append(s.headSummary)
+        fun section(title: String, changes: List<dev.ide.ui.backend.UiVcsChange>) {
+            if (changes.isEmpty()) return
+            sb.append("\n\n").append(title).append(':')
+            changes.forEach { sb.append("\n  ").append(it.status).append(' ').append(it.path) }
+        }
+        section("Staged", s.staged)
+        section("Unstaged", s.unstaged)
+        section("Conflicted", s.conflicted)
+        if (s.clean) sb.append("\n\nWorking copy clean.")
+        if (s.error.isNotBlank()) sb.append("\n\nError: ").append(s.error)
+        return sb.toString()
+    }
+
+    override suspend fun gitDiff(path: String?, staged: Boolean): String {
+        val vcs = vcs()
+        if (path != null) {
+            val diff = vcs.diff(path, staged)
+                ?: return "No diff for $path (unchanged, binary, or outside the working copy)."
+            return diff.text.ifBlank { "No changes in $path." }
+        }
+        vcs.refresh()
+        val s = vcs.status.value
+        val paths = (if (staged) s.staged else s.unstaged + s.conflicted).map { it.path }.distinct()
+        if (paths.isEmpty()) return if (staged) "Nothing staged." else "No unstaged changes."
+        val sb = StringBuilder()
+        for (p in paths) {
+            val diff = vcs.diff(p, staged) ?: continue
+            if (diff.text.isBlank()) continue
+            if (sb.isNotEmpty()) sb.append("\n")
+            sb.append(diff.text)
+            if (sb.length > 120_000) {
+                sb.append("\n… diff truncated; diff one path at a time for the rest.")
+                break
+            }
+        }
+        return sb.toString().ifBlank { "No textual diff (binary or mode changes only)." }
+    }
+
+    override suspend fun gitCommit(message: String, paths: List<String>): String {
+        val vcs = vcs()
+        if (paths.isNotEmpty()) {
+            val staged = vcs.stage(paths)
+            if (!staged.ok) throw IllegalStateException(staged.message.ifBlank { "Staging failed." })
+        }
+        val result = vcs.commit(message)
+        if (!result.ok) throw IllegalStateException(result.message.ifBlank { "Commit failed." })
+        return result.message.ifBlank { "Committed." } + "\n\n" + gitStatus()
+    }
+
+    override suspend fun gitBranches(): String {
+        val branches = vcs().branches(includeRemote = true)
+        if (branches.isEmpty()) return "No branches (not a Git working copy, or no commits yet)."
+        return branches.joinToString("\n") { b ->
+            (if (b.current) "* " else "  ") + b.name +
+                (if (b.remote) " (remote)" else "") +
+                (if (b.upstream.isNotBlank()) " -> ${b.upstream}" else "") +
+                (if (b.shortId.isNotBlank()) "  ${b.shortId}" else "")
+        }
+    }
+
+    override suspend fun gitCreateBranch(name: String, checkout: Boolean): String {
+        val result = vcs().createBranch(name, checkout = checkout)
+        if (!result.ok) throw IllegalStateException(result.message.ifBlank { "Could not create branch $name." })
+        return result.message.ifBlank { "Created branch $name." }
+    }
+
+    override suspend fun gitCheckoutBranch(name: String): String {
+        val result = vcs().checkoutBranch(name)
+        if (!result.ok) throw IllegalStateException(result.message.ifBlank { "Could not switch to $name." })
+        return result.message.ifBlank { "Switched to $name." } + "\n\n" + gitStatus()
+    }
+
+    override suspend fun githubIssues(state: String): String {
+        requireSignedIn()
+        val issues = vcs().issues(state)
+        if (issues.isEmpty()) return "No $state issues on the origin repository."
+        return issues.joinToString("\n") { i ->
+            "#${i.number} [${i.state}] ${i.title} — @${i.author}" +
+                (if (i.labels.isNotEmpty()) "  labels: ${i.labels.joinToString(", ")}" else "") +
+                "  comments: ${i.comments}  ${i.webUrl}"
+        }
+    }
+
+    override suspend fun githubIssue(number: Int): String {
+        requireSignedIn()
+        val issue = vcs().issue(number)
+            ?: return "Issue #$number was not found on the origin repository (or it is a pull request)."
+        return buildString {
+            append("#${issue.number} [${issue.state}] ${issue.title}\n")
+            append("by @${issue.author}")
+            if (issue.labels.isNotEmpty()) append("  labels: ${issue.labels.joinToString(", ")}")
+            append("\n${issue.webUrl}\n\n")
+            append(issue.body.ifBlank { "(no body)" })
+        }
+    }
+
+    override suspend fun githubCreateIssue(title: String, body: String): String {
+        requireSignedIn()
+        val result = vcs().createIssue(title, body)
+        if (!result.ok) throw IllegalStateException(result.message.ifBlank { "Could not open the issue." })
+        return result.message.ifBlank { "Issue opened." }
+    }
+
+    override suspend fun githubPullRequests(): String {
+        requireSignedIn()
+        val prs = vcs().pullRequests()
+        if (prs.isEmpty()) return "No open pull requests on the origin repository."
+        return prs.joinToString("\n") { pr ->
+            "#${pr.number} ${pr.title} — @${pr.author}  ${pr.headBranch} -> ${pr.baseBranch}" +
+                (if (pr.draft) " (draft)" else "") + "  ${pr.webUrl}"
+        }
+    }
+
+    override suspend fun githubCreatePullRequest(title: String, body: String, base: String?): String {
+        requireSignedIn()
+        val target = base?.takeIf { it.isNotBlank() } ?: vcs().defaultBranch()
+            ?: throw IllegalStateException("No base branch given and the default branch could not be determined.")
+        val result = vcs().createPullRequest(title, body, target)
+        if (!result.ok) throw IllegalStateException(result.message.ifBlank { "Could not open the pull request." })
+        return result.message.ifBlank { "Pull request opened." }
+    }
+
+    // The agent's own debug run: launched once, then driven across tool calls while it stays paused.
+    @Volatile private var agentDebugSessionId: String? = null
+    @Volatile private var agentDebugRun: kotlinx.coroutines.Deferred<dev.ide.build.RunCapture>? = null
+    private val agentDebugScope =
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default + kotlinx.coroutines.SupervisorJob())
+
+    override suspend fun debugRun(module: String?, breakpoints: List<String>, stdin: String): String {
+        val e = engine()
+        val moduleName = module?.takeIf { it.isNotBlank() }
+            ?: e.modules().firstOrNull()?.name
+            ?: throw IllegalStateException("No modules in the project to run.")
+        val parsed = breakpoints.map { spec ->
+            val cut = spec.lastIndexOf(':')
+            val line = spec.substring(cut + 1).toIntOrNull()
+            require(cut > 0 && line != null && line > 0) { "Breakpoint must be path:line, got \"$spec\"." }
+            val file = path(spec.substring(0, cut)).toString()
+            dev.ide.build.DebugBreakpoint(
+                sourceFile = file.substringAfterLast('/').substringAfterLast('\\'),
+                line = line,
+                path = file,
+            )
+        }
+        val (id, session) = dev.ide.core.backend.DebugHub.sessionFactoryWithId("Agent debug: $moduleName", parsed)
+        agentDebugSessionId = id
+        // A paused program must not be killed by the capture timeout while the model thinks.
+        agentDebugRun = agentDebugScope.async {
+            e.runAndCapture(moduleName, stdin, timeoutMs = DEBUG_RUN_TIMEOUT_MS, debugSession = session)
+        }
+        return awaitDebugOutcome()
+    }
+
+    override suspend fun debugControl(action: String): String {
+        val backend = (ctx as? dev.ide.ui.backend.IdeBackend)?.debug
+            ?: throw IllegalStateException("The debugger is not available in this host.")
+        val id = agentDebugSessionId
+            ?: dev.ide.core.backend.DebugHub.state.value.activeSession?.id
+            ?: return "No debug session. Start one with debug_run."
+        when (action) {
+            "inspect" -> return formatDebugSession(id)
+            "step_over" -> backend.step("over", id)
+            "step_into" -> backend.step("into", id)
+            "step_out" -> backend.step("out", id)
+            "continue" -> backend.continueExecution(id)
+            "pause" -> backend.pause(id)
+            "detach" -> backend.detach(id)
+            else -> throw IllegalArgumentException("Unknown debug action: $action")
+        }
+        return awaitDebugOutcome()
+    }
+
+    /** Wait for the agent's debug run to pause or finish, then describe where it stands. */
+    private suspend fun awaitDebugOutcome(): String {
+        val deadline = System.currentTimeMillis() + DEBUG_WAIT_MS
+        while (System.currentTimeMillis() < deadline) {
+            val run = agentDebugRun
+            if (run != null && run.isCompleted) {
+                val capture = run.await()
+                agentDebugRun = null
+                agentDebugSessionId = null
+                return formatDebugFinish(capture)
+            }
+            val session = dev.ide.core.backend.DebugHub.state.value.sessions
+                .firstOrNull { it.id == agentDebugSessionId }
+            if (session != null && session.paused) return formatDebugSession(session.id)
+            kotlinx.coroutines.delay(50)
+        }
+        return "The program is still running and has not hit a breakpoint yet. " +
+            "Use debug_inspect, debug_pause, or debug_detach.\n\n" +
+            formatDebugSession(agentDebugSessionId)
+    }
+
+    private fun formatDebugFinish(capture: dev.ide.build.RunCapture): String {
+        if (!capture.compiled) {
+            return "Compilation failed; the program did not start." +
+                if (capture.diagnostics.isEmpty()) "" else "\n" + capture.diagnostics.joinToString("\n")
+        }
+        val sb = StringBuilder()
+        sb.append(
+            if (capture.ran) "Program finished with exit code ${capture.exitCode ?: "unknown"}."
+            else "Program did not finish (timed out).",
+        )
+        if (capture.stdout.isNotBlank()) sb.append("\n\n--- output ---\n").append(capture.stdout.trimEnd().takeLast(20_000))
+        if (capture.diagnostics.isNotEmpty()) sb.append("\n\n--- notes ---\n").append(capture.diagnostics.joinToString("\n"))
+        return sb.toString()
+    }
+
+    private fun formatDebugSession(sessionId: String?): String {
+        val state = dev.ide.core.backend.DebugHub.state.value
+        val session = state.sessions.firstOrNull { it.id == sessionId } ?: state.activeSession
+            ?: return "No debug session is live."
+        val sb = StringBuilder()
+        sb.append(session.label).append(if (session.paused) " — paused" else " — running")
+        session.pauseReason?.let { sb.append(" (").append(it).append(')') }
+        session.threadName?.let { sb.append(" on thread ").append(it) }
+        val frames = session.frames
+        if (frames.isNotEmpty()) {
+            sb.append("\n\nCall stack (innermost first):")
+            frames.forEachIndexed { i, f ->
+                sb.append("\n  #").append(i).append(' ').append(f.className).append('.').append(f.methodName)
+                val where = f.path ?: f.sourceFile
+                if (where != null) sb.append("  ").append(where).append(':').append(f.line)
+            }
+            sb.append("\n\nVariables in ").append(frames.first().methodName).append(':')
+            fun render(v: dev.ide.ui.backend.UiDebugVariable, depth: Int) {
+                sb.append("\n").append("  ".repeat(depth + 1))
+                    .append(v.name).append(" = ").append(v.display)
+                if (v.type.isNotBlank()) sb.append("  (").append(v.type).append(')')
+                v.children.forEach { render(it, depth + 1) }
+            }
+            if (frames.first().variables.isEmpty()) sb.append("\n  (none)")
+            frames.first().variables.forEach { render(it, 0) }
+        }
+        return sb.toString()
+    }
+
     private companion object {
         const val ANDROID_RUN = "androidRun:"
         /** Cap an agent-triggered run so a long-running or blocked program can't stall the turn. */
         const val RUN_TIMEOUT_MS = 120_000L
+
+        /** How long one debug tool call waits for a pause/finish before reporting "still running". */
+        const val DEBUG_WAIT_MS = 120_000L
+
+        /** Capture cap for a debugged run: long, so a pause is never killed while the model thinks. */
+        const val DEBUG_RUN_TIMEOUT_MS = 1_800_000L
 
         /** Cap an agent-triggered build task (assemble/dex can be slow on a cold cache). */
         const val TASK_TIMEOUT_MS = 300_000L

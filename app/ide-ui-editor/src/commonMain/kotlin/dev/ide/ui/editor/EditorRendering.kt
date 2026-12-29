@@ -469,9 +469,18 @@ private fun DrawScope.drawHighlights(f: FrameGeo, templateFields: List<IntRange>
         }
 
         // selection background — an in-progress expand animation overrides the drawn range (see [animatedSelection]).
-        val selMin = (animatedSelection?.first ?: sel.min).coerceIn(0, doc.length)
-        val selMax = (animatedSelection?.second ?: sel.max).coerceIn(selMin, doc.length)
-        if (selMax > selMin) {
+        // Every multiple-caret selection (B11) fills the same way; the primary is drawn last.
+        val ranges = ArrayList<Pair<Int, Int>>()
+        if (animatedSelection == null) {
+            for (secondary in session.secondarySelections) {
+                if (!secondary.collapsed) ranges += secondary.min to secondary.max
+            }
+        }
+        ranges += (animatedSelection?.first ?: sel.min) to (animatedSelection?.second ?: sel.max)
+        for ((rangeMin, rangeMax) in ranges) {
+            val selMin = rangeMin.coerceIn(0, doc.length)
+            val selMax = rangeMax.coerceIn(selMin, doc.length)
+            if (selMax <= selMin) continue
             val sLine = doc.lineForOffset(selMin)
             val eLine = doc.lineForOffset(selMax)
             for (line in max(sLine, firstVisible)..min(eLine, lastVisible)) {

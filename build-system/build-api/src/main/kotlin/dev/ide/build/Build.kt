@@ -101,6 +101,14 @@ class BuildContext(
      * needs it should say so rather than assume: report that running is unavailable here.
      */
     val programInterpreter: ProgramInterpreter? = null,
+
+    /**
+     * Creates a debug session for a plugin's own Run inputs (B44): pass the result to
+     * [InterpretExecTask] and the run's pauses appear in the IDE's Debug tab, driven from there.
+     * Null when the host wires no debugger; a plugin then runs undebugged or supplies its own
+     * [SimpleProgramDebugSession] and handles pauses itself.
+     */
+    val debugSessionFactory: ((label: String, breakpoints: List<DebugBreakpoint>) -> ProgramDebugSession)? = null,
 )
 
 data class BuildRequest(

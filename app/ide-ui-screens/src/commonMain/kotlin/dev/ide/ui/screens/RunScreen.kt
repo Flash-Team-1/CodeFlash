@@ -138,6 +138,11 @@ fun RunScreen(
     val split = rememberShownTranscript(rc?.transcript)
     val tests = split?.tests
     var view by remember(rc?.id) { mutableStateOf(RunView.Tests) }
+    val debug by backend.debug.state.collectAsState()
+    val hasDebug = debug.sessions.isNotEmpty() || debug.breakpoints.isNotEmpty() || debug.armed
+    // A pause brings the Debug tab forward (B28); the user can still switch away.
+    val pausedKey = debug.activeSession?.takeIf { it.paused }?.let { it.id + it.location.toString() }
+    LaunchedEffect(pausedKey) { if (pausedKey != null) view = RunView.Debug }
     val scope = rememberCoroutineScope()
     val openTest: ((String, String?) -> Unit)? = onOpenSource?.let { open ->
         { cls, method -> scope.launch { locateTest(backend, cls, method)?.let { (path, offset) -> open(path, offset) } } }
@@ -176,8 +181,9 @@ fun RunScreen(
             )
         }
         val showTests = tests != null && view == RunView.Tests
-        if (tests != null) {
-            val rerunFailed = TestOutput.rerunFailedId(rc.moduleName, tests)?.takeIf { rc.phase == RunPhase.Finished }
+        val showDebug = hasDebug && view == RunView.Debug
+        if (tests != null || hasDebug) {
+            val rerunFailed = tests?.let { TestOutput.rerunFailedId(rc.moduleName, it) }?.takeIf { rc.phase == RunPhase.Finished }
             // Rerun failed sits at the far end, and wraps under the switch on a narrow phone.
             FlowRow(
                 Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 8.dp),
@@ -185,11 +191,13 @@ fun RunScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
-                RunViewTabs(view, tests, { view = it })
+                RunViewTabs(view, tests, { view = it }, hasDebug = hasDebug)
                 if (rerunFailed != null) RerunFailedButton { backend.build.runTask(rerunFailed) }
             }
         }
-        if (showTests) {
+        if (showDebug) {
+            DebugTab(backend, Modifier.weight(1f).padding(horizontal = 14.dp))
+        } else if (showTests) {
             TestResults(
                 tests = tests!!,
                 running = rc.phase != RunPhase.Finished,
@@ -201,7 +209,7 @@ fun RunScreen(
             Transcript(split?.lines.orEmpty(), rc.phase, Modifier.weight(1f).padding(horizontal = 14.dp))
         }
         when {
-            rc.acceptsInput && !showTests -> InputBar(
+            rc.acceptsInput && !showTests && !showDebug -> InputBar(
                 onSend = { backend.build.sendRunInput(it) },
                 onEof = { backend.build.closeRunInput() },
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),

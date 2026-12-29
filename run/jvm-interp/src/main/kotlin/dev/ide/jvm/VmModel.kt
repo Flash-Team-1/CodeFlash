@@ -28,6 +28,8 @@ internal class VmClass(
     val permittedSubclasses: List<String> = emptyList(),
     /** A record's components in declaration order, name to descriptor; empty for any other class. */
     val recordComponents: List<Pair<String, String>> = emptyList(),
+    /** The class file's `SourceFile` name (`Main.kt`), for the debugger; null when absent/skipped. */
+    val sourceFile: String? = null,
 ) {
     /** The declared fields as read, for reflection. */
     val fieldNodes: List<FieldNode> = fields

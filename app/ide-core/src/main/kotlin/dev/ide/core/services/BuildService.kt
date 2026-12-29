@@ -732,6 +732,10 @@ internal class BuildService(private val ctx: EngineContext) : Disposable, BuildC
         // So a contributed Run row can run what it built: an `InterpretExecTask` in a plugin's own graph gets
         // the same VM, sandbox and I/O plumbing the built-in console run uses.
         programInterpreter = ctx.programInterpreter,
+        // A plugin's Run row debugging its inputs (B44) gets a session the Debug tab shows.
+        debugSessionFactory = { label, breakpoints ->
+            dev.ide.core.backend.DebugHub.sessionFactory(label, breakpoints)
+        },
     )
 
     /** The plugins' test runners, minus any that claim a kind the built-in runners own. */
@@ -1400,7 +1404,9 @@ internal class BuildService(private val ctx: EngineContext) : Disposable, BuildC
                 target.mainClass,
                 ctx.programInterpreter,
                 programIo = io,
-                instanceMain = target.instance
+                instanceMain = target.instance,
+                // A Debug launch armed the hub; a plain Run gets null and stays undebugged.
+                debugSession = dev.ide.core.backend.DebugHub.sessionForConsoleRun(module.name),
             ), "> Run ${target.mainClass}", onComplete = ::finalizeRunConsole
         )
     }
@@ -1980,7 +1986,8 @@ internal class BuildService(private val ctx: EngineContext) : Disposable, BuildC
      * blocks on a permission prompt.
      */
     override suspend fun runAndCapture(
-        moduleName: String, stdin: String, timeoutMs: Long
+        moduleName: String, stdin: String, timeoutMs: Long,
+        debugSession: dev.ide.build.ProgramDebugSession? = null,
     ): RunCapture {
         ctx.flushOpenDocuments()
         runCatching { ctx.ensureKotlinStdlib() }
@@ -2013,7 +2020,8 @@ internal class BuildService(private val ctx: EngineContext) : Disposable, BuildC
             target.mainClass,
             ctx.programInterpreter,
             programIo = io,
-            instanceMain = target.instance
+            instanceMain = target.instance,
+            debugSession = debugSession,
         )
 
         val diags = java.util.Collections.synchronizedList(mutableListOf<String>())

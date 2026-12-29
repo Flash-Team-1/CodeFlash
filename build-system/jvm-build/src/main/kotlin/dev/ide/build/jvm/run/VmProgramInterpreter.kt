@@ -3,6 +3,13 @@ package dev.ide.build.jvm.run
 import dev.ide.build.ControlledExit
 import dev.ide.build.InterpretRunRequest
 import dev.ide.build.ProgramInterpreter
+import dev.ide.build.DebugBreakpoint
+import dev.ide.build.DebugController
+import dev.ide.build.DebugFrame
+import dev.ide.build.DebugPause
+import dev.ide.build.DebugStepMode
+import dev.ide.build.DebugVariable
+import dev.ide.build.ProgramDebugSession
 import dev.ide.build.ProgramIo
 import dev.ide.build.engine.StreamingTextDecoder
 import dev.ide.jvm.AsmPeerFactory
@@ -14,6 +21,12 @@ import dev.ide.jvm.PeerSpec
 import dev.ide.jvm.ProgramResources
 import dev.ide.jvm.Vm
 import dev.ide.jvm.VmInterruptedException
+import dev.ide.jvm.VmBreakpoint
+import dev.ide.jvm.VmDebugFrame
+import dev.ide.jvm.VmDebugPause
+import dev.ide.jvm.VmDebugStep
+import dev.ide.jvm.VmDebugVariable
+import dev.ide.jvm.VmDebugger
 import dev.ide.jvm.VmMethodView
 import dev.ide.jvm.interpretedConstructors
 import dev.ide.jvm.interpretedMethods
@@ -84,6 +97,25 @@ class VmProgramInterpreter(
         val windows = ProgramWindows()
         val bridge = RunBridge(javaClass.classLoader, windows, request.classpath)
         val vm = Vm(source, policyFor(request), bridge, WindowTrackingPeers(peerFactory, windows), SPAWNED_STACK_BYTES)
+        // Debugging (B28/B44): attach before any class resolves, so class files keep their debug
+        // tables. The session's controller is installed for the run and cleared after it.
+        val debugSession = request.debugSession
+        if (debugSession != null) {
+            val debugger = VmDebugger(
+                debugSession.breakpoints.map { it.toVm() },
+                onPause = { pause -> debugSession.onPause(pause.toBuild()) },
+                onResume = { debugSession.onResume() },
+            )
+            vm.debugger = debugger
+            debugSession.controller = object : DebugController {
+                override fun continueExecution() = debugger.continueExecution()
+                override fun step(mode: DebugStepMode) = debugger.step(mode.toVm())
+                override fun pause() = debugger.pause()
+                override fun detach() = debugger.detach()
+                override fun setBreakpoints(breakpoints: List<DebugBreakpoint>) =
+                    debugger.setBreakpoints(breakpoints.map { it.toVm() })
+            }
+        }
         vm.programResources = classpathResources(request.classpath, jars)
         val outcome = Outcome()
         // A dedicated group so every Thread the program starts (a real host thread, created by the creating
@@ -152,6 +184,8 @@ class VmProgramInterpreter(
             jars.forEach { runCatching { it.close() } }
         }
 
+        debugSession?.controller = null
+        debugSession?.onFinished()
         val code = exitCodeFor(outcome, io)
         io.exited(code)
         code
@@ -393,3 +427,21 @@ private fun report(threadName: String, t: Throwable, io: ProgramIo) {
  *  the throwable is reported or acted on. */
 private fun surfaced(e: Throwable): Throwable =
     if (e is UndeclaredThrowableException) e.undeclaredThrowable ?: e else e
+
+
+private fun DebugBreakpoint.toVm(): VmBreakpoint = VmBreakpoint(sourceFile, line, className)
+
+private fun DebugStepMode.toVm(): VmDebugStep = when (this) {
+    DebugStepMode.OVER -> VmDebugStep.OVER
+    DebugStepMode.INTO -> VmDebugStep.INTO
+    DebugStepMode.OUT -> VmDebugStep.OUT
+}
+
+private fun VmDebugVariable.toBuild(): DebugVariable =
+    DebugVariable(name, type, display, children.map { it.toBuild() })
+
+private fun VmDebugFrame.toBuild(): DebugFrame =
+    DebugFrame(className, methodName, sourceFile, line, variables.map { it.toBuild() })
+
+private fun VmDebugPause.toBuild(): DebugPause =
+    DebugPause(threadName, reason, frames.map { it.toBuild() })

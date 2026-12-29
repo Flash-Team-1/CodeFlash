@@ -45,6 +45,16 @@ interface ForgeClient {
     /** Open pull requests for `owner/name`, newest first. */
     fun pullRequests(token: String, owner: String, name: String): List<ForgePullRequest>
 
+    /** Issues on `owner/name` in [state] (`open`, `closed`, `all`), newest activity first. Pull requests are not issues here. */
+    fun issues(token: String, owner: String, name: String, state: String = "open"): List<ForgeIssue> = emptyList()
+
+    /** One issue by number, with its body; null when the forge has no issue support. */
+    fun issue(token: String, owner: String, name: String, number: Int): ForgeIssue? = null
+
+    /** Open an issue on `owner/name`. */
+    fun createIssue(token: String, owner: String, name: String, title: String, body: String): ForgeIssue =
+        throw VcsException("Issues are not supported by this forge.")
+
     /** Open a pull request from [head] into [base] on `owner/name`. */
     fun createPullRequest(
         token: String,
@@ -87,6 +97,19 @@ data class ForgePullRequest(
     val baseBranch: String,
     val webUrl: String,
     val draft: Boolean = false,
+    val updatedMs: Long = 0L,
+)
+
+/** One issue. [body] is only filled when the issue was fetched on its own. */
+data class ForgeIssue(
+    val number: Int,
+    val title: String,
+    val author: String,
+    val state: String,
+    val webUrl: String,
+    val labels: List<String> = emptyList(),
+    val comments: Int = 0,
+    val body: String = "",
     val updatedMs: Long = 0L,
 )
 

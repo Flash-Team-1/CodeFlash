@@ -81,6 +81,9 @@ interface IdeBackend {
      *  Optional; a backend that wires no engine inherits [VcsService.Unsupported]. */
     val vcs: VcsService get() = VcsService.Unsupported
 
+    /** The debugger: breakpoints, the Debug tab state, step/continue/pause. Optional. */
+    val debug: DebugService get() = DebugService.Unsupported
+
     /** User editor customizations: the keyboard symbol bar (and, later, live-template macros + recorded macros).
      *  Optional — a backend that wires no store inherits [CustomizationService.Unsupported]. */
     val customize: CustomizationService get() = CustomizationService.Unsupported

@@ -162,6 +162,15 @@ class Vm(
     /** See [ProgramResources]; null (the default) leaves every resource lookup to the host. */
     @Volatile var programResources: ProgramResources? = null
 
+    /**
+     * The debugger for this run, attached by the host BEFORE any class is resolved: class files are
+     * then parsed WITH their debug tables (line numbers, local names) instead of skipping them, and
+     * the interpreter reports line arrivals to it. Null (the default) costs one volatile read per
+     * source-line node and nothing else. Attaching after classes resolved leaves those classes
+     * without line data, so their breakpoints never fire.
+     */
+    @Volatile var debugger: VmDebugger? = null
+
     private val classes = java.util.concurrent.ConcurrentHashMap<String, VmClass>()
     private val interpreter = Interpreter(this)
     private val reflection = InterpretedReflection(this)
@@ -331,7 +340,7 @@ class Vm(
             val bytes = source.bytesFor(name) ?: return@computeIfAbsent notInterpreted
             val cn = ClassNode()
             val t0 = System.nanoTime()
-            ClassReader(bytes).accept(cn, ClassReader.SKIP_FRAMES or ClassReader.SKIP_DEBUG)
+            ClassReader(bytes).accept(cn, if (debugger != null) ClassReader.SKIP_FRAMES else ClassReader.SKIP_FRAMES or ClassReader.SKIP_DEBUG)
             VmProfile.parseNanos.addAndGet(System.nanoTime() - t0)
             VmProfile.parseCount.incrementAndGet()
             VmProfile.parseBytes.addAndGet(bytes.size.toLong())
@@ -346,6 +355,7 @@ class Vm(
                 cn.visibleAnnotations ?: emptyList(),
                 cn.permittedSubclasses ?: emptyList(),
                 cn.recordComponents?.map { it.name to it.descriptor } ?: emptyList(),
+                cn.sourceFile,
             )
         }
         return resolved.takeIf { it !== notInterpreted }

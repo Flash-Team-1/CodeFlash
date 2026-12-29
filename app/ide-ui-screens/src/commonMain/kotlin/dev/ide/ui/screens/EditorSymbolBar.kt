@@ -74,6 +74,8 @@ import dev.ide.ui.backend.CustomizationActions
 import dev.ide.ui.backend.UiSymbolKey
 import dev.ide.ui.generated.resources.Res
 import dev.ide.ui.generated.resources.symbolbar_bookmark
+import dev.ide.ui.generated.resources.symbolbar_breakpoint
+import dev.ide.ui.generated.resources.symbolbar_multi_caret
 import dev.ide.ui.generated.resources.symbolbar_clipboard
 import dev.ide.ui.generated.resources.symbolbar_comment
 import dev.ide.ui.generated.resources.symbolbar_customize
@@ -318,6 +320,8 @@ private fun foldedLabel(action: String, fallback: String): String = when (action
     CustomizationActions.NEXT_PROBLEM -> stringResource(Res.string.symbolbar_next_problem)
     CustomizationActions.PASTE_HISTORY -> stringResource(Res.string.symbolbar_clipboard)
     CustomizationActions.TOGGLE_BOOKMARK -> stringResource(Res.string.symbolbar_bookmark)
+    CustomizationActions.MULTI_CARET -> stringResource(Res.string.symbolbar_multi_caret)
+    CustomizationActions.TOGGLE_BREAKPOINT -> stringResource(Res.string.symbolbar_breakpoint)
     else -> fallback
 }
 
@@ -329,6 +333,8 @@ private fun foldedIcon(action: String): ImageVector? = when (action) {
     CustomizationActions.NEXT_PROBLEM -> CaIcons.warning
     CustomizationActions.PASTE_HISTORY -> CaIcons.clock
     CustomizationActions.TOGGLE_BOOKMARK -> CaIcons.pin
+    CustomizationActions.MULTI_CARET -> CaIcons.multiCaret
+    CustomizationActions.TOGGLE_BREAKPOINT -> CaIcons.bug
     else -> null
 }
 

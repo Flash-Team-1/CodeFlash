@@ -5,6 +5,7 @@ import dev.ide.core.BackendContext
 import dev.ide.core.plugins.VcsPlugin
 import dev.ide.core.project.ImportableKind
 import dev.ide.platform.log.Log
+import dev.ide.ui.backend.UiForgeIssue
 import dev.ide.ui.backend.UiForgePullRequest
 import dev.ide.ui.backend.UiForgeRepo
 import dev.ide.ui.backend.UiVcsAccount
@@ -620,6 +621,54 @@ internal class VcsBackend(private val ctx: BackendContext) : VcsService {
         }
         ok(VcsMessage.PR_OPENED, pr.number)
     }
+
+    override suspend fun issues(state: String): List<UiForgeIssue> {
+        val token = activeToken() ?: return emptyList()
+        val slug = originSlug() ?: return emptyList()
+        return runCatching {
+            withContext(Dispatchers.IO) { forge.issues(token, slug.first, slug.second, state) }
+                .map { it.toUi() }
+        }.getOrElse { e ->
+            noteRefusal(e)
+            log.warn("Could not list issues", e)
+            emptyList()
+        }
+    }
+
+    override suspend fun issue(number: Int): UiForgeIssue? {
+        val token = activeToken() ?: return null
+        val slug = originSlug() ?: return null
+        return runCatching {
+            withContext(Dispatchers.IO) { forge.issue(token, slug.first, slug.second, number) }?.toUi()
+        }.getOrElse { e ->
+            noteRefusal(e)
+            log.warn("Could not read issue #$number", e)
+            null
+        }
+    }
+
+    override suspend fun createIssue(title: String, body: String): UiVcsResult = command {
+        val token = activeToken() ?: return@command failed(VcsText.of(VcsMessage.SIGN_IN_FIRST), authRequired = true)
+        val slug = originSlug() ?: throw VcsException(VcsText.of(VcsMessage.NO_GITHUB_REMOTE))
+        if (title.isBlank()) throw VcsException(VcsText.of(VcsMessage.ISSUE_TITLE_REQUIRED))
+        val issue = withContext(Dispatchers.IO) {
+            forge.createIssue(token, slug.first, slug.second, title.trim(), body)
+        }
+        ok(VcsMessage.ISSUE_OPENED, issue.number)
+    }
+
+    private fun dev.ide.vcs.ForgeIssue.toUi(): UiForgeIssue = UiForgeIssue(
+        number = number,
+        title = title,
+        author = author,
+        state = state,
+        webUrl = webUrl,
+        labels = labels,
+        comments = comments,
+        body = body,
+        updatedMs = updatedMs,
+        updatedLabel = ageLabel(updatedMs),
+    )
 
     // ---- repository access ---------------------------------------------------------------------
 

@@ -177,6 +177,15 @@ interface VcsService {
     /** Open a pull request from the current branch into [base]. */
     suspend fun createPullRequest(title: String, body: String, base: String): UiVcsResult = UNSUPPORTED
 
+    /** Issues on the repository `origin` points at, in [state] (`open`, `closed`, `all`). */
+    suspend fun issues(state: String = "open"): List<UiForgeIssue> = emptyList()
+
+    /** One issue by number, with its body. */
+    suspend fun issue(number: Int): UiForgeIssue? = null
+
+    /** Open an issue on the repository `origin` points at, with the signed-in account. */
+    suspend fun createIssue(title: String, body: String): UiVcsResult = UNSUPPORTED
+
     /**
      * The branch pull requests should target by default: the GitHub repository's default branch, else what
      * the remote's branches suggest, else null when there is nothing to go on.
@@ -424,6 +433,20 @@ data class UiForgeRepo(
     val language: String = "",
     val updatedMs: Long = 0L,
     /** Host-formatted age of the last push. */
+    val updatedLabel: String = "",
+)
+
+/** One issue on the forge. [body] is only filled when fetched on its own. */
+data class UiForgeIssue(
+    val number: Int,
+    val title: String,
+    val author: String,
+    val state: String,
+    val webUrl: String,
+    val labels: List<String> = emptyList(),
+    val comments: Int = 0,
+    val body: String = "",
+    val updatedMs: Long = 0L,
     val updatedLabel: String = "",
 )
 

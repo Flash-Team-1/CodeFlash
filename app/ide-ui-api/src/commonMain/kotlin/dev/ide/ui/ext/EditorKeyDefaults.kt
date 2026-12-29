@@ -83,6 +83,10 @@ val EDITOR_KEY_DEFAULTS: List<EditorKeyDefault> = listOf(
     EditorKeyDefault("editor.codeActionsAlternate", "Period", primary = true),
     // The keyboard's Menu key. Shift+F10 would be the Windows convention, but IntelliJ gives it to Run.
     EditorKeyDefault("editor.showContextMenu", "Menu"),
+    // Multiple carets (B11) and the debugger (B28), IntelliJ's chords where they are free here.
+    EditorKeyDefault("editor.addCaretBelow", "Down", primary = true, alt = true),
+    EditorKeyDefault("editor.toggleMultiCaret", "M", primary = true, alt = true),
+    EditorKeyDefault("editor.toggleBreakpoint", "F8", primary = true),
 )
 
 /**

@@ -518,6 +518,200 @@ fun builtinTools(ws: AgentWorkspace): List<AgentTool> = listOf(
         parameters = toolSchema { string("path", "Image file path.") },
         summary = { "view ${it.optString("path") ?: "image"}" },
     ) { args -> viewImage(ws, args.string("path")) },
+
+    // ---- Git (B41), through the IDE's own VCS services ----
+
+    tool(
+        name = "git_status",
+        description = "Show the working copy: current branch, ahead/behind its upstream, and staged, unstaged, " +
+            "and conflicted paths. Check this before committing or switching branches.",
+        parameters = toolSchema { },
+        summary = { "git status" },
+    ) { _ -> ToolExecutionResult.ok(cappedText(ws.gitStatus(), "Narrow with git_diff on one path.")) },
+
+    tool(
+        name = "git_diff",
+        description = "Unified diff of the working copy: one repository-relative path, or every changed path. " +
+            "Set staged for the index against HEAD instead of the working tree against the index.",
+        parameters = toolSchema {
+            string("path", "Repository-relative path; omit for every changed path.", required = false)
+            boolean("staged", "Diff the staged index against HEAD.", required = false)
+        },
+        summary = { "git diff ${it.optString("path") ?: ""}".trim() },
+    ) { args ->
+        ToolExecutionResult.ok(
+            cappedText(
+                ws.gitDiff(args.optString("path"), args.optBoolean("staged") ?: false),
+                "Diff one path at a time for the rest.",
+            ),
+        )
+    },
+
+    tool(
+        name = "git_commit",
+        description = "Commit with the given message. When paths are given they are staged first; without paths " +
+            "only what is already staged is committed. Never commits unstaged changes silently.",
+        parameters = toolSchema {
+            string("message", "Commit message.")
+            stringArray("paths", "Repository-relative paths to stage before committing.", required = false)
+        },
+        mutating = true,
+        summary = { "git commit \"${it.optString("message")?.take(60) ?: ""}\"" },
+    ) { args ->
+        ToolExecutionResult.ok(ws.gitCommit(args.string("message"), runCatching { args.stringList("paths") }.getOrDefault(emptyList())))
+    },
+
+    tool(
+        name = "git_branches",
+        description = "List local and remote branches, marking the current one.",
+        parameters = toolSchema { },
+        summary = { "git branches" },
+    ) { _ -> ToolExecutionResult.ok(cappedText(ws.gitBranches(), "")) },
+
+    tool(
+        name = "git_create_branch",
+        description = "Create a branch from the current HEAD and switch to it unless checkout is false.",
+        parameters = toolSchema {
+            string("name", "New branch name.")
+            boolean("checkout", "Switch to the new branch (default true).", required = false)
+        },
+        mutating = true,
+        summary = { "git branch ${it.optString("name") ?: ""}" },
+    ) { args -> ToolExecutionResult.ok(ws.gitCreateBranch(args.string("name"), args.optBoolean("checkout") ?: true)) },
+
+    tool(
+        name = "git_checkout_branch",
+        description = "Switch to an existing branch. Fails rather than overwriting uncommitted changes.",
+        parameters = toolSchema { string("name", "Branch to switch to.") },
+        mutating = true,
+        summary = { "git checkout ${it.optString("name") ?: ""}" },
+    ) { args -> ToolExecutionResult.ok(ws.gitCheckoutBranch(args.string("name"))) },
+
+    // ---- GitHub (B41), through the IDE's existing sign-in. Never ask the user for a token. ----
+
+    tool(
+        name = "github_issues",
+        description = "List issues on the origin GitHub repository using the IDE's existing sign-in. " +
+            "If nobody is signed in, say the user must sign in from the Git/GitHub panel; never ask for a token.",
+        parameters = toolSchema {
+            string("state", "open, closed, or all (default open).", required = false, enum = listOf("open", "closed", "all"))
+        },
+        summary = { "GitHub issues" },
+    ) { args -> ToolExecutionResult.ok(cappedText(ws.githubIssues(args.optString("state") ?: "open"), "")) },
+
+    tool(
+        name = "github_issue",
+        description = "Read one GitHub issue, including its body, using the IDE's existing sign-in.",
+        parameters = toolSchema { integer("number", "Issue number.") },
+        summary = { "GitHub issue #${it.optInt("number") ?: ""}" },
+    ) { args -> ToolExecutionResult.ok(cappedText(ws.githubIssue(args.int("number")), "")) },
+
+    tool(
+        name = "github_create_issue",
+        description = "Open a GitHub issue on the origin repository using the IDE's existing sign-in. " +
+            "This is visible to other people; write the title and body as the user would.",
+        parameters = toolSchema {
+            string("title", "Issue title.")
+            string("body", "Issue body (Markdown).", required = false)
+        },
+        mutating = true,
+        summary = { "open GitHub issue \"${it.optString("title")?.take(60) ?: ""}\"" },
+    ) { args -> ToolExecutionResult.ok(ws.githubCreateIssue(args.string("title"), args.optString("body") ?: "")) },
+
+    tool(
+        name = "github_pull_requests",
+        description = "List open pull requests on the origin GitHub repository using the IDE's existing sign-in.",
+        parameters = toolSchema { },
+        summary = { "GitHub pull requests" },
+    ) { _ -> ToolExecutionResult.ok(cappedText(ws.githubPullRequests(), "")) },
+
+    tool(
+        name = "github_create_pull_request",
+        description = "Open a pull request from the current branch into base (the repository default branch when " +
+            "omitted), using the IDE's existing sign-in. Push the branch first if it has no upstream.",
+        parameters = toolSchema {
+            string("title", "Pull request title.")
+            string("body", "Pull request body (Markdown).", required = false)
+            string("base", "Base branch; omit for the default branch.", required = false)
+        },
+        mutating = true,
+        summary = { "open pull request \"${it.optString("title")?.take(60) ?: ""}\"" },
+    ) { args ->
+        ToolExecutionResult.ok(
+            ws.githubCreatePullRequest(args.string("title"), args.optString("body") ?: "", args.optString("base")),
+        )
+    },
+
+    // ---- Debugger (B41, on B28) ----
+
+    tool(
+        name = "debug_run",
+        description = "Run a module's console program under the debugger with breakpoints set, and wait until it " +
+            "pauses or finishes. Breakpoints are \"path:line\" with a 1-based line, e.g. " +
+            "\"src/main/java/Main.java:12\". A pause reports the location, call stack, and every variable " +
+            "(nested); drive it afterwards with debug_step / debug_continue / debug_inspect. Prefer this over " +
+            "adding print statements when a value mid-run is the question.",
+        parameters = toolSchema {
+            string("module", "Module whose main runs; omit for the project's console module.", required = false)
+            stringArray("breakpoints", "Breakpoints as path:line (1-based).", required = false)
+            string("stdin", "Standard input for the program.", required = false)
+        },
+        mutating = true,
+        summary = { "debug run ${it.optString("module") ?: ""}".trim() },
+    ) { args ->
+        ToolExecutionResult.ok(
+            cappedText(
+                ws.debugRun(
+                    args.optString("module"),
+                    runCatching { args.stringList("breakpoints") }.getOrDefault(emptyList()),
+                    args.optString("stdin") ?: "",
+                ),
+                "",
+            ),
+        )
+    },
+
+    tool(
+        name = "debug_step",
+        description = "Step the paused program: over (next line in this frame), into (enter the call on this " +
+            "line), or out (run to the caller). Waits for the next pause or the finish and reports it.",
+        parameters = toolSchema {
+            string("mode", "over, into, or out.", enum = listOf("over", "into", "out"))
+        },
+        mutating = true,
+        summary = { "debug step ${it.optString("mode") ?: ""}" },
+    ) { args -> ToolExecutionResult.ok(cappedText(ws.debugControl("step_" + args.string("mode")), "")) },
+
+    tool(
+        name = "debug_continue",
+        description = "Resume the paused program until the next breakpoint or the finish, and report which.",
+        parameters = toolSchema { },
+        mutating = true,
+        summary = { "debug continue" },
+    ) { _ -> ToolExecutionResult.ok(cappedText(ws.debugControl("continue"), "")) },
+
+    tool(
+        name = "debug_pause",
+        description = "Ask the running debug session to pause at the next source line it reaches.",
+        parameters = toolSchema { },
+        mutating = true,
+        summary = { "debug pause" },
+    ) { _ -> ToolExecutionResult.ok(cappedText(ws.debugControl("pause"), "")) },
+
+    tool(
+        name = "debug_inspect",
+        description = "Report the debug session's current location, call stack, and variables without moving it.",
+        parameters = toolSchema { },
+        summary = { "debug inspect" },
+    ) { _ -> ToolExecutionResult.ok(cappedText(ws.debugControl("inspect"), "")) },
+
+    tool(
+        name = "debug_detach",
+        description = "Detach the debugger; the program keeps running to its finish and its output is reported.",
+        parameters = toolSchema { },
+        mutating = true,
+        summary = { "debug detach" },
+    ) { _ -> ToolExecutionResult.ok(cappedText(ws.debugControl("detach"), "")) },
 )
 
 /** `todo_write` takes an array of objects, which [toolSchema] cannot express, so its schema is spelled out. */

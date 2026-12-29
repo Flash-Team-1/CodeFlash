@@ -54,6 +54,160 @@ class EditorSession(
         private set
     var selection by mutableStateOf(initialSelection.coercedIn(initialText.length))
         private set
+
+    /**
+     * The additional carets/selections of a multiple-caret edit (B11), beside the primary [selection].
+     * The primary stays the one every existing surface (IME, completion, plugin handles) reads; typing,
+     * backspace and forward-delete apply at the primary AND each of these as one undo step. A plain
+     * caret move, a wholesale reload, or Escape collapses back to the primary alone. Ranges never
+     * overlap each other or the primary: adding one that does merges them.
+     */
+    var secondarySelections by mutableStateOf<List<TextRange>>(emptyList())
+        private set
+
+    /** Touch mode: while on, a tap ADDS a caret instead of moving the primary (toggled from the
+     *  editor command / symbol bar; Escape or toggling off leaves the carets in place). */
+    var multiCaretTapMode by mutableStateOf(false)
+        private set
+
+    /** Every caret/selection, primary first. */
+    val allSelections: List<TextRange> get() = listOf(selection) + secondarySelections
+
+    val hasMultipleCarets: Boolean get() = secondarySelections.isNotEmpty()
+
+    // While a multiple-caret op (or undo restoring one) is applying, the central selection/edit
+    // funnels must not collapse or shift the secondaries: the op computes their final ranges itself.
+    private var keepSecondary = false
+
+    fun setMultiCaretTapMode(on: Boolean) { multiCaretTapMode = on }
+
+    /** Add a caret/selection at [range], merging with any it overlaps. The primary does not move
+     *  unless the new range merges into it. Returns false when it added nothing (already there). */
+    fun addCaret(range: TextRange): Boolean {
+        var merged = TextRange(min(range.min, range.max), max(range.min, range.max)).coercedIn(doc.length)
+        val rest = ArrayList<TextRange>()
+        var changed = true
+        for (r in secondarySelections) {
+            if (rangesTouch(merged, r)) merged = TextRange(min(merged.min, r.min), max(merged.max, r.max))
+            else rest += r
+        }
+        if (rangesTouch(merged, selection)) {
+            if (merged == selection && rest.size == secondarySelections.size) changed = false
+            keepSecondary = true
+            try { updateSelectionAndComposing(merged, null) } finally { keepSecondary = false }
+            secondarySelections = rest
+        } else {
+            if (secondarySelections.any { it == merged }) changed = false
+            secondarySelections = (rest + merged).sortedBy { it.min }
+        }
+        if (changed) { editCount++; notifyIme(); fireChange(SessionChange.Selection) }
+        return changed
+    }
+
+    fun addCaretAt(offset: Int): Boolean = addCaret(TextRange(offset.coerceIn(0, doc.length)))
+
+    /** Tap-mode tap: add a caret at [offset], or remove the secondary caret already exactly there. */
+    fun toggleCaretAt(offset: Int): Boolean {
+        val at = offset.coerceIn(0, doc.length)
+        val existing = secondarySelections.firstOrNull { it.collapsed && it.start == at }
+        if (existing != null) {
+            secondarySelections = secondarySelections - existing
+            editCount++; notifyIme(); fireChange(SessionChange.Selection)
+            return true
+        }
+        return addCaretAt(at)
+    }
+
+    /** Escape: drop every secondary caret and leave tap mode. False when there was nothing to drop. */
+    fun collapseToPrimaryCaret(): Boolean {
+        if (secondarySelections.isEmpty() && !multiCaretTapMode) return false
+        secondarySelections = emptyList()
+        multiCaretTapMode = false
+        editCount++; notifyIme(); fireChange(SessionChange.Selection)
+        return true
+    }
+
+    /**
+     * Column (rectangular) selection between ([anchorLine], [anchorCol]) and ([focusLine],
+     * [focusCol]): one selection per line over the same column span, the anchor line's segment as
+     * the primary. Columns are character columns clamped to each line's length, so a short line
+     * contributes a caret at its end rather than virtual space past it.
+     */
+    fun setColumnSelection(anchorLine: Int, anchorCol: Int, focusLine: Int, focusCol: Int) {
+        val aLine = anchorLine.coerceIn(0, doc.lineCount - 1)
+        val fLine = focusLine.coerceIn(0, doc.lineCount - 1)
+        val c0 = min(anchorCol, focusCol).coerceAtLeast(0)
+        val c1 = max(anchorCol, focusCol).coerceAtLeast(0)
+        fun segment(line: Int): TextRange {
+            val start = doc.lineStart(line)
+            val len = doc.lineLength(line)
+            return TextRange(start + c0.coerceAtMost(len), start + c1.coerceAtMost(len))
+        }
+        val segments = (min(aLine, fLine)..max(aLine, fLine)).map(::segment)
+        keepSecondary = true
+        try { updateSelectionAndComposing(segment(aLine), null) } finally { keepSecondary = false }
+        secondarySelections = segments.filter { it != segment(aLine) }
+        editCount++; notifyIme(); fireChange(SessionChange.Selection)
+    }
+
+    private fun rangesTouch(a: TextRange, b: TextRange): Boolean =
+        a.min <= b.max && b.min <= a.max && !(a.collapsed && b.collapsed && a.start != b.start) &&
+            // Two collapsed carets at one point are one caret; a caret at a selection's edge merges.
+            (a.min < b.max || b.min < a.max || a.start == b.start || a.collapsed || b.collapsed)
+
+    /**
+     * Apply one edit per caret as a single undo step. [editFor] maps a caret (original coordinates)
+     * to `(start, end, inserted)` or null for no change at that caret; overlapping edits are merged
+     * by keeping the widest span. Edits apply bottom-up so original offsets stay valid, and each
+     * caret lands at the end of its inserted text.
+     */
+    private fun multiCaretEdit(editFor: (TextRange) -> Triple<Int, Int, String>?) {
+        if (!editable) return
+        val carets = allSelections
+        val planned = carets.mapNotNull { caret ->
+            editFor(caret)?.let { (start, end, text) ->
+                val s0 = start.coerceIn(0, doc.length); val e0 = end.coerceIn(s0, doc.length)
+                if (s0 == e0 && text.isEmpty()) null else PlannedCaretEdit(caret === selection || caret == selection && carets.indexOf(caret) == 0, s0, e0, text)
+            }
+        }
+        if (planned.isEmpty()) return
+        // Merge overlapping spans (two carets deleting into each other): widest span, first text.
+        val sorted = planned.sortedBy { it.start }
+        val merged = ArrayList<PlannedCaretEdit>()
+        for (e in sorted) {
+            val last = merged.lastOrNull()
+            if (last != null && e.start < last.end) {
+                last.end = max(last.end, e.end)
+                last.primary = last.primary || e.primary
+            } else merged += e
+        }
+        beginBatch()
+        keepSecondary = true
+        try {
+            for (e in merged.sortedByDescending { it.start }) {
+                replaceRange(e.start, e.end, e.text, TextRange(e.start + e.text.length))
+            }
+            // Bottom-up application leaves every computed landing offset valid in the final text
+            // only after shifting by the edits above it; recompute in document order.
+            var shift = 0
+            val landed = merged.map { e ->
+                val at = e.start + shift + e.text.length
+                shift += e.text.length - (e.end - e.start)
+                e.primary to TextRange(at.coerceIn(0, doc.length))
+            }
+            val primaryAt = landed.firstOrNull { it.first }?.second ?: landed.first().second
+            updateSelectionAndComposing(primaryAt, null)
+            secondarySelections = landed.filter { it.second != primaryAt }.map { it.second }
+                .distinct().sortedBy { it.min }
+        } finally {
+            keepSecondary = false
+            endBatch()
+        }
+        resyncIme(force = true)
+    }
+
+    private class PlannedCaretEdit(var primary: Boolean, val start: Int, var end: Int, val text: String)
+
     /** The IME composition region, drawn underlined; null when not composing. */
     var composing by mutableStateOf<TextRange?>(null)
         private set
@@ -459,6 +613,11 @@ class EditorSession(
         if (parkedSelections.isNotEmpty()) {
             for (e in parkedSelections.entries) e.setValue(shiftRange(e.value, edit).coercedIn(doc.length))
         }
+        if (!keepSecondary && secondarySelections.isNotEmpty()) {
+            secondarySelections = secondarySelections.map { shiftRange(it, edit).coercedIn(doc.length) }
+                .filter { !rangesTouch(it, selection) }
+                .distinct().sortedBy { it.min }
+        }
         notifyImeText(edit)
         // Last, once this edit's own bookkeeping and the keyboard are done with it: a listener may edit in
         // response, and its edit has to start from a buffer this one has finished with.
@@ -567,9 +726,13 @@ class EditorSession(
     private fun updateSelectionAndComposing(sel: TextRange, comp: TextRange?) {
         val ns = sel.coercedIn(doc.length)
         val nc = comp?.coercedIn(doc.length)?.takeIf { it.min < it.max }
-        if (ns == selection && nc == composing) return
+        if (ns == selection && nc == composing) {
+            if (!keepSecondary && secondarySelections.isNotEmpty()) secondarySelections = emptyList()
+            return
+        }
         batchImeSpaceDeleteOffset = -1 // a caret/composition move breaks the swap-op adjacency
         val moved = ns != selection
+        if (!keepSecondary && secondarySelections.isNotEmpty()) secondarySelections = emptyList()
         selection = ns
         composing = nc
         if (typedPairs.isNotEmpty()) pruneTypedPairs()
@@ -640,7 +803,7 @@ class EditorSession(
     /** IME batch edits (and multi-edit completion accepts): one IME push for the whole group, and ONE undo step. */
     fun beginBatch() {
         if (batchDepth == 0 && !applyingUndo) {
-            currentGroup = UndoStep(ArrayList(), selection, selection)
+            currentGroup = UndoStep(ArrayList(), selection, selection, secondarySelections, secondarySelections)
             coalesceTyping = false
         }
         if (batchDepth == 0) {
@@ -659,6 +822,7 @@ class EditorSession(
             currentGroup = null
             if (g != null && g.edits.isNotEmpty()) {
                 g.selAfter = selection
+                g.secondaryAfter = secondarySelections
                 redoStack.clear()
                 undoStack.addLast(g)
                 trimUndo()
@@ -702,7 +866,7 @@ class EditorSession(
         redoStack.clear()
         val top = undoStack.lastOrNull()
         if (!(coalesceTyping && top != null && tryCoalesce(top, start, removed, inserted))) {
-            undoStack.addLast(UndoStep(arrayListOf(UndoEdit(start, removed, inserted)), selBefore, selection))
+            undoStack.addLast(UndoStep(arrayListOf(UndoEdit(start, removed, inserted)), selBefore, selection, secondarySelections, secondarySelections))
             trimUndo()
         }
         coalesceTyping = isCoalescable(removed, inserted)
@@ -716,12 +880,14 @@ class EditorSession(
         if (removed.isEmpty() && inserted.length == 1 && ed.removed.isEmpty() && start == ed.start + ed.inserted.length) {
             ed.inserted += inserted // typing one more char right after the run
             top.selAfter = selection
+            top.secondaryAfter = secondarySelections
             return true
         }
         if (inserted.isEmpty() && removed.length == 1 && ed.inserted.isEmpty() && start + removed.length == ed.start) {
             ed.start = start // backspacing one more char right before the run
             ed.removed = removed + ed.removed
             top.selAfter = selection
+            top.secondaryAfter = secondarySelections
             return true
         }
         return false
@@ -758,6 +924,7 @@ class EditorSession(
     private fun replayStep(step: UndoStep, undoing: Boolean) {
         dropRefillableOverlaysFor(step.edits.size)
         applyingUndo = true
+        keepSecondary = true
         beginBatch() // coalesces the IME push; records nothing while applyingUndo is set
         composing = null
         if (undoing) {
@@ -767,13 +934,16 @@ class EditorSession(
                 replaceRange(ed.start, ed.start + ed.inserted.length, ed.removed, TextRange(ed.start + ed.removed.length))
             }
             updateSelectionAndComposing(step.selBefore.coercedIn(doc.length), null)
+            secondarySelections = step.secondaryBefore.map { it.coercedIn(doc.length) }
         } else {
             for (ed in step.edits) {
                 replaceRange(ed.start, ed.start + ed.removed.length, ed.inserted, TextRange(ed.start + ed.inserted.length))
             }
             updateSelectionAndComposing(step.selAfter.coercedIn(doc.length), null)
+            secondarySelections = step.secondaryAfter.map { it.coercedIn(doc.length) }
         }
         endBatch()
+        keepSecondary = false
         applyingUndo = false
     }
 
@@ -821,6 +991,8 @@ class EditorSession(
         for (i in 0 until doc.lineCount) m = max(m, doc.lineLength(i))
         maxLineChars = m
         this.selection = selection.coercedIn(doc.length)
+        secondarySelections = emptyList()
+        multiCaretTapMode = false
         composing = null
         diagnostics = emptyList() // a wholesale replace invalidates the old anchors; re-analysis will refill
         semanticTokens = emptyList()
@@ -1078,6 +1250,12 @@ class EditorSession(
 
     /** Type [text] at the selection. Single chars get the smart-edit rules (auto-close, skip-over…). */
     fun commitText(text: String) {
+        if (secondarySelections.isNotEmpty()) {
+            // Multiple carets: the same text replaces every caret's selection. Smart single-caret
+            // rules (auto-close, skip-over) do not apply per caret; the inserted text is literal.
+            multiCaretEdit { caret -> Triple(caret.min, caret.max, text) }
+            return
+        }
         if (text.length == 1) {
             val selMin = selection.min
             val selMax = selection.max
@@ -1132,6 +1310,11 @@ class EditorSession(
         private set
 
     fun pasteText(text: String) {
+        if (secondarySelections.isNotEmpty()) {
+            multiCaretEdit { caret -> Triple(caret.min, caret.max, text) }
+            pasteCount++
+            return
+        }
         val s = selection.min
         val pasted = smartPasteText(doc.chars, s, text)
         replaceRange(s, selection.max, pasted, TextRange(s + pasted.length))
@@ -1228,6 +1411,17 @@ class EditorSession(
     }
 
     fun backspace(word: Boolean = false) {
+        if (secondarySelections.isNotEmpty()) {
+            multiCaretEdit { caret ->
+                when {
+                    !caret.collapsed -> Triple(caret.min, caret.max, "")
+                    word -> Triple(wordBoundaryLeft(doc.chars, caret.start), caret.start, "")
+                    caret.start > 0 -> Triple(prevCharBoundary(doc.chars, caret.start), caret.start, "")
+                    else -> null
+                }
+            }
+            return
+        }
         if (word && selection.collapsed) {
             val s = wordBoundaryLeft(doc.chars, selection.start)
             if (s < selection.start) {
@@ -1249,6 +1443,17 @@ class EditorSession(
     }
 
     fun deleteForward(word: Boolean = false) {
+        if (secondarySelections.isNotEmpty()) {
+            multiCaretEdit { caret ->
+                when {
+                    !caret.collapsed -> Triple(caret.min, caret.max, "")
+                    word -> Triple(caret.start, wordBoundaryRight(doc.chars, caret.start), "")
+                    caret.start < doc.length -> Triple(caret.start, nextCharBoundary(doc.chars, caret.start), "")
+                    else -> null
+                }
+            }
+            return
+        }
         if (!selection.collapsed) {
             replaceRange(selection.min, selection.max, "", TextRange(selection.min))
             resyncIme()
@@ -1691,6 +1896,10 @@ class EditorSession(
     // ---- IME bridge (called by the platform InputConnection) ----
 
     fun imeCommitText(text: String, newCursorPosition: Int) {
+        if (secondarySelections.isNotEmpty() && composing == null && text != "\n") {
+            commitText(text)
+            return
+        }
         // A bare newline commit (Enter on the soft keyboard, or an editor action) runs the editor's smart-Enter —
         // the same path the hardware Enter key takes — rather than pasting "\n" over the composing region (which
         // would drop the just-composed word). [commitText] clears any composition as it splices.
@@ -1784,6 +1993,10 @@ class EditorSession(
     }
 
     fun imeDeleteSurrounding(before: Int, after: Int) {
+        if (secondarySelections.isNotEmpty() && composing == null) {
+            if (before > 0) backspace() else if (after > 0) deleteForward()
+            return
+        }
         // the Gboard backspace fast path — and the one place pair-aware delete applies
         if (before == 1 && after == 0 && composing == null && selection.collapsed) {
             val p = selection.start
@@ -1913,7 +2126,13 @@ class EditorSession(
 private class UndoEdit(var start: Int, var removed: String, var inserted: String)
 
 /** One undo unit: its edits in application order, plus the selection to restore before ([selBefore]) and after. */
-private class UndoStep(val edits: MutableList<UndoEdit>, val selBefore: TextRange, var selAfter: TextRange)
+private class UndoStep(
+    val edits: MutableList<UndoEdit>,
+    val selBefore: TextRange,
+    var selAfter: TextRange,
+    val secondaryBefore: List<TextRange> = emptyList(),
+    var secondaryAfter: List<TextRange> = emptyList(),
+)
 
 private fun TextRange.coercedIn(length: Int): TextRange =
     TextRange(start.coerceIn(0, length), end.coerceIn(0, length))

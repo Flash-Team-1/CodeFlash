@@ -219,6 +219,92 @@ internal class AgentBackend(private val ctx: BackendContext) : AgentService {
     override fun answerQuestion(id: Int, answers: List<List<String>>?) {
         if (_questionRequest.value?.id == id) pendingQuestion?.complete(answers)
     }
+    // --- delegate_task: helper sub-agents for search / side investigations (B41) ---
+
+    /** Tools a helper may use: read-only investigation, no writes, no delegation of its own. */
+    private val helperToolNames = setOf(
+        "read_file", "list_dir", "search_text", "find_symbol", "get_diagnostics", "project_overview",
+        "go_to_definition", "find_references", "project_diagnostics", "list_quick_fixes", "list_tasks",
+        "search_dependency", "read_memory", "web_fetch",
+        "git_status", "git_diff", "git_branches", "github_issues", "github_issue",
+        "github_pull_requests", "debug_inspect", "view_image",
+    )
+
+    private val delegateTool = object : AgentTool {
+        override val spec = ToolSpec(
+            name = "delegate_task",
+            description = "Delegate a focused search or side investigation to a helper agent and get back a " +
+                "summary. Use it for broad questions (\"where is X handled, and what calls it?\", \"which files " +
+                "would a change to Y touch?\") so the raw searching stays out of this conversation. The helper " +
+                "is read-only: it cannot edit, commit, run, or delegate further. Verify its summary before " +
+                "acting on it, and do the actual work yourself.",
+            parameters = toolSchema {
+                string("task", "The focused question or investigation, self-contained.")
+                string("context", "Relevant background the helper needs (paths, names, what you already know).", required = false)
+            },
+        )
+        override fun summarize(args: ToolArgs): String =
+            "delegate: " + (args.optString("task")?.take(70) ?: "side task")
+
+        override suspend fun execute(args: ToolArgs): ToolExecutionResult {
+            val task = args.string("task")
+            val context = args.optString("context")?.takeIf { it.isNotBlank() }
+            val cfg = resolveConfig()
+            val provider = registry.provider(cfg.clientProviderId)
+                ?: return ToolExecutionResult.error("No AI provider is configured for a helper agent.")
+            if (!cfg.ready) return ToolExecutionResult.error("The agent is not configured; a helper cannot run.")
+            val model = cfg.model.ifBlank { provider.defaultModel }
+            val client = KeyFailoverClient(keyPoolFor(cfg, model)) { key ->
+                provider.client(ProviderConfig(key, cfg.baseUrl, cfg.caCertificatePem))
+            }
+            val helperTools = SimpleToolRegistry(
+                builtinTools(workspace).filter { it.spec.name in helperToolNames && !it.mutating },
+            )
+            val denyWrites = object : AgentPermissionGate {
+                override val mode: PermissionMode get() = PermissionMode.PLAN_ONLY
+                override suspend fun authorize(request: WriteRequest): Boolean = false
+            }
+            val helper = AgentLoop(
+                client, model, helperTools, denyWrites,
+                systemPrompt = {
+                    "You are a read-only helper agent inside an IDE. Investigate the task with your tools " +
+                        "and finish with a concise summary: the answer first, then the evidence as " +
+                        "file paths with line numbers. You cannot edit files, run programs, or delegate; " +
+                        "do not claim you changed anything. If you could not determine something, say so plainly."
+                },
+                sessionContext = { projectContext() },
+                maxTokens = prefInt("maxTokens") ?: DEFAULT_MAX_TOKENS,
+                maxIterations = 10,
+                thinkingBudget = prefInt("thinkingBudget"),
+                webSearch = prefBool("webSearch", default = true),
+                pacer = pacerFor(cfg, model),
+            )
+            val summary = StringBuilder()
+            val toolCalls = ArrayList<String>()
+            var failure: String? = null
+            helper.send(
+                if (context == null) task else "$task\n\nContext from the main agent:\n$context",
+                AgentEventSink { event ->
+                    when (event) {
+                        is AgentEvent.AssistantTextDelta -> summary.append(event.text)
+                        is AgentEvent.ToolCallStarted -> toolCalls += event.name
+                        is AgentEvent.Error -> failure = event.message
+                        else -> Unit
+                    }
+                },
+            )
+            val text = summary.toString().trim()
+            if (text.isEmpty()) {
+                return ToolExecutionResult.error(
+                    "The helper produced no summary" + (failure?.let { ": $it" } ?: "."),
+                )
+            }
+            val calls = if (toolCalls.isEmpty()) "" else
+                "\n\n(Helper used: ${toolCalls.groupingBy { it }.eachCount().entries.joinToString(", ") { "${it.key} x${it.value}" }}. Verify before acting.)"
+            return ToolExecutionResult.ok(text.take(30_000) + calls)
+        }
+    }
+
 
     /** The MCP server's tools write straight to the workspace: an external client's edits are not a chat turn,
      *  and recording them into one would let that turn's Undo revert someone else's work. */
@@ -230,7 +316,7 @@ internal class AgentBackend(private val ctx: BackendContext) : AgentService {
     private val agentConnections = AgentConnections(ctx, scope)
 
     // ask_user is the chat's alone: an MCP client has no card to answer it with.
-    private val builtinChatTools: List<AgentTool> = builtinTools(checkpoints) + ftpControlTool + moduleTools + askUser
+    private val builtinChatTools: List<AgentTool> = builtinTools(checkpoints) + ftpControlTool + moduleTools + askUser + delegateTool
 
     /**
      * The chat's tools: the built-ins, then whatever the connected MCP servers and installed skills add. Read on

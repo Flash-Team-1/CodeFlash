@@ -3,6 +3,7 @@ package dev.ide.vcs.impl
 import dev.ide.vcs.DeviceAuthPoll
 import dev.ide.vcs.DeviceAuthorization
 import dev.ide.vcs.ForgeClient
+import dev.ide.vcs.ForgeIssue
 import dev.ide.vcs.ForgePullRequest
 import dev.ide.vcs.ForgeRepo
 import dev.ide.vcs.VcsAccount
@@ -185,6 +186,39 @@ class GitHubClient(
         return json.toPullRequest()
     }
 
+    // ---- issues --------------------------------------------------------------------------------
+
+    override fun issues(token: String, owner: String, name: String, state: String): List<ForgeIssue> {
+        val safeState = state.takeIf { it in setOf("open", "closed", "all") } ?: "open"
+        val json = getForJson(
+            "$apiBase/repos/$owner/$name/issues?state=$safeState&sort=updated&direction=desc&per_page=50",
+            token,
+        )
+        val items = json as? JsonArray ?: return emptyList()
+        // GitHub's issues endpoint also returns pull requests; they carry a `pull_request` key.
+        return items.filterIsInstance<JsonObject>()
+            .filter { it["pull_request"] == null }
+            .map { it.toIssue() }
+    }
+
+    override fun issue(token: String, owner: String, name: String, number: Int): ForgeIssue? {
+        val json = getForJson("$apiBase/repos/$owner/$name/issues/$number", token) as? JsonObject ?: return null
+        if (json["pull_request"] != null) return null
+        return json.takeIf { it.int("number") != null }?.toIssue()
+    }
+
+    override fun createIssue(token: String, owner: String, name: String, title: String, body: String): ForgeIssue {
+        val payload = buildString {
+            append("{")
+            append("\"title\":").append(quote(title))
+            append(",\"body\":").append(quote(body))
+            append("}")
+        }
+        val json = postForJson("$apiBase/repos/$owner/$name/issues", payload.toRequestBody(JSON_MEDIA), token)
+        json.errorMessage()?.let { throw VcsException(it) }
+        return json.toIssue()
+    }
+
     // ---- wire ----------------------------------------------------------------------------------
 
     private fun getForJson(url: String, token: String?): JsonElement {
@@ -279,6 +313,19 @@ class GitHubClient(
         baseBranch = (this["base"] as? JsonObject)?.str("ref").orEmpty(),
         webUrl = str("html_url").orEmpty(),
         draft = bool("draft") ?: false,
+        updatedMs = timestamp(str("updated_at")),
+    )
+
+    private fun JsonObject.toIssue(): ForgeIssue = ForgeIssue(
+        number = int("number") ?: 0,
+        title = str("title").orEmpty(),
+        author = (this["user"] as? JsonObject)?.str("login").orEmpty(),
+        state = str("state") ?: "open",
+        webUrl = str("html_url").orEmpty(),
+        labels = (this["labels"] as? JsonArray).orEmpty()
+            .filterIsInstance<JsonObject>().mapNotNull { it.str("name") },
+        comments = int("comments") ?: 0,
+        body = str("body").orEmpty(),
         updatedMs = timestamp(str("updated_at")),
     )
 
