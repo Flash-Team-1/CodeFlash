@@ -208,6 +208,43 @@ import dev.ide.ui.generated.resources.team_unavailable
 import dev.ide.ui.generated.resources.team_unsuspend
 import dev.ide.ui.generated.resources.team_username
 import dev.ide.ui.generated.resources.team_verified_badge
+import dev.ide.ui.backend.UiTeamShareProgress
+import dev.ide.ui.generated.resources.team_activity_attachment
+import dev.ide.ui.generated.resources.team_activity_attachment_delete
+import dev.ide.ui.generated.resources.team_activity_comment
+import dev.ide.ui.generated.resources.team_activity_comment_plain
+import dev.ide.ui.generated.resources.team_activity_discussion
+import dev.ide.ui.generated.resources.team_activity_discussion_delete
+import dev.ide.ui.generated.resources.team_activity_file_create
+import dev.ide.ui.generated.resources.team_activity_file_create_plain
+import dev.ide.ui.generated.resources.team_activity_file_delete
+import dev.ide.ui.generated.resources.team_activity_file_delete_plain
+import dev.ide.ui.generated.resources.team_activity_file_rename
+import dev.ide.ui.generated.resources.team_activity_file_rename_plain
+import dev.ide.ui.generated.resources.team_activity_generic
+import dev.ide.ui.generated.resources.team_activity_invite_link
+import dev.ide.ui.generated.resources.team_activity_invite_link_plain
+import dev.ide.ui.generated.resources.team_activity_invited
+import dev.ide.ui.generated.resources.team_activity_invited_plain
+import dev.ide.ui.generated.resources.team_activity_member_joined
+import dev.ide.ui.generated.resources.team_activity_member_kick
+import dev.ide.ui.generated.resources.team_activity_member_label
+import dev.ide.ui.generated.resources.team_activity_member_left
+import dev.ide.ui.generated.resources.team_activity_member_role
+import dev.ide.ui.generated.resources.team_activity_member_suspend
+import dev.ide.ui.generated.resources.team_activity_member_transfer
+import dev.ide.ui.generated.resources.team_activity_member_unsuspend
+import dev.ide.ui.generated.resources.team_activity_project_shared
+import dev.ide.ui.generated.resources.team_activity_project_shared_plain
+import dev.ide.ui.generated.resources.team_activity_team_created
+import dev.ide.ui.generated.resources.team_activity_team_updated
+import dev.ide.ui.generated.resources.team_created_on
+import dev.ide.ui.generated.resources.team_default_role
+import dev.ide.ui.generated.resources.team_default_role_note
+import dev.ide.ui.generated.resources.team_description_hint
+import dev.ide.ui.generated.resources.team_pending_invites
+import dev.ide.ui.generated.resources.team_share_collecting
+import dev.ide.ui.generated.resources.team_share_progress_files
 import dev.ide.ui.icons.CaSymbols
 import dev.ide.ui.markdown.Markdown
 import dev.ide.ui.platform.PlatformBackHandler
@@ -433,10 +470,18 @@ fun TeamCollaborationScreen(
             title = stringResource(Res.string.team_create),
             initialName = "",
             initialPhoto = "",
+            initialDescription = "",
+            initialDefaultRole = "editor",
             onDismiss = { creating = false },
-            onSave = { name, photo ->
+            onSave = { name, photo, description, defaultRole ->
                 creating = false
-                act { backend.team.createTeam(name, photo.ifBlank { null }).error }
+                act {
+                    backend.team.createTeam(
+                        name, photo.ifBlank { null },
+                        description.ifBlank { null },
+                        defaultRole.takeIf { it != "editor" },
+                    ).error
+                }
             },
         )
     }
@@ -524,7 +569,7 @@ private fun TeamDetail(
     var detailLoaded by remember(team.id) { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
     var inviteUsername by remember { mutableStateOf("") }
-    var inviteRole by remember { mutableStateOf("editor") }
+    var inviteRole by remember(team.id, team.defaultRole) { mutableStateOf(team.defaultRole) }
     var maxUses by remember { mutableStateOf("1") }
     var expiresHours by remember { mutableStateOf("168") }
     var inviteLink by remember { mutableStateOf<String?>(null) }
@@ -732,26 +777,48 @@ private fun TeamDetail(
         if (canEdit) {
             item(key = "share") {
                 var sharing by remember { mutableStateOf(false) }
+                var shareProgress by remember { mutableStateOf<UiTeamShareProgress?>(null) }
                 val sharedText = stringResource(Res.string.team_shared)
-                TeamPill(
-                    label = stringResource(
-                        if (sharing) Res.string.team_sharing else Res.string.team_share_current,
-                    ),
-                    glyph = CaSymbols.share,
-                    fill = MaterialTheme.colorScheme.secondary,
-                    content = MaterialTheme.colorScheme.onSecondary,
-                    onClick = {
-                        if (!sharing) {
-                            sharing = true
-                            act {
-                                val error = backend.team.shareCurrentProject(team.id)
-                                sharing = false
-                                error ?: sharedText
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TeamPill(
+                        label = when {
+                            !sharing -> stringResource(Res.string.team_share_current)
+                            shareProgress == null || shareProgress?.phase == "collecting" ->
+                                stringResource(Res.string.team_share_collecting)
+                            else -> stringResource(
+                                Res.string.team_share_progress_files,
+                                shareProgress?.filesDone ?: 0, shareProgress?.totalFiles ?: 0,
+                            )
+                        },
+                        glyph = CaSymbols.share,
+                        fill = MaterialTheme.colorScheme.secondary,
+                        content = MaterialTheme.colorScheme.onSecondary,
+                        onClick = {
+                            if (!sharing) {
+                                sharing = true
+                                act {
+                                    val error = backend.team.shareCurrentProject(team.id) {
+                                        shareProgress = it
+                                    }
+                                    sharing = false
+                                    shareProgress = null
+                                    error ?: sharedText
+                                }
                             }
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    val progress = shareProgress
+                    if (sharing && progress != null && progress.totalFiles > 0) {
+                        androidx.compose.material3.LinearProgressIndicator(
+                            progress = { progress.fraction },
+                            modifier = Modifier.fillMaxWidth().height(6.dp)
+                                .clip(CircleShape),
+                            color = MaterialTheme.colorScheme.secondary,
+                            trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        )
+                    }
+                }
             }
         }
         if (!detailLoaded) {
@@ -1511,17 +1578,18 @@ private fun TeamDetail(
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
-                                        FlowRow(
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                                        ) {
-                                            TeamChip(entry.kind, glyph = teamActivityGlyph(entry.kind))
-                                            entry.createdAt?.let { createdAt ->
-                                                TeamChip(
-                                                    createdAt.take(16).replace('T', ' '),
-                                                    glyph = CaSymbols.schedule,
-                                                )
-                                            }
+                                        Text(
+                                            teamActivitySentence(entry),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = c.onSurfaceVariant,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        entry.createdAt?.let { createdAt ->
+                                            TeamChip(
+                                                createdAt.take(16).replace('T', ' '),
+                                                glyph = CaSymbols.schedule,
+                                            )
                                         }
                                     }
                                 }
@@ -1553,10 +1621,18 @@ private fun TeamDetail(
             title = stringResource(Res.string.team_edit_team),
             initialName = team.name,
             initialPhoto = team.photoUrl.orEmpty(),
+            initialDescription = team.description.orEmpty(),
+            initialDefaultRole = team.defaultRole,
             onDismiss = { editing = false },
-            onSave = { name, photo ->
+            onSave = { name, photo, description, defaultRole ->
                 editing = false
-                act { backend.team.updateTeam(team.id, name, photo.ifBlank { null }) }
+                act {
+                    backend.team.updateTeam(
+                        team.id, name, photo.ifBlank { null },
+                        description.takeIf { it != team.description.orEmpty() },
+                        defaultRole.takeIf { it != team.defaultRole },
+                    )
+                }
             },
         )
     }
@@ -1641,6 +1717,15 @@ private fun TeamHero(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    team.description?.takeIf { it.isNotBlank() }?.let { description ->
+                        Text(
+                            description,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = c.onPrimaryContainer.copy(alpha = 0.85f),
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -1658,6 +1743,34 @@ private fun TeamHero(
                                 container = c.onPrimaryContainer.copy(alpha = 0.14f),
                                 content = c.onPrimaryContainer,
                                 glyph = CaSymbols.folder,
+                            )
+                        }
+                        if (team.onlineCount > 0) {
+                            TeamChip(
+                                stringResource(
+                                    Res.string.team_presence_online_count, team.onlineCount,
+                                ),
+                                container = c.tertiaryContainer,
+                                content = c.onTertiaryContainer,
+                                glyph = CaSymbols.bolt,
+                            )
+                        }
+                        if (canManage && team.pendingInvites > 0) {
+                            TeamChip(
+                                stringResource(
+                                    Res.string.team_pending_invites, team.pendingInvites,
+                                ),
+                                container = c.onPrimaryContainer.copy(alpha = 0.14f),
+                                content = c.onPrimaryContainer,
+                                glyph = CaSymbols.schedule,
+                            )
+                        }
+                        team.createdAt?.take(10)?.let { created ->
+                            TeamChip(
+                                stringResource(Res.string.team_created_on, created),
+                                container = c.onPrimaryContainer.copy(alpha = 0.14f),
+                                content = c.onPrimaryContainer,
+                                glyph = CaSymbols.schedule,
                             )
                         }
                     }
@@ -1774,11 +1887,15 @@ private fun TeamNameDialog(
     title: String,
     initialName: String,
     initialPhoto: String,
+    initialDescription: String,
+    initialDefaultRole: String,
     onDismiss: () -> Unit,
-    onSave: (String, String) -> Unit,
+    onSave: (String, String, String, String) -> Unit,
 ) {
     var name by remember { mutableStateOf(initialName) }
     var photo by remember { mutableStateOf(initialPhoto) }
+    var description by remember { mutableStateOf(initialDescription) }
+    var defaultRole by remember { mutableStateOf(initialDefaultRole) }
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(28.dp),
@@ -1808,6 +1925,30 @@ private fun TeamNameDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                TeamField(
+                    value = description,
+                    onValueChange = { description = it.take(280) },
+                    label = stringResource(Res.string.team_description_hint),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Eyebrow(stringResource(Res.string.team_default_role))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    listOf("admin", "editor", "viewer").forEach { role ->
+                        PillChip(
+                            label = roleLabel(role),
+                            selected = defaultRole == role,
+                            onClick = { defaultRole = role },
+                        )
+                    }
+                }
+                Text(
+                    stringResource(Res.string.team_default_role_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         },
         confirmButton = {
@@ -1816,7 +1957,7 @@ private fun TeamNameDialog(
                 glyph = CaSymbols.check,
                 height = 48.dp,
                 enabled = name.isNotBlank(),
-                onClick = { onSave(name.trim(), photo.trim()) },
+                onClick = { onSave(name.trim(), photo.trim(), description.trim(), defaultRole) },
             )
         },
         dismissButton = {
@@ -2485,6 +2626,61 @@ private fun UiTeamDiscussionMessage.matchesFilter(filter: TeamChatFilter): Boole
             body.contains("www.", ignoreCase = true)
         )
     TeamChatFilter.MINE -> mine
+}
+
+/**
+ * Activity kind + server detail → a human sentence ("shared X with the
+ * team", "invited @name as Editor"), so the feed reads like a story of the
+ * team instead of raw event kinds. Unknown kinds fall back gracefully.
+ */
+@Composable
+private fun teamActivitySentence(entry: UiTeamActivity): String {
+    val leaf = entry.detailPath?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
+    return when (entry.kind) {
+        "team_created" -> stringResource(Res.string.team_activity_team_created)
+        "team_updated" -> stringResource(Res.string.team_activity_team_updated)
+        "invited" -> {
+            val username = entry.detailUsername
+            val role = entry.detailRole
+            if (username != null && role != null) {
+                stringResource(Res.string.team_activity_invited, username, roleLabel(role))
+            } else {
+                stringResource(Res.string.team_activity_invited_plain)
+            }
+        }
+        "invite_link_created" -> entry.detailRole?.let { role ->
+            stringResource(Res.string.team_activity_invite_link, roleLabel(role))
+        } ?: stringResource(Res.string.team_activity_invite_link_plain)
+        "member_joined" -> stringResource(Res.string.team_activity_member_joined)
+        "member_left" -> stringResource(Res.string.team_activity_member_left)
+        "member_role" -> stringResource(Res.string.team_activity_member_role)
+        "member_kick" -> stringResource(Res.string.team_activity_member_kick)
+        "member_suspend" -> stringResource(Res.string.team_activity_member_suspend)
+        "member_unsuspend" -> stringResource(Res.string.team_activity_member_unsuspend)
+        "member_transfer" -> stringResource(Res.string.team_activity_member_transfer)
+        "member_label" -> stringResource(Res.string.team_activity_member_label)
+        "project_shared" -> entry.detailName?.takeIf { it.isNotBlank() }?.let { name ->
+            stringResource(Res.string.team_activity_project_shared, name)
+        } ?: stringResource(Res.string.team_activity_project_shared_plain)
+        "file_create" -> leaf?.let {
+            stringResource(Res.string.team_activity_file_create, it)
+        } ?: stringResource(Res.string.team_activity_file_create_plain)
+        "file_delete" -> leaf?.let {
+            stringResource(Res.string.team_activity_file_delete, it)
+        } ?: stringResource(Res.string.team_activity_file_delete_plain)
+        "file_rename" -> leaf?.let {
+            stringResource(Res.string.team_activity_file_rename, it)
+        } ?: stringResource(Res.string.team_activity_file_rename_plain)
+        "comment_added" -> leaf?.let {
+            stringResource(Res.string.team_activity_comment, it)
+        } ?: stringResource(Res.string.team_activity_comment_plain)
+        "discussion_post" -> stringResource(Res.string.team_activity_discussion)
+        "discussion_delete" -> stringResource(Res.string.team_activity_discussion_delete)
+        "discussion_attachment" -> stringResource(Res.string.team_activity_attachment)
+        "discussion_attachment_delete" ->
+            stringResource(Res.string.team_activity_attachment_delete)
+        else -> stringResource(Res.string.team_activity_generic)
+    }
 }
 
 /** Activity kind → glyph, by the words the server already sends. */
