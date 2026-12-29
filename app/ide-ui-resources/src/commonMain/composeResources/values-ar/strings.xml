@@ -3947,6 +3947,8 @@
     <string name="team_projects">المشاريع المشتركة</string>
     <string name="team_open_project">فتح</string>
     <string name="team_share_current">مشاركة المشروع الحالي</string>
+    <string name="team_sharing">جارٍ مشاركة المشروع…</string>
+    <string name="team_shared">تمت مشاركة المشروع مع الفريق</string>
     <string name="team_activity">النشاط</string>
     <string name="team_comments">التعليقات</string>
     <string name="team_add_comment">إضافة تعليق</string>
