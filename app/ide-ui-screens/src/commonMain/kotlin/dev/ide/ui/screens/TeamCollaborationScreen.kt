@@ -2874,7 +2874,7 @@ private fun teamSeenBy(
 ): List<UiTeamReadReceipt> {
     val createdAt = message.createdAt ?: return emptyList()
     return receipts.filter { receipt ->
-        !receipt.mine && receipt.lastReadAt != null && receipt.lastReadAt >= createdAt
+        !receipt.mine && receipt.lastReadAt?.let { it >= createdAt } == true
     }
 }
 
