@@ -1830,6 +1830,7 @@
     <string name="errdlg_hide_details">إخفاء التفاصيل</string>
     <string name="errdlg_show_details">إظهار التفاصيل</string>
     <string name="errdlg_dismiss">تجاهل</string>
+    <string name="errdlg_save_failed">تعذّر الحفظ</string>
 
     <!-- dialogs: IndexStatusDialog -->
     <string name="index_title_building">جاري الفهرسة</string>
