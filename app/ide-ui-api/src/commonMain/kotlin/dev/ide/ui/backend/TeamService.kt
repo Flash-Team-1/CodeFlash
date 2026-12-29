@@ -177,6 +177,55 @@ data class UiTeamDiscussionMessage(
     val createdAt: String? = null,
     val mine: Boolean = false,
     val reactions: List<UiTeamReaction> = emptyList(),
+    /** Attached files, merged in by the caller from [TeamService.discussionAttachments]. */
+    val attachments: List<UiTeamAttachment> = emptyList(),
+)
+
+/**
+ * One file attached to a discussion message. Bytes are private: render via
+ * [TeamService.discussionAttachmentSignedUrl] or download them with
+ * [TeamService.downloadDiscussionAttachment]; there is no public URL.
+ */
+data class UiTeamAttachment(
+    val id: String,
+    val messageId: String,
+    val teamId: String,
+    val uploader: String,
+    val storagePath: String,
+    val fileName: String,
+    val contentType: String = "application/octet-stream",
+    val sizeBytes: Long = 0,
+    val createdAt: String? = null,
+) {
+    val isImage: Boolean get() = contentType.startsWith("image/")
+}
+
+/**
+ * One active member's read marker: they read a message when [lastReadAt]
+ * >= the message's createdAt; null = never marked read.
+ */
+data class UiTeamReadReceipt(
+    val userId: String,
+    /** Display name (displayName, else @handle, else short id). */
+    val authorLabel: String,
+    val handle: String? = null,
+    val avatarUrl: String? = null,
+    /** owner | admin | editor | viewer */
+    val role: String = "viewer",
+    /** Custom member label, or null. */
+    val label: String? = null,
+    val verified: Boolean = false,
+    val lastReadAt: String? = null,
+    val mine: Boolean = false,
+)
+
+/** One previous body of an edited message; author/admin-readable only. */
+data class UiTeamMessageEdit(
+    val id: Long,
+    val messageId: String,
+    val editor: String,
+    val previousBody: String,
+    val editedAt: String? = null,
 )
 
 /** Discussion page + my read state ([lastReadAt] drives the unread separator). */
@@ -325,6 +374,52 @@ interface TeamService {
     /** Owner/admin only; empty/null [label] clears it. */
     suspend fun setMemberLabel(teamId: String, userId: String, label: String?): String? =
         "Not available in this build"
+
+    // Advanced chat: attachments, read receipts, edit history, search.
+    /** Attachments of one message, or the team's latest; newest first. */
+    suspend fun discussionAttachments(
+        teamId: String, messageId: String? = null,
+    ): UiTeamOutcome<List<UiTeamAttachment>> =
+        UiTeamOutcome.fail("Not available in this build")
+    /**
+     * Attach [bytes] to my own already-posted message (post first, then
+     * attach). Caps: 25 MiB per file, 10 per message.
+     */
+    suspend fun uploadDiscussionAttachment(
+        teamId: String, messageId: String, fileName: String,
+        contentType: String, bytes: ByteArray,
+    ): UiTeamOutcome<UiTeamAttachment> =
+        UiTeamOutcome.fail("Not available in this build")
+    /** Author or owner/admin only (server re-checks). Null = success. */
+    suspend fun deleteDiscussionAttachment(attachment: UiTeamAttachment): String? =
+        "Not available in this build"
+    /** Short-lived signed URL for an image/file viewer. */
+    suspend fun discussionAttachmentSignedUrl(
+        storagePath: String, expiresSeconds: Int = 3600,
+    ): UiTeamOutcome<String> = UiTeamOutcome.fail("Not available in this build")
+    suspend fun downloadDiscussionAttachment(
+        storagePath: String,
+    ): UiTeamOutcome<ByteArray> = UiTeamOutcome.fail("Not available in this build")
+    /** Every active member's read marker (who read up to when). */
+    suspend fun discussionReadReceipts(
+        teamId: String,
+    ): UiTeamOutcome<List<UiTeamReadReceipt>> =
+        UiTeamOutcome.fail("Not available in this build")
+    /** Previous bodies, oldest first. Author or owner/admin only. */
+    suspend fun discussionEditHistory(
+        messageId: String,
+    ): UiTeamOutcome<List<UiTeamMessageEdit>> =
+        UiTeamOutcome.fail("Not available in this build")
+    /**
+     * Filtered search, newest first. [projectId] null searches every scope;
+     * [query] is a case-insensitive substring.
+     */
+    suspend fun searchDiscussion(
+        teamId: String, query: String? = null, authorId: String? = null,
+        pinnedOnly: Boolean = false, hasCode: Boolean = false,
+        projectId: String? = null, limit: Int = 50,
+    ): UiTeamOutcome<List<UiTeamDiscussionMessage>> =
+        UiTeamOutcome.fail("Not available in this build")
 
     // Moderation control (admin/moderator only; the server re-checks).
     suspend fun adminFlag(): UiTeamOutcome<UiTeamFlagAdmin> =
