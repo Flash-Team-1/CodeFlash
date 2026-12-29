@@ -597,7 +597,7 @@ end $$;
 create or replace function public.team_invite_link(
   p_team uuid, p_role text default 'editor', p_max_uses integer default 1,
   p_expires_hours integer default 168, p_edition text default 'stable')
-returns jsonb language plpgsql security definer set search_path = public, pg_temp
+returns jsonb language plpgsql security definer set search_path = public, extensions, pg_temp
 as $$
 declare raw text := encode(gen_random_bytes(24), 'hex'); inv public.team_invites%rowtype;
 begin
@@ -659,7 +659,7 @@ end $$;
 
 create or replace function public.team_accept_link(
   p_token text, p_edition text default 'stable')
-returns jsonb language plpgsql security definer set search_path = public, pg_temp
+returns jsonb language plpgsql security definer set search_path = public, extensions, pg_temp
 as $$
 declare inv public.team_invites%rowtype;
 begin
