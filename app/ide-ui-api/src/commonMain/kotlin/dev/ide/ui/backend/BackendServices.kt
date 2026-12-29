@@ -299,6 +299,20 @@ interface EditorService {
      *  go-to-implementation, relative to [contextPath]'s module. Null when it's classpath-only (no source). */
     suspend fun implementationLocationOf(contextPath: String, fqn: String): UiDefinition? = null
 
+    /**
+     * Usage counts for the declarations in [text] (code vision): one entry per declaration the backend could
+     * count, anchored at the declaration name [UiUsageCount.offset]. Empty when unsupported. A project-wide
+     * search per declaration, so the editor asks debounced and only while the setting is on.
+     */
+    suspend fun usageCounts(path: String, text: String): List<UiUsageCount> = emptyList()
+
+    /**
+     * The `import` edits a paste of `[pasteStart, pasteEnd)` into [text] needs: for each name the pasted
+     * block references that does not resolve here but has exactly ONE import candidate, the edit that adds
+     * its import. Ambiguous names are left for the lightbulb, never guessed. Empty when unsupported.
+     */
+    suspend fun pasteImportEdits(path: String, text: String, pasteStart: Int, pasteEnd: Int): List<UiTextEdit> = emptyList()
+
     /** Quick documentation (signature + doc comment) for the symbol at [offset], or null. */
     suspend fun quickDocAt(path: String, text: String, offset: Int): UiQuickDoc? = null
 

@@ -35,8 +35,20 @@ class QuickDocTest {
     @Test
     fun anUndecoratedDocKeepsItsBullets() {
         // Only a comment with its /** */ markers has per-line stars to strip.
-        assertTrue("* one" in parseQuickDoc("Items:\n* one\n* two", code).description.text)
+        assertTrue("• one" in parseQuickDoc("Items:\n* one\n* two", code).description.text)
         assertEquals("Text.", parseQuickDoc("/**\n * Text.\n */", code).description.text)
+    }
+
+    @Test
+    fun headingsAndListsRender() {
+        val c = parseQuickDoc("# Title\n\nIntro.\n\n- first\n- second\n\n<h2>Next</h2>\nBody.", code)
+        val text = c.description.text
+        assertTrue("Title" in text && "#" !in text, text)
+        assertTrue("• first" in text && "• second" in text, text)
+        assertTrue("Next" in text && "<h2>" !in text, text)
+        val bold = c.description.spanStyles.filter { it.item.fontWeight != null }
+            .map { text.substring(it.start, it.end) }
+        assertTrue("Title" in bold && "Next" in bold, "headings are bold: $bold")
     }
 
     @Test

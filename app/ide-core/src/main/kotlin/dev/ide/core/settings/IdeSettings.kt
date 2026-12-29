@@ -45,6 +45,10 @@ data class IdeSettings(
      *  does). On by default — `true` leaves the font's defaults (ligatures show); `false` disables them. */
     val fontLigatures: Boolean = true,
     val inlayHints: Boolean = true,
+    /** Show how many times each declaration is used, faded at the end of its line (code vision). */
+    val usageCounts: Boolean = true,
+    /** A faint separator line above each method/function declaration. Off by default. */
+    val methodSeparators: Boolean = false,
     val semanticHighlighting: Boolean = true,
     val codeFolding: Boolean = true,
     /** Soft-wrap long lines at the viewport edge (off = one row per line + horizontal scroll). */

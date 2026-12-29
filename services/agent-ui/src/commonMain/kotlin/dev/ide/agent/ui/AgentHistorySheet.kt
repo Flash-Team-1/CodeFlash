@@ -19,6 +19,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
@@ -38,13 +39,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.ide.agent.ui.generated.resources.Res
 import dev.ide.agent.ui.generated.resources.chat_close
+import dev.ide.agent.ui.generated.resources.chat_cancel
 import dev.ide.agent.ui.generated.resources.chat_delete
+import dev.ide.agent.ui.generated.resources.chat_delete_session_body
+import dev.ide.agent.ui.generated.resources.chat_delete_session_title
 import dev.ide.agent.ui.generated.resources.chat_history
 import dev.ide.agent.ui.generated.resources.chat_history_empty
 import dev.ide.agent.ui.generated.resources.chat_history_messages
 import dev.ide.ui.backend.IdeBackend
 import dev.ide.ui.components.CenteredDialog
 import dev.ide.ui.components.IconButtonCa
+import dev.ide.ui.dialog.AlertDialog
 import dev.ide.ui.icons.CaIcons
 import dev.ide.ui.theme.Ca
 import org.jetbrains.compose.resources.stringResource
@@ -56,6 +61,7 @@ internal fun AgentHistorySheet(backend: IdeBackend, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
     var loaded by remember { mutableStateOf(false) }
     var sessions by remember { mutableStateOf<List<UiAgentSessionSummary>>(emptyList()) }
+    var pendingDelete by remember { mutableStateOf<UiAgentSessionSummary?>(null) }
     LaunchedEffect(backend) {
         sessions = withContext(Dispatchers.Default) { backend.agent.sessions() }
         loaded = true
@@ -127,10 +133,7 @@ internal fun AgentHistorySheet(backend: IdeBackend, onClose: () -> Unit) {
                         IconButtonCa(
                             CaIcons.close,
                             stringResource(Res.string.chat_delete),
-                            {
-                                backend.agent.deleteSession(session.id)
-                                scope.launch { sessions = withContext(Dispatchers.Default) { backend.agent.sessions() } }
-                            },
+                            { pendingDelete = session },
                             iconSize = 14,
                             boxSize = 30,
                             tint = onContainer,
@@ -139,5 +142,22 @@ internal fun AgentHistorySheet(backend: IdeBackend, onClose: () -> Unit) {
                 }
             }
         }
+    }
+    pendingDelete?.let { session ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text(stringResource(Res.string.chat_delete_session_title)) },
+            text = { Text(stringResource(Res.string.chat_delete_session_body)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingDelete = null
+                    backend.agent.deleteSession(session.id)
+                    scope.launch { sessions = withContext(Dispatchers.Default) { backend.agent.sessions() } }
+                }) { Text(stringResource(Res.string.chat_delete), color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDelete = null }) { Text(stringResource(Res.string.chat_cancel)) }
+            },
+        )
     }
 }

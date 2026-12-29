@@ -52,6 +52,7 @@ import dev.ide.ui.backend.UiAgentTodoStatus
 import dev.ide.ui.components.IconButtonCa
 import dev.ide.ui.editor.preview.decodeImageBytes
 import dev.ide.ui.editor.preview.encodeImageJpeg
+import dev.ide.ui.editor.preview.encodeImagePng
 import dev.ide.ui.icons.CaIcons
 import dev.ide.ui.theme.Ca
 import dev.ide.ui.theme.Ide
@@ -239,9 +240,11 @@ private const val MAX_PASSTHROUGH_BYTES = 1_000_000
 
 /**
  * Turns picked image bytes into an attachment the model can read, or null when they are not a decodable image.
- * A large image is scaled so its long edge is [MAX_IMAGE_EDGE] and re-encoded as JPEG: a phone photo straight
+ * A large image is scaled so its long edge is [MAX_IMAGE_EDGE] and re-encoded: a phone photo straight
  * from the camera is several megabytes and costs the same tokens as the scaled copy once the provider resizes
- * it, so sending it whole only spends upload time and quota.
+ * it, so sending it whole only spends upload time and quota. An image with transparency re-encodes as PNG —
+ * JPEG has no alpha channel and would flatten a transparent icon/screenshot onto black — while an opaque
+ * image keeps the much smaller JPEG.
  */
 @OptIn(ExperimentalEncodingApi::class)
 internal fun prepareImageAttachment(name: String, bytes: ByteArray): UiAgentAttachment? {
@@ -269,7 +272,11 @@ internal fun prepareImageAttachment(name: String, bytes: ByteArray): UiAgentAtta
             dstSize = IntSize(w, h),
             paint = Paint().apply { filterQuality = FilterQuality.High },
         )
-        (encodeImageJpeg(scaled, 85) ?: return null) to "image/jpeg"
+        if (hasTransparency(scaled)) {
+            (encodeImagePng(scaled) ?: return null) to "image/png"
+        } else {
+            (encodeImageJpeg(scaled, 85) ?: return null) to "image/jpeg"
+        }
     }
     return UiAgentAttachment(
         UiAgentAttachmentKind.IMAGE,
@@ -277,6 +284,19 @@ internal fun prepareImageAttachment(name: String, bytes: ByteArray): UiAgentAtta
         mediaType = mediaType,
         base64 = Base64.Default.encode(data),
     )
+}
+
+/** Whether any pixel of [image] is not fully opaque (sampled on a grid, so a huge bitmap stays cheap). */
+private fun hasTransparency(image: ImageBitmap): Boolean {
+    val pixels = IntArray(image.width * image.height)
+    runCatching { image.readPixels(pixels) }.getOrElse { return false }
+    val step = max(1, pixels.size / 65_536)
+    var i = 0
+    while (i < pixels.size) {
+        if ((pixels[i] ushr 24) != 0xFF) return true
+        i += step
+    }
+    return false
 }
 
 // ---------------------------------------------------------------------------------------------------

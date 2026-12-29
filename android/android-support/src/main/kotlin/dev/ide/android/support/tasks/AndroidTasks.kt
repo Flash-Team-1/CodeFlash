@@ -257,6 +257,79 @@ internal class ResourceMergeMap(copies: Map<Path, Path>, values: Map<Path, List<
     }
 }
 
+/**
+ * Maps an aapt2 diagnostic naming the merged/instrumented manifest back to the user's source manifest.
+ * The merged file is generated (library entries, placeholders, and the debug log provider spliced in),
+ * so opening it sends the user to a file their next build overwrites. The line is recovered by matching
+ * the merged line's content against the source, nearest occurrence first; when serialization changed the
+ * line (attributes injected or reordered), the source line sharing the most XML tokens wins. A line that
+ * came from a library manifest has no exact source counterpart and lands on the closest matching element.
+ */
+internal object ManifestErrorMap {
+    private val LOCATED = Regex(
+        """^(.+?)(?::(\d+)(?::(\d+))?)?: ((?:error|warn(?:ing)?): .+)$""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val TOKEN = Regex("""[A-Za-z_][A-Za-z0-9_.:-]*|"[^"]*"|'[^']*'""")
+
+    fun remapped(result: ToolResult, linkedManifest: Path, sourceManifest: Path?): ToolResult {
+        if (sourceManifest == null) return result
+        val linked = linkedManifest.toAbsolutePath().normalize()
+        val source = sourceManifest.toAbsolutePath().normalize()
+        if (linked == source) return result
+        if (result.log.none { LOCATED.matches(it.trim()) }) return result
+        val linkedLines = runCatching { Files.readAllLines(linked) }.getOrNull()
+        val sourceLines = runCatching { Files.readAllLines(source) }.getOrNull()
+        val log = result.log.map { raw ->
+            val m = LOCATED.matchEntire(raw.trim()) ?: return@map raw
+            val named = runCatching { Paths.get(m.groupValues[1]).toAbsolutePath().normalize() }.getOrNull()
+                ?: return@map raw
+            if (named != linked) return@map raw
+            val line = m.groupValues[2].toIntOrNull()
+            val column = m.groupValues[3].toIntOrNull()
+            val sourceLine = line?.let { mapLine(it, linkedLines, sourceLines) }
+            buildString {
+                append(source)
+                if (sourceLine != null) {
+                    append(':').append(sourceLine)
+                    if (column != null) append(':').append(column)
+                }
+                append(": ").append(m.groupValues[4])
+            }
+        }
+        return if (log == result.log) result else result.copy(log = log)
+    }
+
+    private fun mapLine(line: Int, linkedLines: List<String>?, sourceLines: List<String>?): Int {
+        if (sourceLines.isNullOrEmpty()) return line
+        val merged = linkedLines?.getOrNull(line - 1)?.trim().orEmpty()
+        if (merged.isNotEmpty()) {
+            val exact = sourceLines.indices.filter { sourceLines[it].trim() == merged }
+            if (exact.isNotEmpty()) {
+                return exact.minByOrNull { kotlin.math.abs((it + 1) - line) }!! + 1
+            }
+            val wanted = TOKEN.findAll(merged).map { it.value }.toSet()
+            if (wanted.isNotEmpty()) {
+                var bestIndex = -1
+                var bestScore = 0
+                var bestDistance = Int.MAX_VALUE
+                sourceLines.forEachIndexed { index, candidate ->
+                    val score = TOKEN.findAll(candidate).count { it.value in wanted }
+                    val distance = kotlin.math.abs((index + 1) - line)
+                    if (score > bestScore || (score == bestScore && score > 0 && distance < bestDistance)) {
+                        bestIndex = index
+                        bestScore = score
+                        bestDistance = distance
+                    }
+                }
+                // Require more than a bare tag name in common before trusting the match.
+                if (bestIndex >= 0 && bestScore >= 2) return bestIndex + 1
+            }
+        }
+        return line.coerceIn(1, sourceLines.size)
+    }
+}
+
 /** The aapt2 resource name of a res FILE, i.e. its name without the type extension (`ic_launcher.png` ->
  *  `ic_launcher`); a nine-patch keeps its base name (`bg.9.png` -> `bg`). Used so two files that declare the
  *  same resource in different formats collapse to one identity in [mergeResourceDirs]. */
@@ -659,6 +732,9 @@ internal class Aapt2LinkTask(
      * Kotlin compile reads these sources, so a final id would be inlined there whatever R.jar holds (#1819).
      */
     private val nonFinalIds: Boolean = false,
+    /** The user's source manifest behind [manifest], so a link error opens that file at the matching line
+     *  instead of the generated merged/instrumented copy. Diagnostics only; not a task input. */
+    private val sourceManifest: Path? = null,
 ) : Task {
     private fun archivesIn(dir: Path): List<Path> =
         if (Files.isDirectory(dir)) Files.list(dir).use { s ->
@@ -737,7 +813,8 @@ internal class Aapt2LinkTask(
             runCatching { Files.move(newIds, idsFile, java.nio.file.StandardCopyOption.REPLACE_EXISTING) }
         }
         val tIds = System.nanoTime()
-        ctx.reportTool("aapt2", ResourceMergeMap.remapped(r, listOfNotNull(mergedRes) + lowerMergedRes), DiagnosticKind.RESOURCE)
+        val resourceMapped = ResourceMergeMap.remapped(r, listOfNotNull(mergedRes) + lowerMergedRes)
+        ctx.reportTool("aapt2", ManifestErrorMap.remapped(resourceMapped, manifest, sourceManifest), DiagnosticKind.RESOURCE)
         val tReported = System.nanoTime()
         linkPerf.info(
             "aapt2Link: aapt2=${(tLinked - t0) / 1_000_000}ms ids=${(tIds - tLinked) / 1_000_000}ms " +

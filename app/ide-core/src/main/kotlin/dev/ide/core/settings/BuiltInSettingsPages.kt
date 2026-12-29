@@ -295,6 +295,8 @@ object BuiltInSettingsPages {
             ),
             SettingControl.Toggle("fontLigatures", "Font ligatures", "Render programming ligatures (-> != >= …) when the code font has them", default = d.fontLigatures),
             SettingControl.Toggle("inlayHints", "Inlay hints", "Inferred types and parameter-name hints, shown inline", default = d.inlayHints),
+            SettingControl.Toggle("usageCounts", "Usage counts", "How many times each declaration is used, faded at the end of its line", default = d.usageCounts),
+            SettingControl.Toggle("methodSeparators", "Method separators", "A faint line above each method or function", default = d.methodSeparators),
             SettingControl.Toggle("semanticHighlighting", "Semantic highlighting", "Type-aware coloring layered over the lexer", default = d.semanticHighlighting),
             SettingControl.Toggle("codeFolding", "Code folding", "Fold imports, bodies, and block comments", default = d.codeFolding),
             SettingControl.Toggle("wordWrap", "Word wrap", "Soft-wrap long lines at the viewport edge instead of scrolling horizontally", default = d.wordWrap),

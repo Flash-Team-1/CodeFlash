@@ -22,6 +22,11 @@ class NavigationHistory(private val limit: Int = 100) {
     private val backStack = ArrayDeque<NavPlace>()
     private val forwardStack = ArrayDeque<NavPlace>()
 
+    // Every place a jump left or landed on, newest first — the Recent Locations list. Kept apart from the
+    // back/forward stacks: going Back does not erase where you have been.
+    private val recentPlaces = ArrayDeque<NavPlace>()
+    private var recentVersion by mutableIntStateOf(0)
+
     // Snapshot state, so the Back / Forward buttons enable and disable as the stacks change.
     private var backSize by mutableIntStateOf(0)
     private var forwardSize by mutableIntStateOf(0)
@@ -29,9 +34,24 @@ class NavigationHistory(private val limit: Int = 100) {
     val canGoBack: Boolean get() = backSize > 0
     val canGoForward: Boolean get() = forwardSize > 0
 
+    /** The recent locations, newest first (snapshot-read: recomposes as jumps happen). */
+    fun recent(): List<NavPlace> {
+        recentVersion // read for snapshot invalidation
+        return recentPlaces.toList()
+    }
+
+    private fun noteRecent(place: NavPlace?) {
+        if (place == null) return
+        recentPlaces.removeAll { same(it, place) }
+        recentPlaces.addFirst(place)
+        while (recentPlaces.size > limit) recentPlaces.removeLast()
+        recentVersion++
+    }
+
     /** A jump is leaving [from]: remember it for [back], and drop the forward list. */
     fun record(from: NavPlace?) {
         if (from == null) return
+        noteRecent(from)
         if (backStack.lastOrNull()?.let { same(it, from) } != true) {
             backStack.addLast(from)
             while (backStack.size > limit) backStack.removeFirst()
@@ -50,12 +70,14 @@ class NavigationHistory(private val limit: Int = 100) {
     fun forget(gone: (String) -> Boolean) {
         backStack.removeAll { gone(it.path) }
         forwardStack.removeAll { gone(it.path) }
+        recentPlaces.removeAll { gone(it.path) }
+        recentVersion++
         sync()
     }
 
     /** Follow a rename or move: each place's path goes through [rebase], which returns null to leave it as is. */
     fun repath(rebase: (String) -> String?) {
-        for (stack in listOf(backStack, forwardStack)) {
+        for (stack in listOf(backStack, forwardStack, recentPlaces)) {
             for (i in stack.indices) rebase(stack[i].path)?.let { stack[i] = stack[i].copy(path = it) }
         }
     }
@@ -65,6 +87,8 @@ class NavigationHistory(private val limit: Int = 100) {
         while (from.isNotEmpty() && current != null && same(from.last(), current)) from.removeLast()
         val target = from.removeLastOrNull()
         if (target != null && current != null && to.lastOrNull()?.let { same(it, current) } != true) to.addLast(current)
+        noteRecent(current)
+        noteRecent(target)
         sync()
         return target
     }

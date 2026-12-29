@@ -31,6 +31,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -88,6 +89,10 @@ import dev.ide.ui.generated.resources.submit_required
 import dev.ide.ui.generated.resources.submit_required_screenshot
 import dev.ide.ui.generated.resources.submit_template_icon
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import dev.ide.ui.generated.resources.submit_too_long
 import dev.ide.ui.generated.resources.submit_title_update
@@ -163,12 +168,64 @@ fun SubmitProjectScreen(
     var chosen by remember(initialProject?.rootPath) { mutableStateOf(initialProject) }
     var packaged by remember { mutableStateOf<UiPackagedProject?>(null) }
     var packing by remember { mutableStateOf(false) }
-    var draft by remember { mutableStateOf(UiSubmissionDraft()) }
+    // The form's text draft survives leaving the screen. Screenshot paths and icon bytes are not
+    // persisted: screenshot paths may be temporary picker files, and the icon is re-rendered from the
+    // chosen project. Fields are stored individually so no delimiter encoding can corrupt long text.
+    var draft by remember {
+        fun pref(key: String) = backend.settings.preference("submit.draft.$key").orEmpty()
+        mutableStateOf(
+            UiSubmissionDraft(
+                title = pref("title"),
+                summary = pref("summary"),
+                description = pref("description"),
+                category = pref("category"),
+                language = pref("language").ifEmpty { null },
+                tags = pref("tags").split(',').map { it.trim() }.filter { it.isNotEmpty() },
+                version = pref("version").ifEmpty { "1.0.0" },
+                itemSlug = pref("itemSlug").ifEmpty { null },
+                changelog = pref("changelog").ifEmpty { null },
+                listingEdits = pref("listingEdits") == "true",
+            ),
+        )
+    }
+    val restoredDraftText = remember {
+        draft.title.isNotBlank() || draft.summary.isNotBlank() || draft.description.isNotBlank()
+    }
     // The tags field keeps its own text. Deriving it from the parsed list instead ate the separator the
     // moment it was typed ("a," parses to ["a"] and formats back to "a"), so a comma could never be
     // entered at all and the field looked like it rejected them. Unkeyed, like `draft` itself: the two
     // hold one answer in two shapes and must not outlive each other.
-    var tagsText by remember { mutableStateOf("") }
+    var tagsText by remember { mutableStateOf(backend.settings.preference("submit.draft.tagsText").orEmpty()) }
+    var submitted by remember { mutableStateOf(false) }
+    val latestSubmitDraft by rememberUpdatedState(draft to tagsText)
+    fun saveSubmitDraft(value: UiSubmissionDraft, tags: String) {
+        fun put(key: String, text: String) = backend.settings.setPreference("submit.draft.$key", text)
+        put("title", value.title)
+        put("summary", value.summary)
+        put("description", value.description)
+        put("category", value.category)
+        put("language", value.language.orEmpty())
+        put("tags", value.tags.joinToString(","))
+        put("tagsText", tags)
+        put("version", value.version)
+        put("itemSlug", value.itemSlug.orEmpty())
+        put("changelog", value.changelog.orEmpty())
+        put("listingEdits", value.listingEdits.toString())
+    }
+    LaunchedEffect(backend) {
+        snapshotFlow { draft to tagsText }.collectLatest { (value, tags) ->
+            delay(400)
+            if (!submitted) saveSubmitDraft(value, tags)
+        }
+    }
+    DisposableEffect(backend) {
+        onDispose {
+            if (!submitted) {
+                val (value, tags) = latestSubmitDraft
+                saveSubmitDraft(value, tags)
+            }
+        }
+    }
     var categories by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
     var categoriesLoading by remember { mutableStateOf(true) }
     var categoryAttempt by remember { mutableStateOf(0) }
@@ -268,7 +325,7 @@ fun SubmitProjectScreen(
     // fallbacks for a project published from another device.
     LaunchedEffect(chosen?.rootPath, published) {
         val project = chosen ?: return@LaunchedEffect
-        if (published.isEmpty() || draft.itemSlug != null) return@LaunchedEffect
+        if (published.isEmpty() || draft.itemSlug != null || restoredDraftText) return@LaunchedEffect
         if (targetGuessedFor == project.rootPath) return@LaunchedEffect
         targetGuessedFor = project.rootPath
         val remembered = runCatching { backend.store.listingSlugForProject(project.rootPath) }.getOrNull()
@@ -687,6 +744,8 @@ fun SubmitProjectScreen(
             return@LaunchedEffect
         }
         message = result.message
+        submitted = true
+        saveSubmitDraft(UiSubmissionDraft(), "")
         holiday?.record(dev.ide.ui.holiday.HolidayActivity.Publish)
         // The decision arrives days later, with the app closed, as a notification. Until now the only
         // thing that ever asked for the permission was the first build, so a publisher who had never

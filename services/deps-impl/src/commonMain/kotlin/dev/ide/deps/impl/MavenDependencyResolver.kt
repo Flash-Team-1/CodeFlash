@@ -811,10 +811,11 @@ class MavenDependencyResolver(
     )
 
     private fun loadEffective(coord: Coordinate, repos: List<Repository>, visiting: MutableSet<Coordinate>): EffPom? {
-        effCache[coord]?.let { return it.value }   // immutable released POMs → safe to memoize
+        val snapshot = coord.version.endsWith("-SNAPSHOT")
+        if (!snapshot) effCache[coord]?.let { return it.value }   // immutable released POMs → safe to memoize
         if (!visiting.add(coord)) return null   // parent/import cycle — return without caching the broken result
         try {
-            val raw = parseRawPom(coord, repos) ?: run { effCache[coord] = Memo(null); return null }
+            val raw = parseRawPom(coord, repos) ?: run { if (!snapshot) effCache[coord] = Memo(null); return null }
 
             val props = LinkedHashMap<String, String>()
             val managed = LinkedHashMap<GA, String>()
@@ -868,7 +869,7 @@ class MavenDependencyResolver(
                 Coordinate(g, a, v).takeIf { it != coord }
             }
             val eff = EffPom(coord, raw.packaging, props, managed, managedScopes, deps, relocation)
-            effCache[coord] = Memo(eff)
+            if (!snapshot) effCache[coord] = Memo(eff)
             return eff
         } finally {
             visiting.remove(coord)
@@ -912,10 +913,12 @@ class MavenDependencyResolver(
     }
 
     private fun loadModule(coord: Coordinate, repos: List<Repository>): GradleModule? {
-        moduleCache[coord]?.let { return it.value }
+        val snapshot = coord.version.endsWith("-SNAPSHOT")
+        if (!snapshot) moduleCache[coord]?.let { return it.value }
         val bytes = fetchBytes(cache.relativePath(coord, "module"), reposFor(coord, repos))
         val module = bytes?.let { GradleModuleParser.parse(it) }
-        moduleCache[coord] = Memo(module)
+        // A -SNAPSHOT is mutable: never pin its module metadata for the session.
+        if (!snapshot) moduleCache[coord] = Memo(module)
         return module
     }
 
@@ -1161,26 +1164,44 @@ class MavenDependencyResolver(
         coord: Coordinate, rel: String, repos: List<Repository>,
         onBytes: (Long, Long) -> Unit = { _, _ -> },
     ): ArtifactFetch? {
-        if (cache.exists(rel)) return ArtifactFetch(cache.fileFor(rel), fromNetwork = false)
-        // A recent confirmed 404 (e.g. a library with no -sources.jar) — don't re-probe the network for it.
-        if (cache.isKnownMissing(rel)) return null
+        val snapshot = snapshotPath(rel)
+        if (snapshot == null) {
+            if (cache.exists(rel)) return ArtifactFetch(cache.fileFor(rel), fromNetwork = false)
+            // A recent confirmed 404 (e.g. a library with no -sources.jar) — don't re-probe the network for it.
+            if (cache.isKnownMissing(rel)) return null
+        }
         val ordered = reposFor(coord, repos)
         var transient = false
-        val path = cache.writeStreaming(rel) { tmp ->
-            ordered.any { repo ->
-                val url = repo.url.removeSuffix("/") + "/" + rel
-                log.debug("GET jar: $url")
-                val outcome = runCatching { fetcher.fetchTo(url, tmp, onBytes) }
-                // A thrown error (not a 404, which returns false) is the real "why it failed": host
-                // unreachable, TLS, timeout, a 5xx. Log it so an on-device resolution failure is diagnosable.
-                outcome.exceptionOrNull()?.let { transient = true; log.warn("download failed: $url (${it::class.simpleName}: ${it.message})") }
-                outcome.getOrDefault(false)
+        for (repo in ordered) {
+            val candidates = snapshotCandidates(snapshot, rel, repo)
+            for (candidate in candidates) {
+                if (snapshot != null && candidate.uniqueVersion != null &&
+                    cache.exists(rel) && cachedSnapshotVersion(rel) == candidate.uniqueVersion
+                ) {
+                    return ArtifactFetch(cache.fileFor(rel), fromNetwork = false)
+                }
+                val path = cache.writeStreaming(rel) { tmp ->
+                    val url = repo.url.removeSuffix("/") + "/" + candidate.rel
+                    log.debug("GET jar: $url")
+                    val outcome = runCatching { fetcher.fetchTo(url, tmp, onBytes) }
+                    outcome.exceptionOrNull()?.let {
+                        transient = true
+                        log.warn("download failed: $url (${it::class.simpleName}: ${it.message})")
+                    }
+                    outcome.getOrDefault(false)
+                }
+                if (path != null) {
+                    if (snapshot != null) rememberSnapshotVersion(rel, candidate.uniqueVersion)
+                    return ArtifactFetch(path, fromNetwork = true)
+                }
             }
         }
-        if (path != null) return ArtifactFetch(path, fromNetwork = true)
-        // No repo carried it. A clean miss (404 everywhere, no transient error) is genuinely absent → remember
-        // it so the next open skips the network; a transient failure is NOT recorded (it may succeed online).
-        if (!transient) cache.recordMissing(rel)
+        // Offline / metadata unreachable: a previously downloaded snapshot remains usable.
+        if (snapshot != null && cache.exists(rel)) {
+            return ArtifactFetch(cache.fileFor(rel), fromNetwork = false)
+        }
+        // Snapshots are mutable and may be published later, so their misses are never negative-cached.
+        if (snapshot == null && !transient) cache.recordMissing(rel)
         return null
     }
 
@@ -1200,23 +1221,135 @@ class MavenDependencyResolver(
 
     /** Cache-first byte fetch of a Maven-layout [rel]ative path: try the disk store, then each repo. */
     private fun fetchBytes(rel: String, repos: List<Repository>): ByteArray? {
-        cache.read(rel)?.let { return it }
-        if (cache.isKnownMissing(rel)) return null   // a recent 404 (e.g. an absent parent POM) — don't re-probe
+        val snapshot = snapshotPath(rel)
+        if (snapshot == null) {
+            cache.read(rel)?.let { return it }
+            if (cache.isKnownMissing(rel)) return null   // a recent 404 (e.g. an absent parent POM) — don't re-probe
+        }
         var transient = false
         for (repo in repos) {
-            val url = repo.url.removeSuffix("/") + "/" + rel
-            log.debug("GET pom: $url")
-            val outcome = runCatching { fetcher.fetch(url) }
-            // A thrown error (not a 404, which returns null) is the real cause of an unresolvable POM:
-            // host unreachable, TLS, timeout, a 5xx. Log it so an on-device failure is diagnosable.
-            outcome.exceptionOrNull()?.let { transient = true; log.warn("POM fetch failed: $url (${it::class.simpleName}: ${it.message})") }
-            val bytes = outcome.getOrNull()
-            if (bytes != null) { cache.write(rel, bytes); return bytes }
+            for (candidate in snapshotCandidates(snapshot, rel, repo)) {
+                if (snapshot != null && candidate.uniqueVersion != null &&
+                    cachedSnapshotVersion(rel) == candidate.uniqueVersion
+                ) {
+                    cache.read(rel)?.let { return it }
+                }
+                val url = repo.url.removeSuffix("/") + "/" + candidate.rel
+                log.debug("GET pom: $url")
+                val outcome = runCatching { fetcher.fetch(url) }
+                outcome.exceptionOrNull()?.let {
+                    transient = true
+                    log.warn("POM fetch failed: $url (${it::class.simpleName}: ${it.message})")
+                }
+                val bytes = outcome.getOrNull()
+                if (bytes != null) {
+                    cache.write(rel, bytes)
+                    if (snapshot != null) rememberSnapshotVersion(rel, candidate.uniqueVersion)
+                    return bytes
+                }
+            }
         }
+        if (snapshot != null) cache.read(rel)?.let { return it }
         // Confirmed absent across every repo (and no transient error) → remember the miss; a transient failure
-        // is left unrecorded so it's retried online.
-        if (!transient) cache.recordMissing(rel)
+        // is left unrecorded so it's retried online. Snapshot misses are never remembered.
+        if (snapshot == null && !transient) cache.recordMissing(rel)
         return null
+    }
+
+    /** A parsed `-SNAPSHOT` Maven-layout path. [uniqueRel] rewrites only the file's version segment. */
+    private data class SnapshotPath(
+        val directory: String,
+        val artifact: String,
+        val version: String,
+        val classifier: String,
+        val extension: String,
+    ) {
+        fun uniqueRel(uniqueVersion: String): String {
+            val suffix = if (classifier.isEmpty()) "" else "-$classifier"
+            return "$directory/$artifact-$uniqueVersion$suffix.$extension"
+        }
+    }
+
+    private data class SnapshotCandidate(val rel: String, val uniqueVersion: String?)
+
+    private fun snapshotPath(rel: String): SnapshotPath? {
+        val parts = rel.split('/')
+        if (parts.size < 4) return null
+        val version = parts[parts.size - 2]
+        if (!version.endsWith("-SNAPSHOT")) return null
+        val artifact = parts[parts.size - 3]
+        val file = parts.last()
+        val prefix = "$artifact-$version"
+        if (!file.startsWith(prefix)) return null
+        val rest = file.removePrefix(prefix)
+        val dot = rest.lastIndexOf('.')
+        if (dot < 0 || dot == rest.lastIndex) return null
+        val classifierPart = rest.substring(0, dot)
+        val classifier = when {
+            classifierPart.isEmpty() -> ""
+            classifierPart.startsWith("-") -> classifierPart.drop(1)
+            else -> return null
+        }
+        return SnapshotPath(
+            directory = parts.dropLast(1).joinToString("/"),
+            artifact = artifact,
+            version = version,
+            classifier = classifier,
+            extension = rest.substring(dot + 1),
+        )
+    }
+
+    /**
+     * Candidate files for [rel] in one repository. A unique snapshot named by the version-level
+     * `maven-metadata.xml` is preferred; the non-unique `-SNAPSHOT` file remains a fallback for
+     * repositories that serve it directly. Metadata is deliberately fetched fresh, never cached.
+     */
+    private fun snapshotCandidates(
+        snapshot: SnapshotPath?, rel: String, repo: Repository,
+    ): List<SnapshotCandidate> {
+        if (snapshot == null) return listOf(SnapshotCandidate(rel, null))
+        val metadataUrl = repo.url.removeSuffix("/") + "/" + snapshot.directory + "/maven-metadata.xml"
+        val metadata = runCatching { fetcher.fetch(metadataUrl) }.getOrNull()?.decodeToString()
+        val unique = metadata?.let { uniqueSnapshotVersion(it, snapshot) }
+        return buildList {
+            if (unique != null) add(SnapshotCandidate(snapshot.uniqueRel(unique), unique))
+            add(SnapshotCandidate(rel, null))
+        }.distinctBy { it.rel }
+    }
+
+    private fun uniqueSnapshotVersion(metadata: String, snapshot: SnapshotPath): String? {
+        val entries = Regex("""<snapshotVersion>(.*?)</snapshotVersion>""", RegexOption.DOT_MATCHES_ALL)
+            .findAll(metadata)
+        for (entry in entries) {
+            val body = entry.groupValues[1]
+            fun tag(name: String): String? =
+                Regex("""<$name>([^<]+)</$name>""").find(body)?.groupValues?.get(1)?.trim()
+            val extension = tag("extension") ?: continue
+            val classifier = tag("classifier").orEmpty()
+            if (extension == snapshot.extension && classifier == snapshot.classifier) {
+                tag("value")?.takeIf { it.isNotBlank() }?.let { return it }
+            }
+        }
+        // If the repository enumerates snapshot files and this extension/classifier is not among
+        // them, do not invent a timestamped name for it (e.g. a -sources.jar that was never published).
+        if (metadata.contains("<snapshotVersion>")) return null
+        val timestamp = Regex("""<timestamp>([^<]+)</timestamp>""").find(metadata)
+            ?.groupValues?.get(1)?.trim()
+        val build = Regex("""<buildNumber>([^<]+)</buildNumber>""").find(metadata)
+            ?.groupValues?.get(1)?.trim()
+        if (timestamp.isNullOrBlank() || build.isNullOrBlank()) return null
+        return snapshot.version.removeSuffix("SNAPSHOT") + timestamp + "-" + build
+    }
+
+    private fun cachedSnapshotVersion(rel: String): String? =
+        cache.read("$rel.snapshot-version")?.decodeToString()?.trim()?.takeIf { it.isNotEmpty() }
+
+    private fun rememberSnapshotVersion(rel: String, uniqueVersion: String?) {
+        // A non-unique snapshot file has no stable identity; remove any stale identity so the next
+        // resolve checks the repository again instead of trusting the cached bytes forever.
+        runCatching {
+            cache.write("$rel.snapshot-version", (uniqueVersion ?: "").encodeToByteArray())
+        }
     }
 
     /** The class root for a downloaded [artifact]: an AAR is exploded to its `classes.jar`; a jar is itself. */

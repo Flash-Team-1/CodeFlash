@@ -251,6 +251,27 @@ internal class EditorBackend(private val ctx: BackendContext) : EditorService {
                 UiNavOption(fromNavKind(kind), targets.map { UiNavTarget(it.file.path, it.offset, it.label, it.kind) })
             }
 
+    override suspend fun usageCounts(path: String, text: String): List<dev.ide.ui.backend.UiUsageCount> = try {
+        // Background lane: a usage search per declaration must never hold up completion or typing passes.
+        ctx.background(op = op("usageCounts", path)) {
+            ctx.services.usageCounts(Paths.get(path), text)
+                .map { (offset, count) -> dev.ide.ui.backend.UiUsageCount(offset, count) }
+        }
+    } catch (_: EngineCanceledException) {
+        emptyList()
+    }
+
+    override suspend fun pasteImportEdits(
+        path: String, text: String, pasteStart: Int, pasteEnd: Int,
+    ): List<UiTextEdit> = try {
+        ctx.background(op = op("pasteImports", path)) {
+            ctx.services.pasteImportEdits(Paths.get(path), text, pasteStart, pasteEnd)
+                .map { UiTextEdit(it.offset, it.offset + it.oldLength, it.newText.toString()) }
+        }
+    } catch (_: EngineCanceledException) {
+        emptyList()
+    }
+
     override suspend fun libraryContent(contextPath: String, fqn: String, forceJava: Boolean): UiLibraryContent? =
         // Decompilation reads jars + runs Vineflower — keep it off the engine's serialized dispatcher (IO).
         withContext(kotlinx.coroutines.Dispatchers.IO) {

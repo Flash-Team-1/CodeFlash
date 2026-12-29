@@ -56,15 +56,18 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -135,6 +138,8 @@ import dev.ide.ui.generated.resources.edchrome_more
 import dev.ide.ui.generated.resources.sidebar_hide_tool_window_bar
 import dev.ide.ui.generated.resources.edchrome_settings_and_tools
 import dev.ide.ui.generated.resources.search
+import dev.ide.ui.generated.resources.hierarchy_title
+import dev.ide.ui.generated.resources.recent_locations_title
 import dev.ide.ui.generated.resources.structure_title
 import dev.ide.ui.icons.CaIcons
 import dev.ide.ui.platform.hasSystemBack
@@ -289,6 +294,12 @@ internal fun buildLeftPanels(
         },
         SidebarPanel(LeftPanelId.BOOKMARKS, stringResource(Res.string.bookmarks_panel_title), CaIcons.pin, order = 35) {
             BookmarksTodoPanel(state, onNavigated = closeDrawer, modifier = Modifier.fillMaxSize())
+        },
+        SidebarPanel(LeftPanelId.HIERARCHY, stringResource(Res.string.hierarchy_title), CaIcons.layers, order = 32) {
+            HierarchyPanel(state, onNavigated = closeDrawer, modifier = Modifier.fillMaxSize())
+        },
+        SidebarPanel(LeftPanelId.RECENT, stringResource(Res.string.recent_locations_title), CaIcons.clock, order = 34) {
+            RecentLocationsPanel(state, onNavigated = closeDrawer, modifier = Modifier.fillMaxSize())
         },
     )
     // The source-control panel is contributed by the version-control plugin (it registers under
@@ -817,6 +828,43 @@ internal fun CompactLayout(
     // One-shot swipe-affordance hint: the first build activity that happens with the dock collapsed peeks
     // the bar up and back so the drag is discoverable; persisted so it never repeats.
     var dockHint by remember { mutableStateOf(false) }
+    // The console dock's last settled open height and its shrink requests. Hoisted (and saveable) here
+    // because the dock itself leaves composition while the keyboard is up, so it cannot remember either.
+    var dockFraction by rememberSaveable { mutableFloatStateOf(0.6f) }
+    var dockShrinkSignal by rememberSaveable { mutableIntStateOf(0) }
+    val keyboardController = LocalSoftwareKeyboardController.current
+    // Opening the console while typing puts the keyboard away: the console and the keyboard cannot
+    // usefully share the bottom half of a phone screen.
+    LaunchedEffect(state.consoleOpen) {
+        if (state.consoleOpen && keyboardOpen) keyboardController?.hide()
+    }
+    // Typing with the console half-open hides it (the code being typed is what matters then); a
+    // full-screen console is a deliberate reading posture and stays. The signal is the active
+    // session's text revision, not keyboard visibility, so merely opening the console over the
+    // keyboard does not immediately close it again.
+    val activePath = state.active?.path
+    val activeRevision = state.active?.session?.textRevision
+    val lastTyping = remember { arrayOfNulls<Any>(2) }
+    LaunchedEffect(activePath, activeRevision) {
+        val previousPath = lastTyping[0] as String?
+        val previousRevision = lastTyping[1] as Int?
+        if (previousPath != null && previousPath == activePath && previousRevision != null &&
+            previousRevision != activeRevision && state.consoleOpen && dockFraction <= 0.65f
+        ) {
+            state.consoleOpen = false
+        }
+        lastTyping[0] = activePath
+        lastTyping[1] = activeRevision
+    }
+    // Opening another file shrinks a full console to half.
+    val lastActivePath = remember { arrayOfNulls<String>(1) }
+    LaunchedEffect(activePath) {
+        val previous = lastActivePath[0]
+        if (previous != null && activePath != null && previous != activePath && state.consoleOpen) {
+            dockShrinkSignal++
+        }
+        lastActivePath[0] = activePath
+    }
     LaunchedEffect(buildState.status) {
         if (isMobilePlatform && buildState.status != RunStatus.Idle && !state.consoleOpen &&
             state.backend.settings.preference(DOCK_HINT_PREF) != "true"
@@ -903,6 +951,9 @@ internal fun CompactLayout(
                     hidden = (keyboardOpen || state.zenMode || (LocalLessonBanner.current != null && state.learnFocus) || fullScreenPreview) && !state.consoleOpen,
                     modifier = Modifier.align(Alignment.BottomCenter),
                     hint = dockHint,
+                    initialOpenFraction = dockFraction,
+                    onOpenFractionChange = { dockFraction = it },
+                    shrinkSignal = dockShrinkSignal,
                     onHintShown = {
                         dockHint = false
                         state.backend.settings.setPreference(DOCK_HINT_PREF, "true")

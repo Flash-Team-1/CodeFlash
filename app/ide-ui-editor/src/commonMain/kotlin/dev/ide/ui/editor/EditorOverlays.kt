@@ -91,6 +91,9 @@ import dev.ide.ui.generated.resources.edoverlay_cut
 import dev.ide.ui.generated.resources.edoverlay_go_to_line
 import dev.ide.ui.generated.resources.edoverlay_go_to_line_hint
 import dev.ide.ui.generated.resources.edoverlay_no_documentation
+import dev.ide.ui.generated.resources.nav_quick_definition
+import dev.ide.ui.generated.resources.quick_definition_none
+import dev.ide.ui.generated.resources.quick_definition_open
 import dev.ide.ui.generated.resources.edoverlay_paste
 import dev.ide.ui.generated.resources.paste_history_title
 import dev.ide.ui.generated.resources.ctxmenu_actions
@@ -339,6 +342,76 @@ internal fun QuickDocPopup(doc: UiQuickDoc, modifier: Modifier = Modifier) {
                 Text(stringResource(Res.string.edoverlay_no_documentation), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.outline)
             } else {
                 QuickDocBody(content)
+            }
+        }
+    }
+}
+
+/** What the quick-definition popup shows: where the definition is and the source around it. */
+internal data class QuickDefinition(
+    val path: String,
+    val offset: Int,
+    /** `File.kt:42`, or the library class name. */
+    val title: String,
+    /** The dedented source lines around the definition; empty when none could be read. */
+    val snippet: String,
+)
+
+/**
+ * Quick definition: the definition's own source in a floating card, without leaving the current file
+ * (IntelliJ's Quick Definition). [onOpen] navigates to it for real; the caller dismisses on Esc/back/tap-out.
+ */
+@Composable
+internal fun QuickDefinitionPopup(def: QuickDefinition, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+    Column(
+        modifier.widthIn(max = 460.dp).heightIn(max = 380.dp)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(Ca.radius.lg))
+            .border(1.dp, Ide.colors.glassEdge, RoundedCornerShape(Ca.radius.lg))
+            .padding(14.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    stringResource(Res.string.nav_quick_definition),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.outline,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    def.title,
+                    style = MaterialTheme.typography.bodyLarge.copy(fontFamily = Ide.type.codeFamily),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Text(
+                stringResource(Res.string.quick_definition_open),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clickable(onClick = onOpen).padding(horizontal = 8.dp, vertical = 6.dp),
+            )
+        }
+        Spacer(Modifier.size(10.dp))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outlineVariant))
+        Spacer(Modifier.size(10.dp))
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            if (def.snippet.isEmpty()) {
+                Text(
+                    stringResource(Res.string.quick_definition_none),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.outline,
+                )
+            } else {
+                dev.ide.ui.LtrContent {
+                    Text(
+                        def.snippet,
+                        style = Ide.type.code,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
     }
@@ -725,4 +798,21 @@ internal fun Modifier.aboveLineInPane(
         val top = if (above >= 0) above else (lineTop + lineHeightPx).roundToInt() + belowGapPx
         overlay.place(left, top.coerceAtMost((paneHeight - overlay.height).coerceAtLeast(0)))
     }
+}
+
+/**
+ * The source around a definition at [offset] for the quick-definition card: two lines of context above
+ * (annotations, a doc line) and up to fourteen below, dedented by their common indent so a nested member
+ * reads at the card's left edge.
+ */
+internal fun definitionSnippet(text: String, offset: Int): String {
+    if (text.isEmpty()) return ""
+    val lines = text.lines()
+    val declLine = text.substring(0, offset.coerceIn(0, text.length)).count { it == '\n' }
+    val from = (declLine - 2).coerceAtLeast(0)
+    val to = (declLine + 14).coerceAtMost(lines.size)
+    val slice = lines.subList(from, to).dropWhile { it.isBlank() }
+    val indent = slice.filter { it.isNotBlank() }
+        .minOfOrNull { line -> line.takeWhile { it == ' ' || it == '\t' }.length } ?: 0
+    return slice.joinToString("\n") { it.drop(indent).trimEnd() }.trimEnd()
 }

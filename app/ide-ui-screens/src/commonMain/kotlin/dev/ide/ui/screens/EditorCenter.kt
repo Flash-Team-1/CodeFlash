@@ -555,6 +555,8 @@ internal fun EditorCenter(
                                 horizontalScrollbar = state.horizontalScrollbarEnabled,
                                 scrollGutter = state.scrollGutterEnabled,
                                 inlineBlame = state.inlineBlameEnabled,
+                                usageCounts = state.usageCountsEnabled,
+                                methodSeparators = state.methodSeparatorsEnabled,
                                 fontLigatures = state.fontLigaturesEnabled,
                                 caretStyle = CaretStyle.fromId(state.caretStyle),
                                 // Tapping a @Preview gutter icon switches this tab to the Preview surface, rendering that

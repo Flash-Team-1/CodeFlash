@@ -42,6 +42,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -49,6 +50,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -74,6 +77,8 @@ import dev.ide.ui.generated.resources.*
 import dev.ide.ui.icons.CaIcons
 import dev.ide.ui.icons.CaSymbols
 import dev.ide.ui.theme.Symbol
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import dev.ide.ui.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
@@ -225,6 +230,8 @@ fun LearnThreadScreen(
             val t = thread
             if (t != null) {
                 AnswerComposer(
+                    backend = backend,
+                    threadId = t.id,
                     signedIn = signedIn,
                     onNeedSignIn = onNeedSignIn,
                     onPost = { body, code ->
@@ -390,12 +397,39 @@ private fun AnswerCard(
 
 /** The answer box pinned under a thread. Signed out it is one line that raises sign-in. */
 @Composable
-private fun AnswerComposer(signedIn: Boolean, onNeedSignIn: () -> Unit, onPost: suspend (body: String, code: String?) -> Boolean) {
+private fun AnswerComposer(
+    backend: IdeBackend,
+    threadId: String,
+    signedIn: Boolean,
+    onNeedSignIn: () -> Unit,
+    onPost: suspend (body: String, code: String?) -> Boolean,
+) {
     val c = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
-    var body by remember { mutableStateOf("") }
-    var code by remember { mutableStateOf("") }
-    var withCode by remember { mutableStateOf(false) }
+    // Drafts are per-thread and survive leaving the thread; posting clears the fields, which clears them.
+    val draftPrefix = "learn.answer.$threadId"
+    var body by remember(threadId) { mutableStateOf(backend.settings.preference("$draftPrefix.body").orEmpty()) }
+    var code by remember(threadId) { mutableStateOf(backend.settings.preference("$draftPrefix.code").orEmpty()) }
+    var withCode by remember(threadId) {
+        mutableStateOf(backend.settings.preference("$draftPrefix.withCode") == "true")
+    }
+    val latestDraft by rememberUpdatedState(Triple(body, code, withCode))
+    LaunchedEffect(backend, threadId) {
+        snapshotFlow { Triple(body, code, withCode) }.collectLatest { (b, cd, wc) ->
+            delay(400)
+            backend.settings.setPreference("$draftPrefix.body", b)
+            backend.settings.setPreference("$draftPrefix.code", cd)
+            backend.settings.setPreference("$draftPrefix.withCode", wc.toString())
+        }
+    }
+    DisposableEffect(backend, threadId) {
+        onDispose {
+            val (b, cd, wc) = latestDraft
+            backend.settings.setPreference("$draftPrefix.body", b)
+            backend.settings.setPreference("$draftPrefix.code", cd)
+            backend.settings.setPreference("$draftPrefix.withCode", wc.toString())
+        }
+    }
     var posting by remember { mutableStateOf(false) }
     Surface(color = c.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.navigationBarsPadding().imePadding().padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -461,10 +495,39 @@ fun LearnAskScreen(
     val fetchedLesson by produceState<UiLesson?>(null, lessonId) { value = runCatching { backend.learn.lesson(lessonId) }.getOrNull() }
     val lesson = rememberLocalized(fetchedLesson) { l, t -> l?.localized(t) }
     val step = lesson?.steps?.firstOrNull { it.id == stepId }
-    var title by remember { mutableStateOf("") }
-    var body by remember { mutableStateOf("") }
-    var attachCode by remember { mutableStateOf(prefillCode != null) }
-    var attachError by remember { mutableStateOf(prefillError != null) }
+    // The question draft survives leaving the form (per lesson/step); posting clears it below.
+    val draftPrefix = "learn.ask.$lessonId.${stepId.orEmpty()}"
+    var title by remember(lessonId, stepId) {
+        mutableStateOf(backend.settings.preference("$draftPrefix.title").orEmpty())
+    }
+    var body by remember(lessonId, stepId) {
+        mutableStateOf(backend.settings.preference("$draftPrefix.body").orEmpty())
+    }
+    var attachCode by remember(lessonId, stepId) {
+        mutableStateOf(backend.settings.preference("$draftPrefix.attachCode")?.toBooleanStrictOrNull() ?: (prefillCode != null))
+    }
+    var attachError by remember(lessonId, stepId) {
+        mutableStateOf(backend.settings.preference("$draftPrefix.attachError")?.toBooleanStrictOrNull() ?: (prefillError != null))
+    }
+    val latestAskDraft by rememberUpdatedState(listOf(title, body, attachCode.toString(), attachError.toString()))
+    LaunchedEffect(backend, draftPrefix) {
+        snapshotFlow { listOf(title, body, attachCode.toString(), attachError.toString()) }.collectLatest { values ->
+            delay(400)
+            backend.settings.setPreference("$draftPrefix.title", values[0])
+            backend.settings.setPreference("$draftPrefix.body", values[1])
+            backend.settings.setPreference("$draftPrefix.attachCode", values[2])
+            backend.settings.setPreference("$draftPrefix.attachError", values[3])
+        }
+    }
+    DisposableEffect(backend, draftPrefix) {
+        onDispose {
+            val values = latestAskDraft
+            backend.settings.setPreference("$draftPrefix.title", values[0])
+            backend.settings.setPreference("$draftPrefix.body", values[1])
+            backend.settings.setPreference("$draftPrefix.attachCode", values[2])
+            backend.settings.setPreference("$draftPrefix.attachError", values[3])
+        }
+    }
     var posting by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
@@ -496,7 +559,11 @@ fun LearnAskScreen(
                             )
                             posting = false
                             val newId = r.id
-                            if (r.ok && newId != null) onPosted(newId) else error = r.error
+                            if (r.ok && newId != null) {
+                                title = ""
+                                body = ""
+                                onPosted(newId)
+                            } else error = r.error
                         }
                     }
                 }

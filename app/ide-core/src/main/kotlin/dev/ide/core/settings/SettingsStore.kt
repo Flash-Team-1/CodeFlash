@@ -42,6 +42,8 @@ class SettingsStore(
             codeFont = oneOf("editor.codeFont", d.codeFont, IdeSettings.CODE_FONT_JETBRAINS, IdeSettings.CODE_FONT_MONOSPACE),
             fontLigatures = bool("editor.fontLigatures", d.fontLigatures),
             inlayHints = bool("editor.inlayHints", d.inlayHints),
+            usageCounts = bool("editor.usageCounts", d.usageCounts),
+            methodSeparators = bool("editor.methodSeparators", d.methodSeparators),
             semanticHighlighting = bool("editor.semanticHighlighting", d.semanticHighlighting),
             codeFolding = bool("editor.codeFolding", d.codeFolding),
             wordWrap = bool("editor.wordWrap", d.wordWrap),
@@ -163,6 +165,8 @@ class SettingsStore(
         put("editor.codeFont", s.codeFont)
         put("editor.fontLigatures", s.fontLigatures.toString())
         put("editor.inlayHints", s.inlayHints.toString())
+        put("editor.usageCounts", s.usageCounts.toString())
+        put("editor.methodSeparators", s.methodSeparators.toString())
         put("editor.semanticHighlighting", s.semanticHighlighting.toString())
         put("editor.codeFolding", s.codeFolding.toString())
         put("editor.wordWrap", s.wordWrap.toString())

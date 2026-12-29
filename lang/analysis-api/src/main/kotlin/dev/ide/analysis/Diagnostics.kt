@@ -74,4 +74,10 @@ object Codes {
 
     /** A source file whose `package` directive does not match its directory under the source root. */
     const val PACKAGE_MISMATCH = "package.mismatch"
+
+    /** A regex literal that does not compile (`Regex("[")`, `Pattern.compile("(")`). */
+    const val REGEX_INVALID = "regex.invalid"
+
+    /** A Room `@Query` SQL string whose shape is broken (unbalanced, or a missing clause). */
+    const val SQL_INVALID = "sql.invalid"
 }

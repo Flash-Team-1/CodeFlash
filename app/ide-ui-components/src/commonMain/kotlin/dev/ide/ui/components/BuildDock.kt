@@ -105,6 +105,12 @@ fun BuildDock(
      *  persist that the hint has been seen. */
     hint: Boolean = false,
     onHintShown: () -> Unit = {},
+    /** Fraction of the available height to reopen at: the last settled open height, hoisted by the host
+     *  because this dock leaves composition entirely while hidden (keyboard up, zen mode). */
+    initialOpenFraction: Float = HalfDetentFraction,
+    onOpenFractionChange: (Float) -> Unit = {},
+    /** Increment to shrink an open dock back to the half detent (the host opened another file). */
+    shrinkSignal: Int = 0,
     bar: @Composable () -> Unit,
     console: @Composable ColumnScope.() -> Unit,
 ) {
@@ -119,7 +125,10 @@ fun BuildDock(
         val halfPx = fullPx * HalfDetentFraction
         val flingPx = with(density) { DockFlingCommit.toPx() }
         val scope = rememberCoroutineScope()
-        val height = remember { Animatable(barPx) }
+        val height = remember {
+            Animatable(if (open) fullPx * initialOpenFraction.coerceIn(0.3f, 1f) else barPx)
+        }
+        val wasOpen = remember { booleanArrayOf(open) }
         height.updateBounds(barPx, fullPx)
 
         fun dragBy(deltaY: Float) {
@@ -144,19 +153,39 @@ fun BuildDock(
             try {
                 height.animateTo(target, tween(Motion.BASE, easing = Motion.quiet), initialVelocity = -velocityY)
             } finally {
+                if (target > barPx + 1f) onOpenFractionChange((target / fullPx).coerceIn(0.3f, 1f))
                 onOpenChange(target > barPx + 1f)
             }
         }
 
         // External toggles (top-bar console button, Run auto-open, back press) animate the same height.
-        // Opening lands on half; a gesture-reached full detent is left where the user put it.
-        LaunchedEffect(open, halfPx) {
+        // Opening lands at the last settled height; a gesture-reached full detent is left where the user
+        // put it while it stays open (a resize/keyboard change must not yank it down).
+        LaunchedEffect(open, halfPx, fullPx, initialOpenFraction) {
+            val opening = open && !wasOpen[0]
+            wasOpen[0] = open
             val target = when {
                 !open -> barPx
+                opening -> fullPx * initialOpenFraction.coerceIn(0.3f, 1f)
                 height.value > halfPx + 1f -> return@LaunchedEffect
                 else -> halfPx
             }
             if (height.value != target) height.animateTo(target, tween(Motion.BASE, easing = Motion.quiet))
+        }
+
+        // Opening another file shrinks a full dock to half, so the new file is visible above the console
+        // without the console disappearing entirely. The initial signal value is not a shrink request.
+        val seenShrinkSignal = remember { intArrayOf(shrinkSignal) }
+        LaunchedEffect(shrinkSignal) {
+            if (shrinkSignal == seenShrinkSignal[0]) return@LaunchedEffect
+            seenShrinkSignal[0] = shrinkSignal
+            if (open && height.value > halfPx + 1f) {
+                try {
+                    height.animateTo(halfPx, tween(Motion.BASE, easing = Motion.quiet))
+                } finally {
+                    onOpenFractionChange(HalfDetentFraction)
+                }
+            }
         }
 
         // The teaching peek: rise a little, hang for a beat, ease back down. Runs only from the resting

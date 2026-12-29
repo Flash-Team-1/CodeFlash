@@ -53,6 +53,7 @@ import dev.ide.core.actions.ExtractFileAction
 import dev.ide.core.analysis.AidlAnalyzer
 import dev.ide.core.analysis.ModuleAnalyzers
 import dev.ide.core.analysis.PackageMismatchAnalyzer
+import dev.ide.core.analysis.StringLiteralAnalyzer
 import dev.ide.core.analysis.PluginManifestAnalyzer
 import dev.ide.core.android.AndroidXmlActionProvider
 import dev.ide.core.android.AndroidXmlChecker
@@ -235,6 +236,7 @@ object BuiltInPlugins {
         BuiltInPlugin(JavaPsiAnalysisPlugin()),
         BuiltInPlugin(KotlinAnalysisPlugin()),
         BuiltInPlugin(PackageMismatchPlugin()),
+        BuiltInPlugin(StringLiteralPlugin()),
         BuiltInPlugin(ManifestPermissionPlugin(env)),
         BuiltInPlugin(MissingLibraryPlugin(env)),
         BuiltInPlugin(XmlAnalysisPlugin(env)),
@@ -797,6 +799,23 @@ private class PackageMismatchPlugin : Plugin {
  * The missing-permission check's manifest fix (Java + Kotlin): add the `<uses-permission>` a call needs to the
  * module's `AndroidManifest.xml`, which the active engine locates.
  */
+/**
+ * The regex / Room `@Query` string-literal inspection (Java + Kotlin): a pattern that does not compile
+ * or SQL whose shape is broken, flagged while typing. See [StringLiteralAnalyzer].
+ */
+private class StringLiteralPlugin : Plugin {
+    override val manifest = PluginManifest(
+        id = "string-literal-checks",
+        name = "Regex and Room Query Checks",
+        description = "Flags an invalid regular expression or a malformed Room @Query SQL string while typing.",
+        dependsOn = listOf("jdt-language", "kotlin-language"),
+    )
+
+    override fun register(reg: PluginRegistration) {
+        reg.contributeVia { ext, pid -> ext.register(ANALYZER_EP, StringLiteralAnalyzer(), pid) }
+    }
+}
+
 private class ManifestPermissionPlugin(private val env: ApplicationEnvironment) : Plugin {
     override val manifest = PluginManifest(
         id = "manifest-permission-fix",

@@ -57,4 +57,44 @@ class Aapt2LinkVersionTest {
             assertEquals("2.3-debug", aapt2.versionName, "versionName (with build-type suffix) must reach aapt2 link")
         }
     }
+
+    @Test
+    fun mergedManifestErrorMapsToSourceManifestLine() {
+        withTempDir("manifest-error-map") { tmp ->
+            val source = tmp.resolve("src/main/AndroidManifest.xml")
+            Files.createDirectories(source.parent)
+            Files.writeString(
+                source,
+                """
+                <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+                    <application android:label="@string/app_name">
+                        <activity android:name=".MainActivity" android:exported="true" />
+                    </application>
+                </manifest>
+                """.trimIndent(),
+            )
+            val merged = tmp.resolve("build/merged/AndroidManifest.xml")
+            Files.createDirectories(merged.parent)
+            Files.writeString(
+                merged,
+                """
+                <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.example.app">
+                    <uses-permission android:name="android.permission.INTERNET" />
+                    <application android:label="@string/app_name" android:debuggable="true">
+                        <activity android:name=".MainActivity" android:exported="true" />
+                    </application>
+                </manifest>
+                """.trimIndent(),
+            )
+            val result = ManifestErrorMap.remapped(
+                ToolResult(false, listOf("$merged:4:13: error: resource string/missing not found.")),
+                merged,
+                source,
+            )
+            assertEquals(
+                "${source.toAbsolutePath().normalize()}:3:13: error: resource string/missing not found.",
+                result.log.single(),
+            )
+        }
+    }
 }

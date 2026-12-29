@@ -195,6 +195,10 @@ fun CodeEditor(
     scrollGutter: Boolean = false,
     /** Show who last changed the caret's line after its end, in a Git project (Settings → Editor; on). */
     inlineBlame: Boolean = true,
+    /** Usage counts at declaration line ends (Settings → Editor; on). */
+    usageCounts: Boolean = true,
+    /** Faint separator above each method/function (Settings → Editor; off). */
+    methodSeparators: Boolean = false,
     /** Render programming ligatures (`->`, `!=`, …) when the code font provides them (Settings → Editor; on). */
     fontLigatures: Boolean = true,
     /** How the caret is drawn (Settings → Editor → Caret style). */
@@ -248,6 +252,8 @@ fun CodeEditor(
             horizontalScrollbar,
             scrollGutter,
             inlineBlame,
+            usageCounts,
+            methodSeparators,
             fontLigatures,
             caretStyle,
             obscured,
@@ -287,6 +293,10 @@ private fun CodeEditorContent(
     horizontalScrollbar: Boolean = true,
     scrollGutter: Boolean = false,
     inlineBlame: Boolean = true,
+    /** Usage counts at declaration line ends (Settings → Editor; on). */
+    usageCounts: Boolean = true,
+    /** Faint separator above each method/function (Settings → Editor; off). */
+    methodSeparators: Boolean = false,
     fontLigatures: Boolean = true,
     caretStyle: CaretStyle = CaretStyle.Line,
     obscured: Boolean = false,
@@ -399,8 +409,36 @@ private fun CodeEditorContent(
     val popups = remember(path) { EditorPopupState() }
     var gotoLineOpen by popups::gotoLineOpen
     var quickDoc by popups::quickDoc
+    var quickDefinition by popups::quickDefinition
     // Paste from History (Ctrl/⌘-Shift-V, the caret toolbar's clock, the symbol bar's Clipboard key).
     var pasteHistoryOpen by remember(editorSession) { mutableStateOf(false) }
+    // Paste auto-import: after a paste lands, ask the backend which imports the pasted block needs and
+    // add the unambiguous ones. Only while the buffer is still exactly as pasted — an edit in between
+    // means the offsets no longer describe the same text, and the lightbulb still offers the fix.
+    val seenPastes = remember(editorSession) { intArrayOf(editorSession.pasteCount) }
+    LaunchedEffect(editorSession.pasteCount) {
+        if (editorSession.pasteCount == seenPastes[0]) return@LaunchedEffect
+        seenPastes[0] = editorSession.pasteCount
+        if (readOnly) return@LaunchedEffect
+        val range = editorSession.lastPasteRange
+        val revision = editorSession.lastPasteRevision
+        if (range.isEmpty() || range.last - range.first < 2) return@LaunchedEffect
+        val text = editorSession.doc.awaitText()
+        val edits = runCatching {
+            backend.editor.pasteImportEdits(path, text, range.first, range.last + 1)
+        }.getOrDefault(emptyList())
+        if (edits.isEmpty() || editorSession.textRevision != revision) return@LaunchedEffect
+        val caret = editorSession.selection.start
+        var shift = 0
+        for (edit in edits.sortedByDescending { it.start }) {
+            editorSession.replaceRange(
+                edit.start, edit.end, edit.newText,
+                TextRange(caret + shift + if (edit.start <= caret) edit.newText.length - (edit.end - edit.start) else 0),
+            )
+            if (edit.start <= caret) shift += edit.newText.length - (edit.end - edit.start)
+        }
+        editorSession.setCaret(caret + shift)
+    }
     val seenPasteRequests = remember(editorSession) { intArrayOf(editorSession.pasteHistoryRequests) }
     LaunchedEffect(editorSession.pasteHistoryRequests) {
         if (editorSession.pasteHistoryRequests != seenPasteRequests[0]) {
@@ -470,6 +508,47 @@ private fun CodeEditorContent(
         scope.launch {
             val text = doc.awaitText()
             quickDoc = runCatching { backend.editor.quickDocAt(path, text, caret) }.getOrNull()
+        }
+    }
+
+    /**
+     * Quick definition: preview the declaration's own source in a card, without leaving this file. The
+     * target resolves like Go to Declaration; its text comes from this buffer when it is the same file, the
+     * library content for a compiled class, else a disk read off the main thread.
+     */
+    fun showQuickDefinition() {
+        val caret = editorSession.selection.start
+        val doc = editorSession.doc
+        scope.launch {
+            val text = doc.awaitText()
+            val target = runCatching {
+                backend.editor.navigationTargets(path, text, caret, UiNavKind.DECLARATION).firstOrNull()
+            }.getOrNull()
+            if (target == null) {
+                quickDefinition = QuickDefinition(path, caret, path.substringAfterLast('/'), "")
+                return@launch
+            }
+            val targetText = when {
+                target.path == path -> text
+                target.path.startsWith("library://") -> runCatching {
+                    val fqn = target.path.removePrefix("library://").substringBefore('#').substringBefore('?')
+                    backend.editor.libraryContent(path, fqn)?.text
+                }.getOrNull()
+                else -> withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    runCatching { backend.files.readFile(target.path) }.getOrNull()
+                }
+            }
+            val snippet = targetText?.let { definitionSnippet(it, target.offset) }.orEmpty()
+            val line = targetText?.let { t ->
+                t.substring(0, target.offset.coerceIn(0, t.length)).count { it == '\n' } + 1
+            }
+            val name = target.path.substringAfterLast('/').substringAfterLast('\\')
+            quickDefinition = QuickDefinition(
+                path = target.path,
+                offset = target.offset,
+                title = if (line != null) "$name:$line" else name,
+                snippet = snippet,
+            )
         }
     }
 
@@ -958,6 +1037,7 @@ private fun CodeEditorContent(
     fun handleKey(ev: KeyEvent): Boolean {
         if (ev.type != KeyEventType.KeyDown) return false
         quickDoc = null // any editing/navigation key dismisses the quick-doc popup
+        quickDefinition = null
         val word = ev.isCtrlPressed || ev.isAltPressed
         val select = ev.isShiftPressed
         val shortcut = ev.isCtrlPressed || ev.isMetaPressed
@@ -1285,6 +1365,10 @@ private fun CodeEditorContent(
             quickDoc = null
             return true
         }
+        if (quickDefinition != null && ev.key == Key.Escape) {
+            quickDefinition = null
+            return true
+        }
         // The keymap owns the named commands. What it does not claim falls through to the modal handlers
         // below (the code-action menu, a live template, the completion popup), which own their keys while they
         // are open and are not rebindable for that reason.
@@ -1462,6 +1546,8 @@ private fun CodeEditorContent(
             wordWrap = wordWrap,
             horizontalScrollbar = horizontalScrollbar,
             inlineBlame = inlineBlame,
+            usageCounts = usageCounts,
+            methodSeparators = methodSeparators,
             largeFile = largeFile,
             docLength = docLength,
             caretOffset = caretOffset,
@@ -1505,6 +1591,7 @@ private fun CodeEditorContent(
                 override fun onNavUsed(kind: UiNavKind) = backend.diagnostics.countFeature(UiFeatures.navigation(kind.name))
                 override fun onEditorCommand(id: String) = runEditorCommand(id)
                 override fun onNavigateTo(path: String, offset: Int) = onNavigate(path, offset)
+                override fun onShowQuickDefinition() = showQuickDefinition()
             },
         )
     }
@@ -1637,6 +1724,8 @@ private fun BoxScope.EditorOverlayLayers(
     wordWrap: Boolean,
     horizontalScrollbar: Boolean,
     inlineBlame: Boolean,
+    usageCounts: Boolean,
+    methodSeparators: Boolean,
     largeFile: Boolean,
     docLength: Int,
     caretOffset: Int,
@@ -1827,6 +1916,19 @@ private fun BoxScope.EditorOverlayLayers(
             largeFile = largeFile,
         )
     }
+
+    DeclarationMarksLayer(
+        path = path,
+        session = editorSession,
+        backend = backend,
+        usageCounts = usageCounts,
+        methodSeparators = methodSeparators,
+        caretOffset = caretOffset,
+        caretGeometry = { geometry.caretGeometry(it) },
+        metrics = metrics,
+        gutterWidthPx = gutterWidthPx,
+        largeFile = largeFile,
+    )
 
     BookmarksGutterLayer(
         session = editorSession,
@@ -2123,6 +2225,7 @@ private interface EditorDialogCommands {
     fun onNavUsed(kind: UiNavKind)
     fun onEditorCommand(id: String): Boolean
     fun onNavigateTo(path: String, offset: Int)
+    fun onShowQuickDefinition()
 }
 
 /**
@@ -2181,6 +2284,19 @@ private fun BoxScope.EditorDialogsLayer(
 
     // quick-documentation popup — a floating card; dismissed by Esc, a tap, or a navigation/edit key.
     quickDoc?.let { QuickDocPopup(it, Modifier.align(Alignment.TopCenter).padding(top = 56.dp)) }
+
+    // quick-definition popup — the declaration's source without navigating; Open goes there for real.
+    popups.quickDefinition?.let { def ->
+        PlatformBackHandler(enabled = true) { popups.quickDefinition = null }
+        QuickDefinitionPopup(
+            def,
+            onOpen = {
+                popups.quickDefinition = null
+                commands.onNavigateTo(def.path, def.offset)
+            },
+            modifier = Modifier.align(Alignment.TopCenter).padding(top = 56.dp),
+        )
+    }
 
     // in-place rename: a slim bar saying what Enter and Esc do (and buttons for them, on touch), then what is
     // left to do once confirmed; the name itself is edited in the code
@@ -2315,6 +2431,7 @@ private fun BoxScope.EditorDialogsLayer(
         onAction = { a -> val i = acts.available.indexOf(a); navMenu = null; if (i >= 0) acts.applyAt(i) },
         onPick = { navMenu = null; commands.onNavigateTo(it.path, it.offset) },
         onRename = { navMenu = null; commands.onStartRename() },
+        onQuickDefinition = { navMenu = null; commands.onShowQuickDefinition() },
         onDismiss = { navMenu = null },
     )
 
@@ -2548,6 +2665,7 @@ private fun NavMenuLayer(
     onAction: (UiAction) -> Unit,
     onPick: (UiNavTarget) -> Unit,
     onRename: () -> Unit,
+    onQuickDefinition: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     if (state == null || !engaged) return
@@ -2567,7 +2685,7 @@ private fun NavMenuLayer(
     Popup(popupPositionProvider = positionProvider, onDismissRequest = onDismiss) {
         BoxWithConstraints {
             val width = if (maxWidth < 600.dp) (maxWidth * 0.9f).coerceIn(240.dp, 360.dp) else 360.dp
-            NavMenu(state, actions, width, onOption, onAction, onPick, menu, onMenuAction, onRename)
+            NavMenu(state, actions, width, onOption, onAction, onPick, menu, onMenuAction, onRename, onQuickDefinition)
         }
     }
 }

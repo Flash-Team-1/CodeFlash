@@ -86,6 +86,8 @@ object LeftPanelId {
     const val STRUCTURE = "structure"
     const val SOURCE = "source"
     const val BOOKMARKS = "bookmarks"
+    const val HIERARCHY = "hierarchy"
+    const val RECENT = "recent"
 }
 
 /**
@@ -1018,6 +1020,10 @@ class IdeUiState(
 
     /** Editor inlay hints (inferred types, parameter names); also quick-toggled from the editor top bar. */
     var inlayHintsEnabled by mutableStateOf(true)
+    /** Usage counts faded at the end of declaration lines (Settings → Editor). */
+    var usageCountsEnabled by mutableStateOf(true)
+    /** Faint separator line above each method/function (Settings → Editor). */
+    var methodSeparatorsEnabled by mutableStateOf(false)
     /** Editor text zoom (pinch / Ctrl-+ / Ctrl--), 1.0 = the theme's default code size. Shared across tabs. */
     var editorFontScale by mutableStateOf(1f)
     /** Render programming ligatures (`->`, `!=`, …) in the code editor when the font provides them (default on). */
@@ -1128,6 +1134,8 @@ class IdeUiState(
         runFullScreen = s.runFullScreen
         rightStripeVisible = readRightStripe()
         inlayHintsEnabled = s.inlayHints
+        usageCountsEnabled = s.usageCounts
+        methodSeparatorsEnabled = s.methodSeparators
         editorFontScale = s.editorFontScale
         fontLigaturesEnabled = s.fontLigatures
         semanticHighlightingEnabled = s.semanticHighlighting
@@ -1226,6 +1234,19 @@ class IdeUiState(
         activeIndex = index
     }
 
+    /** Recent locations, newest first, with the current place at the head when there is one. */
+    fun recentPlaces(): List<NavPlace> {
+        val current = currentPlace()
+        val past = navHistory.recent().filter { current == null || it.path != current.path || it.line != current.line }
+        return listOfNotNull(current) + past
+    }
+
+    /** Jump to a recent [place] (recording where the user is, so Back returns). */
+    fun openPlace(place: NavPlace) {
+        recordPlace()
+        goTo(place)
+    }
+
     /** Return to where the user was before the last jump. False when there is nowhere to go back to. */
     fun navigateBack(): Boolean = goTo(navHistory.back(currentPlace()))
 
@@ -1269,11 +1290,36 @@ class IdeUiState(
         backend.editor.onFileOpened(path) // a genuinely new tab (focus path returned above), for plugin events
     }
 
-    /** Focus the already-open tab for [path] if there is one; returns true when it existed. */
+    /**
+     * Focus the already-open tab for [path] if there is one; returns true when it existed. Paths compare
+     * canonically (separators, `.`/`..` segments, duplicate slashes), so a build diagnostic naming
+     * `app/src/../src/main/AndroidManifest.xml` focuses the manifest tab already open instead of
+     * opening a second tab for the same file under a different spelling.
+     */
     private fun focusOpenTab(path: String): Boolean {
-        val existing = openFiles.firstOrNull { it.path == path } ?: return false
+        val wanted = canonicalTabPath(path)
+        val existing = openFiles.firstOrNull { canonicalTabPath(it.path) == wanted } ?: return false
         panes.reveal(existing)
         return true
+    }
+
+    private fun canonicalTabPath(path: String): String {
+        if ("://" in path) return path // library:// and friends are identities, not file paths
+        val slashed = path.replace('\\', '/')
+        val absolute = slashed.startsWith("/")
+        val out = ArrayDeque<String>()
+        for (segment in slashed.split('/')) {
+            when (segment) {
+                "", "." -> Unit
+                ".." -> {
+                    if (out.isNotEmpty() && out.last() != "..") out.removeLast()
+                    else if (!absolute) out.addLast(segment)
+                }
+                else -> out.addLast(segment)
+            }
+        }
+        val joined = out.joinToString("/")
+        return if (absolute) "/$joined" else joined
     }
 
     /** Open [path] and move the caret to [offset] (go-to-symbol). A `library://…` path routes through

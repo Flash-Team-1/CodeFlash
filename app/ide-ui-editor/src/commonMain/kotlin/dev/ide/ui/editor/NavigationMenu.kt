@@ -57,6 +57,7 @@ import dev.ide.ui.generated.resources.nav_declaration
 import dev.ide.ui.generated.resources.nav_go_to
 import dev.ide.ui.generated.resources.nav_implementations
 import dev.ide.ui.generated.resources.nav_none
+import dev.ide.ui.generated.resources.nav_quick_definition
 import dev.ide.ui.generated.resources.nav_refactor
 import dev.ide.ui.generated.resources.nav_related
 import dev.ide.ui.generated.resources.nav_super
@@ -98,6 +99,8 @@ fun NavMenu(
     onMenuAction: (UiActionItem) -> Unit = {},
     /** Start renaming the caret's symbol (offered when [NavMenuState.Menu.rename] is set). */
     onRename: () -> Unit = {},
+    /** Preview the definition's source without navigating (offered when a declaration resolves). */
+    onQuickDefinition: () -> Unit = {},
 ) {
     Column(
         Modifier.width(width)
@@ -117,6 +120,9 @@ fun NavMenu(
                         if (state.options.isNotEmpty()) {
                             SectionHeader(stringResource(Res.string.nav_go_to))
                             state.options.forEach { opt -> MenuRow(navIcon(opt.kind), navLabel(opt.kind)) { onOption(opt) } }
+                            if (state.options.any { it.kind == UiNavKind.DECLARATION }) {
+                                MenuRow(CaIcons.eye, stringResource(Res.string.nav_quick_definition)) { onQuickDefinition() }
+                            }
                         }
                         state.rename?.let { r ->
                             SectionHeader(stringResource(Res.string.nav_refactor))

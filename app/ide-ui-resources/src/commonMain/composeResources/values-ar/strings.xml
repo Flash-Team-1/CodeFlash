@@ -747,6 +747,18 @@
     <string name="structure_no_symbols">لا توجد رموز في هذا الملف</string>
     <string name="structure_no_matches">لا توجد نتائج مطابقة</string>
     <string name="structure_no_file">افتح ملفًا لرؤية بنيته</string>
+    <string name="hierarchy_title">التسلسل الهرمي</string>
+    <string name="hierarchy_call">تسلسل الاستدعاءات</string>
+    <string name="hierarchy_type">تسلسل الأنواع</string>
+    <string name="hierarchy_callers">المستدعون</string>
+    <string name="hierarchy_supertypes">الأنواع العليا</string>
+    <string name="hierarchy_subtypes">الأنواع الفرعية</string>
+    <string name="hierarchy_empty">ضع المؤشر على دالة أو نوع، ثم حدّث</string>
+    <string name="hierarchy_none">لم يُعثر على شيء</string>
+    <string name="hierarchy_refresh">إظهار التسلسل الهرمي للرمز عند المؤشر</string>
+    <string name="recent_locations_title">المواضع الأخيرة</string>
+    <string name="recent_locations_empty">لا توجد مواضع أخيرة بعد. انتقل إلى تعريف أو استخدام وسيظهر هنا</string>
+    <string name="recent_locations_line">السطر %1$d</string>
     <string name="comingsoon_footnote">قريبًا</string>
     <string name="edscreen_project_root">جذر المشروع</string>
     <!-- NOTE: CodeAssistApp.kt reuses settings_title (must exist — expect from settings batch); dep flagged -->
@@ -1621,6 +1633,11 @@
     <string name="nav_related">الملفات المرتبطة</string>
     <string name="nav_refactor">إعادة الهيكلة</string>
     <string name="nav_none">لم يُعثر على شيء في المصدر.</string>
+    <string name="nav_quick_definition">التعريف السريع</string>
+    <string name="quick_definition_open">فتح التعريف</string>
+    <string name="quick_definition_none">لم يُعثر على تعريف في المصدر.</string>
+    <string name="usage_count_label">%1$d استخدامًا</string>
+    <string name="usage_count_one">استخدام واحد</string>
     <string name="ctxmenu_actions">الإجراءات</string>
     <string name="ctxmenu_intentions">الاقتراحات</string>
 
@@ -2422,6 +2439,15 @@
     <string name="set_editor_ligatures_desc">عرض الروابط البرمجية (-> != >= …) عندما يتضمنها خط الكود</string>
     <string name="set_editor_inlay">التلميحات المضمّنة</string>
     <string name="set_editor_inlay_desc">أنواع مستنتَجة وتلميحات أسماء المعاملات، معروضة مضمّنة</string>
+    <string name="set_editor_usage_counts">أعداد الاستخدامات</string>
+    <string name="set_editor_usage_counts_desc">عدد مرات استخدام كل تعريف، باهتًا في نهاية سطره</string>
+    <string name="set_editor_method_separators">فواصل الدوال</string>
+    <string name="set_editor_method_separators_desc">خط خفيف فوق كل دالة</string>
+    <string name="inspection_string_literal">تعبير نمطي أو استعلام Room غير صالح</string>
+    <string name="confirm_delete_title">حذف %1$s؟</string>
+    <string name="confirm_delete_body">لا يمكن التراجع عن هذا الإجراء.</string>
+    <string name="confirm_remove_repo_body">سيُزال المستودع من هذا المشروع. وستبقى التبعيات التي تم تنزيلها على القرص.</string>
+    <string name="confirm_delete_cached_body">ستُحذف النسخة المنزّلة. ويمكن تنزيلها مجددًا عند الحاجة.</string>
     <string name="set_editor_semantic">التلوين الدلالي</string>
     <string name="set_editor_semantic_desc">تلوين يراعي الأنواع مُضاف فوق المُحلِّل اللغوي</string>
     <string name="set_editor_folding">طي الكود</string>

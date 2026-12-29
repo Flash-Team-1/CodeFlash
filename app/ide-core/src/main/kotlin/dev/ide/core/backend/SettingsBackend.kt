@@ -689,6 +689,8 @@ internal class SettingsBackend(private val ctx: BackendContext) : SettingsServic
         symbolBar = symbolBar,
         formatOnSave = formatOnSave,
         completionEnterAccepts = completionEnterAccepts,
+        usageCounts = usageCounts,
+        methodSeparators = methodSeparators,
     )
 
     private fun Severity.toUiSeverity(): UiSeverity = when (this) {

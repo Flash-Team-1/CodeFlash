@@ -109,7 +109,12 @@ import dev.ide.ui.theme.Ca
 import dev.ide.ui.theme.Motion
 import dev.ide.ui.generated.resources.Res
 import dev.ide.ui.generated.resources.add
+import dev.ide.ui.dialog.AlertDialog
 import dev.ide.ui.generated.resources.cancel
+import dev.ide.ui.generated.resources.confirm_delete_cached_body
+import dev.ide.ui.generated.resources.confirm_delete_title
+import dev.ide.ui.generated.resources.confirm_remove_repo_body
+import dev.ide.ui.generated.resources.delete
 import dev.ide.ui.generated.resources.close
 import dev.ide.ui.generated.resources.dep_add_dependency
 import dev.ide.ui.generated.resources.dep_configuration
@@ -409,6 +414,7 @@ private fun RepositoriesButton(onClick: () -> Unit) {
 @Composable
 internal fun RepositoriesContent(backend: IdeBackend, codeFont: FontFamily, modifier: Modifier = Modifier, fillHeight: Boolean = false) {
     val state = rememberRepositoriesState(backend)
+    var pendingRemove by remember { mutableStateOf<dev.ide.ui.backend.UiRepository?>(null) }
 
     Column(modifier) {
         Text(stringResource(Res.string.dep_repositories), color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
@@ -419,7 +425,7 @@ internal fun RepositoriesContent(backend: IdeBackend, codeFont: FontFamily, modi
         // above the keyboard and never squish; on the desktop card it keeps its natural, capped height.
         val listMod = if (fillHeight) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth().heightIn(max = 240.dp)
         LazyColumn(listMod) {
-            itemsKeyed(state.repositories, key = { it.url }) { r -> RepoRow(r) { state.remove(r.url) } }
+            itemsKeyed(state.repositories, key = { it.url }) { r -> RepoRow(r) { pendingRemove = r } }
         }
         // The well-known ones, one tap each: nobody should have to remember JitPack's address.
         val suggestions = state.suggestions
@@ -455,6 +461,22 @@ internal fun RepositoriesContent(backend: IdeBackend, codeFont: FontFamily, modi
                 style = MaterialTheme.typography.labelSmall,
             )
         }
+    }
+    pendingRemove?.let { repo ->
+        AlertDialog(
+            onDismissRequest = { pendingRemove = null },
+            title = { Text(stringResource(Res.string.confirm_delete_title, repo.name)) },
+            text = { Text(stringResource(Res.string.confirm_remove_repo_body)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingRemove = null
+                    state.remove(repo.url)
+                }) { Text(stringResource(Res.string.remove), color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingRemove = null }) { Text(stringResource(Res.string.cancel)) }
+            },
+        )
     }
 }
 
@@ -1645,6 +1667,7 @@ private fun UpdateHintChip(newest: String, onClick: () -> Unit) {
  */
 @Composable
 private fun DownloadedList(cached: List<UiCachedVersion>, activeVersion: String, codeFont: FontFamily, onDelete: (String) -> Unit) {
+    var pendingDelete by remember { mutableStateOf<String?>(null) }
     Spacer(Modifier.height(8.dp))
     if (cached.isEmpty()) {
         Text(stringResource(Res.string.dep_downloaded_empty), color = MaterialTheme.colorScheme.outline, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(vertical = 6.dp))
@@ -1672,9 +1695,25 @@ private fun DownloadedList(cached: List<UiCachedVersion>, activeVersion: String,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 Text(formatBytes(cv.bytes), color = MaterialTheme.colorScheme.outline, style = MaterialTheme.typography.labelSmall, maxLines = 1)
                 if (active) Text(stringResource(Res.string.dep_in_use), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 6.dp))
-                else IconButtonCa(CaIcons.close, stringResource(Res.string.dep_delete_version_named, cv.version), onClick = { onDelete(cv.version) }, boxSize = 28, iconSize = 15, tint = MaterialTheme.colorScheme.outline)
+                else IconButtonCa(CaIcons.close, stringResource(Res.string.dep_delete_version_named, cv.version), onClick = { pendingDelete = cv.version }, boxSize = 28, iconSize = 15, tint = MaterialTheme.colorScheme.outline)
             }
         }
+    }
+    pendingDelete?.let { version ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text(stringResource(Res.string.confirm_delete_title, version)) },
+            text = { Text(stringResource(Res.string.confirm_delete_cached_body)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingDelete = null
+                    onDelete(version)
+                }) { Text(stringResource(Res.string.delete), color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDelete = null }) { Text(stringResource(Res.string.cancel)) }
+            },
+        )
     }
 }
 

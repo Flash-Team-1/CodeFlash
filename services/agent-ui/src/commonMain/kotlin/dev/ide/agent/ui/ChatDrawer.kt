@@ -71,6 +71,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.Image
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -231,7 +232,22 @@ fun ChatDrawer(
     val chat by backend.agent.chatState.collectAsState()
     val models by backend.agent.models.collectAsState()
     var cfg by remember { mutableStateOf(backend.agent.config()) }
-    var input by remember { mutableStateOf(TextFieldValue("")) }
+    // The composer draft survives leaving the drawer/screen: restored from preferences, saved as it
+    // changes (debounced), and cleared by submit() emptying the field.
+    var input by remember {
+        val saved = backend.settings.preference(AGENT_DRAFT_PREF).orEmpty()
+        mutableStateOf(TextFieldValue(saved, TextRange(saved.length)))
+    }
+    val latestInput by rememberUpdatedState(input)
+    LaunchedEffect(backend) {
+        snapshotFlow { input.text }.collectLatest { text ->
+            delay(400)
+            backend.settings.setPreference(AGENT_DRAFT_PREF, text)
+        }
+    }
+    DisposableEffect(backend) {
+        onDispose { backend.settings.setPreference(AGENT_DRAFT_PREF, latestInput.text) }
+    }
     var showProviders by remember { mutableStateOf(false) }
     var showHistory by remember { mutableStateOf(false) }
     var showUsage by remember { mutableStateOf(false) }
@@ -1716,3 +1732,5 @@ private fun nextMode(mode: UiAgentPermissionMode): UiAgentPermissionMode = when 
     UiAgentPermissionMode.PLAN_ONLY -> UiAgentPermissionMode.ASK_EACH
 }
 
+
+private const val AGENT_DRAFT_PREF = "agent.composer.draft"

@@ -683,6 +683,18 @@ We never collect your code, file or project names, what you type, or anything th
     <string name="structure_no_symbols">No symbols in this file</string>
     <string name="structure_no_matches">No matches</string>
     <string name="structure_no_file">Open a file to see its structure</string>
+    <string name="hierarchy_title">Hierarchy</string>
+    <string name="hierarchy_call">Call hierarchy</string>
+    <string name="hierarchy_type">Type hierarchy</string>
+    <string name="hierarchy_callers">Callers</string>
+    <string name="hierarchy_supertypes">Supertypes</string>
+    <string name="hierarchy_subtypes">Subtypes</string>
+    <string name="hierarchy_empty">Place the caret on a method or type, then refresh</string>
+    <string name="hierarchy_none">Nothing found</string>
+    <string name="hierarchy_refresh">Show hierarchy for the symbol at the caret</string>
+    <string name="recent_locations_title">Recent locations</string>
+    <string name="recent_locations_empty">No recent locations yet. Jump to a declaration or usage and it will appear here</string>
+    <string name="recent_locations_line">Line %1$d</string>
     <string name="comingsoon_footnote">Coming soon</string>
     <string name="edscreen_project_root">project root</string>
     <!-- NOTE: CodeAssistApp.kt reuses settings_title (must exist — expect from settings batch); dep flagged -->
@@ -1545,6 +1557,11 @@ We never collect your code, file or project names, what you type, or anything th
     <string name="nav_related">Related files</string>
     <string name="nav_refactor">Refactor</string>
     <string name="nav_none">Nothing found in source.</string>
+    <string name="nav_quick_definition">Quick definition</string>
+    <string name="quick_definition_open">Open definition</string>
+    <string name="quick_definition_none">No definition found in source.</string>
+    <string name="usage_count_label">%1$d usages</string>
+    <string name="usage_count_one">1 usage</string>
     <string name="ctxmenu_actions">Actions</string>
     <string name="ctxmenu_intentions">Intentions</string>
 
@@ -2374,6 +2391,15 @@ We never collect your code, file or project names, what you type, or anything th
     <string name="set_editor_ligatures_desc">Render programming ligatures (-> != >= …) when the code font has them</string>
     <string name="set_editor_inlay">Inlay hints</string>
     <string name="set_editor_inlay_desc">Inferred types and parameter-name hints, shown inline</string>
+    <string name="set_editor_usage_counts">Usage counts</string>
+    <string name="set_editor_usage_counts_desc">How many times each declaration is used, faded at the end of its line</string>
+    <string name="set_editor_method_separators">Method separators</string>
+    <string name="set_editor_method_separators_desc">A faint line above each method or function</string>
+    <string name="inspection_string_literal">Invalid regex or Room query</string>
+    <string name="confirm_delete_title">Delete %1$s?</string>
+    <string name="confirm_delete_body">This cannot be undone.</string>
+    <string name="confirm_remove_repo_body">The repository will be removed from this project. Dependencies already downloaded stay on disk.</string>
+    <string name="confirm_delete_cached_body">The downloaded copy will be deleted. It can be downloaded again when needed.</string>
     <string name="set_editor_semantic">Semantic highlighting</string>
     <string name="set_editor_semantic_desc">Type-aware coloring layered over the lexer</string>
     <string name="set_editor_folding">Code folding</string>

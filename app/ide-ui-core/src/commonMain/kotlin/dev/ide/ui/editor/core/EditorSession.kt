@@ -980,10 +980,22 @@ class EditorSession(
      * route (shortcut, context menu, selection toolbar, paste history, the IME's own paste action) goes
      * through here rather than [commitText], whose multi-char path inserts verbatim for IME composition.
      */
+    /** The last paste's range in the buffer and the revision it landed at, for paste auto-import: the
+     *  editor watches [pasteCount] and asks the backend which imports the pasted block needs. */
+    var pasteCount by mutableIntStateOf(0)
+        private set
+    var lastPasteRange: IntRange = IntRange.EMPTY
+        private set
+    var lastPasteRevision: Int = -1
+        private set
+
     fun pasteText(text: String) {
         val s = selection.min
         val pasted = smartPasteText(doc.chars, s, text)
         replaceRange(s, selection.max, pasted, TextRange(s + pasted.length))
+        lastPasteRange = s until (s + pasted.length)
+        lastPasteRevision = textRevision
+        pasteCount++
         resyncIme()
     }
 

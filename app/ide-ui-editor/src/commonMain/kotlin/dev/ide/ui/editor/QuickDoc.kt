@@ -6,6 +6,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.em
 
 /**
  * Quick-doc markup rendering — pure (only the text types), so it's unit-testable. Turns a RAW Javadoc / KDoc
@@ -40,14 +41,45 @@ internal fun parseQuickDoc(doc: String, codeStyle: SpanStyle): QuickDocContent {
  * The description: prose through [inlineMarkup], and a KDoc/Markdown fenced block (```` ``` ````, optionally
  * with a language) as verbatim code lines, indentation kept. An unclosed fence runs to the end.
  */
-private fun descriptionMarkup(text: String, codeStyle: SpanStyle): AnnotatedString = buildAnnotatedString {
+private fun descriptionMarkup(rawText: String, codeStyle: SpanStyle): AnnotatedString = buildAnnotatedString {
+    // HTML headings become Markdown heading lines so one path renders both dialects.
+    val text = rawText
+        .replace(Regex("(?i)<h[1-6][^>]*>"), "\n## ")
+        .replace(Regex("(?i)</h[1-6]>"), "\n")
     val prose = ArrayList<String>()
     val code = ArrayList<String>()
     var inFence = false
+    fun endsWith(suffix: String): Boolean = toAnnotatedString().text.endsWith(suffix)
     fun flushProse() {
         if (prose.isEmpty()) return
-        val joined = prose.joinToString("\n").trim('\n')
-        if (joined.isNotEmpty()) { if (length > 0) append("\n"); append(inlineMarkup(joined, codeStyle)) }
+        // Line by line: a heading renders bold and larger, a list item keeps its bullet/number with its
+        // indent, everything else is prose through the inline pass.
+        for (line in prose) {
+            val trimmed = line.trim()
+            val heading = HEADING.matchEntire(trimmed)
+            val bullet = BULLET.matchEntire(line)
+            when {
+                trimmed.isEmpty() -> if (length > 0 && !endsWith("\n\n")) append(if (endsWith("\n")) "\n" else "\n\n")
+                heading != null -> {
+                    if (length > 0) append("\n")
+                    withStyle(SpanStyle(fontWeight = FontWeight.Bold, fontSize = 1.12.em)) {
+                        append(inlineMarkup(heading.groupValues[1].trim(), codeStyle))
+                    }
+                    append("\n")
+                }
+                bullet != null -> {
+                    if (length > 0 && !endsWith("\n")) append("\n")
+                    append("  ".repeat(bullet.groupValues[1].length / 2))
+                    append("• ")
+                    append(inlineMarkup(bullet.groupValues[2], codeStyle))
+                    append("\n")
+                }
+                else -> {
+                    if (length > 0 && !endsWith("\n")) append(" ")
+                    append(inlineMarkup(trimmed, codeStyle))
+                }
+            }
+        }
         prose.clear()
     }
     fun flushCode() {
@@ -194,6 +226,12 @@ internal fun inlineMarkup(input: String, codeStyle: SpanStyle): AnnotatedString 
 }
 
 private val KDOC_LINK = Regex("[A-Za-z_][\\w.#]*")
+
+/** A Markdown heading line (`# Title` … `###### Title`), capturing the title. */
+private val HEADING = Regex("#{1,6}\\s+(.+)")
+
+/** A Markdown bullet line, capturing its indent and its text. Numbered items keep their number as prose. */
+private val BULLET = Regex("(\\s*)[-*+]\\s+(.+)")
 
 /** The displayable content of a `{@tag …}` body: a `{@link pkg.Foo#bar label}` keeps its label (or simple
  *  member name); `{@code x}` / `{@value}` keep their text. */

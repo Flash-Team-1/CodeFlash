@@ -53,6 +53,8 @@
     <string name="chat_history_empty">لا توجد محادثات محفوظة لهذا المشروع بعد.</string>
     <string name="chat_history_messages">%1$d رسائل</string>
     <string name="chat_delete">حذف</string>
+    <string name="chat_delete_session_title">حذف هذه المحادثة؟</string>
+    <string name="chat_delete_session_body">ستُحذف المحادثة المحفوظة. لا يمكن التراجع عن هذا الإجراء.</string>
     <string name="chat_image_failed">تعذّرت قراءة هذا الملف كصورة.</string>
     <string name="chat_undo">التراجع عن التغييرات</string>
     <string name="chat_undone">تم التراجع عن التغييرات</string>

@@ -53,6 +53,8 @@
     <string name="chat_history_empty">No saved conversations for this project yet.</string>
     <string name="chat_history_messages">%1$d messages</string>
     <string name="chat_delete">Delete</string>
+    <string name="chat_delete_session_title">Delete this conversation?</string>
+    <string name="chat_delete_session_body">The saved conversation will be deleted. This cannot be undone.</string>
     <string name="chat_image_failed">That file couldn't be read as an image.</string>
     <string name="chat_undo">Undo changes</string>
     <string name="chat_undone">Changes reverted</string>

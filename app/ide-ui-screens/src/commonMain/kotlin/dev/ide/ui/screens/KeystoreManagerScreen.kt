@@ -25,6 +25,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -52,6 +53,8 @@ import dev.ide.ui.components.IconButtonCa
 import dev.ide.ui.generated.resources.Res
 import dev.ide.ui.generated.resources.back
 import dev.ide.ui.generated.resources.cancel
+import dev.ide.ui.generated.resources.confirm_delete_body
+import dev.ide.ui.generated.resources.confirm_delete_title
 import dev.ide.ui.generated.resources.create
 import dev.ide.ui.generated.resources.delete
 import dev.ide.ui.generated.resources.`import`
@@ -79,6 +82,7 @@ import dev.ide.ui.generated.resources.keystore_section_title
 import dev.ide.ui.generated.resources.keystore_copy_fingerprint
 import dev.ide.ui.generated.resources.keystore_fingerprint_copied
 import dev.ide.ui.generated.resources.keystore_validity
+import dev.ide.ui.dialog.AlertDialog
 import dev.ide.ui.icons.CaIcons
 import dev.ide.ui.theme.Ca
 import kotlinx.coroutines.delay
@@ -102,6 +106,7 @@ fun KeystoreManagerScreen(
 ) {
     // Loads on every (re)entry — returning from the Create/Import screens remounts this and refreshes the list.
     val state = rememberKeystoreManagerState(backend)
+    var pendingDelete by remember { mutableStateOf<UiKeystore?>(null) }
 
     ExpressiveScaffold(title = stringResource(Res.string.keystore_manager_title), onBack = onBack) { innerPadding ->
         Column(Modifier.fillMaxSize().padding(innerPadding).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -144,9 +149,25 @@ fun KeystoreManagerScreen(
                     stringResource(Res.string.keystore_empty),
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.outline, modifier = Modifier.padding(4.dp),
                 )
-                else -> state.keystores.forEach { ks -> KeystoreCard(ks) { state.delete(ks) } }
+                else -> state.keystores.forEach { ks -> KeystoreCard(ks) { pendingDelete = ks } }
             }
         }
+    }
+    pendingDelete?.let { ks ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text(stringResource(Res.string.confirm_delete_title, ks.name)) },
+            text = { Text(stringResource(Res.string.confirm_delete_body)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingDelete = null
+                    state.delete(ks)
+                }) { Text(stringResource(Res.string.delete), color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDelete = null }) { Text(stringResource(Res.string.cancel)) }
+            },
+        )
     }
 }
 

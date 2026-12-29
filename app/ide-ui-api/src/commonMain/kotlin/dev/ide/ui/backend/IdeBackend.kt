@@ -1890,6 +1890,9 @@ data class UiNavTarget(val path: String, val offset: Int, val label: String, val
  *  (precomputed, so the Go-to menu shows only usable actions and a pick is instant). */
 data class UiNavOption(val kind: UiNavKind, val targets: List<UiNavTarget>)
 
+/** How many times the declaration whose name sits at [offset] is used elsewhere (code vision at line end). */
+data class UiUsageCount(val offset: Int, val count: Int)
+
 /** The read-only display of a compiled LIBRARY class: [path] is the synthetic tab path (`library://<fqn>`,
  *  the host opens it read-only), [name] the file/tab name (`Foo.kt`/`Foo.java`), [text] the content, and
  *  [kind] one of `"source"`/`"decompiled_java"`/`"decompiled_kotlin"` (drives the banner + syntax language). */
@@ -2356,6 +2359,10 @@ data class UiSettings(
     val formatOnSave: Boolean = false,
     /** Enter accepts the highlighted completion suggestion (Settings → Code Completion; on). */
     val completionEnterAccepts: Boolean = true,
+    /** Show usage counts at the end of declaration lines (Settings → Editor; on). */
+    val usageCounts: Boolean = true,
+    /** Faint separator line above each method/function (Settings → Editor; off). */
+    val methodSeparators: Boolean = false,
 ) {
     companion object {
         const val MIN_FONT_SCALE = 0.7f

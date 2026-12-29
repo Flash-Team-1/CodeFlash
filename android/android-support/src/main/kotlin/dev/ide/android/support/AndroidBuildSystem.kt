@@ -684,6 +684,7 @@ class AndroidBuildSystem(
                 // R8 shrinks this variant's resources by the R fields its code reads, so none may be inlined.
                 nonFinalIds = shrinkResources,
                 // Shared by every project when the host has a shared cache; else kept with this module's build.
+                sourceManifest = mainManifest,
                 frameworkTable = { jar ->
                     dev.ide.android.support.tools.FrameworkTable.forLinking(
                         jar, dexCacheRoot?.resolveSibling("framework-res") ?: layout.frameworkRes,
@@ -1192,6 +1193,7 @@ class AndroidBuildSystem(
                     linkTest, testRoot.resolve("compiled-res"), mergedTestManifest, androidJar, testNamespace,
                     testLibs.aarPackages, facet.minSdk, facet.targetSdk, versionCode, versionName,
                     testRoot.resolve("gen"), testAp, aapt2, mergedRes = testRoot.resolve("merged-res"),
+                    sourceManifest = generatedManifest,
                 )
             }
             val testRJar = testRoot.resolve("R.jar")

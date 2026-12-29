@@ -3315,6 +3315,69 @@ class IdeServices private constructor(
     fun fileStructure(file: Path, text: String): List<dev.ide.lang.resolve.StructureItem> =
         languageFeatures.fileStructure(file, text)
 
+    /**
+     * Usage counts (code vision) for [file]'s declarations: for each class/interface/enum/record/method/field
+     * in the structure outline, how many usages [navigationTargets] finds for it, anchored at the declaration
+     * name offset. Capped so a huge file cannot turn one debounced editor pass into hundreds of project-wide
+     * searches; declarations past the cap simply show no count. Constructors and locals are skipped (their
+     * "usages" are the declaration's own call sites / scope, not code vision material).
+     */
+    fun usageCounts(file: Path, text: String): List<Pair<Int, Int>> {
+        val kinds = setOf(
+            dev.ide.lang.resolve.SymbolKind.CLASS, dev.ide.lang.resolve.SymbolKind.INTERFACE,
+            dev.ide.lang.resolve.SymbolKind.ENUM, dev.ide.lang.resolve.SymbolKind.RECORD,
+            dev.ide.lang.resolve.SymbolKind.ANNOTATION_TYPE, dev.ide.lang.resolve.SymbolKind.METHOD,
+            dev.ide.lang.resolve.SymbolKind.FIELD,
+        )
+        return fileStructure(file, text)
+            .filter { it.kind in kinds }
+            .take(MAX_USAGE_COUNT_DECLARATIONS)
+            .mapNotNull { item ->
+                val usages = runCatching {
+                    navigationTargets(file, text, item.nameOffset, dev.ide.lang.kotlin.NavKind.USAGES)
+                }.getOrNull() ?: return@mapNotNull null
+                // The declaration itself is not a usage of itself.
+                val count = usages.count { !(it.file.path == file.toString() && it.offset == item.nameOffset) }
+                item.nameOffset to count
+            }
+    }
+
+    /**
+     * The `import` edits a paste of `[pasteStart, pasteEnd)` into [file]'s buffer [text] needs (paste
+     * auto-import): each unresolved reference inside the pasted block whose lightbulb offers exactly ONE
+     * "Import …" fix contributes that fix's edits. A name with several candidates is left unresolved for the
+     * user to pick from the lightbulb — guessing would import the wrong class silently. Duplicate imports
+     * (the same name pasted twice) collapse to one edit.
+     */
+    fun pasteImportEdits(file: Path, text: String, pasteStart: Int, pasteEnd: Int): List<DocumentEdit> {
+        if (pasteEnd <= pasteStart) return emptyList()
+        val diagnostics = runCatching { analyze(file, text)?.diagnostics }.getOrNull().orEmpty()
+        val unresolved = diagnostics.filter {
+            (it.code == "kt.unresolved" || it.code == "UNRESOLVED_REFERENCE") &&
+                it.range.start >= pasteStart && it.range.end <= pasteEnd
+        }
+        if (unresolved.isEmpty()) return emptyList()
+        val edits = ArrayList<DocumentEdit>()
+        val seen = HashSet<String>()
+        // One probe per distinct unresolved name: the same name pasted five times needs one import.
+        val probed = HashSet<String>()
+        for (d in unresolved) {
+            val name = text.substring(d.range.start.coerceIn(0, text.length), d.range.end.coerceIn(0, text.length))
+            if (!probed.add(name)) continue
+            val actions = runCatching { editorActions(file, text, d.range.start, d.range.end) }
+                .getOrDefault(emptyList())
+            val imports = actions.withIndex().filter { it.value.title.startsWith("Import ") }
+            if (imports.map { it.value.title }.distinct().size != 1) continue
+            val byFile = runCatching {
+                applyEditorAction(file, text, d.range.start, d.range.end, imports.first().index)
+            }.getOrDefault(emptyMap())
+            for (edit in byFile.editsFor(file)) {
+                if (seen.add(edit.newText.toString())) edits += edit
+            }
+        }
+        return edits
+    }
+
     /** Quick documentation (signature + doc comment) for the symbol at [offset] in [file]'s buffer, or null.
      *  Resolves through the live overlay so cross-file references reach their declaration. */
     fun quickDocAt(file: Path, text: String, offset: Int): dev.ide.lang.resolve.QuickDocInfo? =
@@ -6497,6 +6560,9 @@ class IdeServices private constructor(
     companion object {
         /** How long a read of the project settings trusts the last stat of their file. */
         private const val PROJECT_SETTINGS_RECHECK_NS = 250_000_000L
+
+        /** Declarations one usage-count (code vision) pass will count; see [usageCounts]. */
+        private const val MAX_USAGE_COUNT_DECLARATIONS = 120
 
         /** Where project settings changed on the UI thread are written, one flush at a time. */
         private val projectPrefsIo = BackgroundThreads.prompt("project-prefs-io")

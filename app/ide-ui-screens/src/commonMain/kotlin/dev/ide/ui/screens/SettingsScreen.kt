@@ -79,6 +79,7 @@ import dev.ide.ui.generated.resources.settings_backup_ready
 import dev.ide.ui.generated.resources.insp_row_off_slow
 import dev.ide.ui.generated.resources.insp_row_off_failing
 import dev.ide.ui.generated.resources.insp_turn_back_on
+import dev.ide.ui.generated.resources.inspection_string_literal
 import dev.ide.ui.generated.resources.settings_inspections_for_language
 import dev.ide.ui.generated.resources.settings_no_settings_available
 import dev.ide.ui.generated.resources.settings_title
@@ -479,7 +480,13 @@ private fun InspectionRow(
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(insp.displayName, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    // Built-in inspections whose name has a resource localize; plugin names stay as authored.
+                    if (insp.id == "stringLiteralChecks") stringResource(Res.string.inspection_string_literal)
+                    else insp.displayName,
+                    color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
                 Text(insp.tier, color = MaterialTheme.colorScheme.outline, style = MaterialTheme.typography.labelSmall)
             }
             CaSwitch(insp.enabled) { onChange(it, insp.severity) }

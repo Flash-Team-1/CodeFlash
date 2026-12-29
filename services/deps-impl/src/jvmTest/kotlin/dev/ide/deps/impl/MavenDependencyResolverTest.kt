@@ -1473,6 +1473,46 @@ class MavenDependencyResolverTest {
         assertEquals(listOf("late"), healed.resolved.map { it.coordinate.name })
     }
 
+    @Test
+    fun snapshotVersionResolvesUniqueFilesAndRefreshesWhenMetadataChanges() {
+        val files = FakeRepo()
+        fun publish(build: Int, marker: Byte) {
+            val unique = "1.0-20261229.120000-$build"
+            files.putUrl(
+                "$BASE/g/snap/1.0-SNAPSHOT/maven-metadata.xml",
+                """
+                <metadata><versioning><snapshot>
+                  <timestamp>20261229.120000</timestamp><buildNumber>$build</buildNumber>
+                </snapshot><snapshotVersions>
+                  <snapshotVersion><extension>pom</extension><value>$unique</value></snapshotVersion>
+                  <snapshotVersion><extension>jar</extension><value>$unique</value></snapshotVersion>
+                </snapshotVersions></versioning></metadata>
+                """.trimIndent().toByteArray(),
+            )
+            files.putUrl(
+                "$BASE/g/snap/1.0-SNAPSHOT/snap-$unique.pom",
+                pom("g", "snap", "1.0-SNAPSHOT", "jar", emptyList()).toByteArray(),
+            )
+            // A valid empty zip plus a distinguishing trailing byte; the resolver stores bytes verbatim.
+            files.putUrl("$BASE/g/snap/1.0-SNAPSHOT/snap-$unique.jar", emptyJar() + marker)
+        }
+        publish(1, 1)
+        val (resolver, tmp) = newResolver(files)
+        val first = runBlocking {
+            resolver.resolve(listOf(coord("snap", "1.0-SNAPSHOT")), listOf(repo), ConflictPolicy.NEWEST, noProgress)
+        }
+        assertTrue(first.unresolved.isEmpty(), "unexpected unresolved: ${first.unresolved}")
+        val cachedJar = tmp.resolve(".platform/caches/resolved-deps/g/snap/1.0-SNAPSHOT/snap-1.0-SNAPSHOT.jar")
+        assertEquals(1, Files.readAllBytes(cachedJar).last().toInt())
+
+        publish(2, 2)
+        val second = runBlocking {
+            resolver.resolve(listOf(coord("snap", "1.0-SNAPSHOT")), listOf(repo), ConflictPolicy.NEWEST, noProgress)
+        }
+        assertTrue(second.unresolved.isEmpty(), "unexpected unresolved: ${second.unresolved}")
+        assertEquals(2, Files.readAllBytes(cachedJar).last().toInt(), "newer unique snapshot replaces cached bytes")
+    }
+
     private fun newResolver(files: FakeRepo): Pair<MavenDependencyResolver, Path> {
         val tmp = createTempDirectory("deps-test")
         val lfs = LocalFileSystem(tmp)
@@ -1527,6 +1567,10 @@ class MavenDependencyResolverTest {
             }
             byUrl["$endpoint?q=a%3A$name&rows=100&wt=json"] =
                 """{"response":{"numFound":${docs.size},"docs":[$json]}}""".toByteArray()
+        }
+
+        fun putUrl(url: String, bytes: ByteArray) {
+            byUrl[url] = bytes
         }
 
         /** Publish under an arbitrary repository base, so a coordinate can exist in one repo and not another. */
