@@ -194,13 +194,36 @@ class SupabaseTeamService(
     override fun myTeams(): StoreResult<List<TeamSummary>> =
         map(rpc("team_my_teams", emptyMap())) { j -> JsonReader.arr(j).mapNotNull(::parseTeam) }
 
-    override fun createTeam(name: String, photoUrl: String?): StoreResult<TeamSummary> =
-        map(rpc("team_create", mapOf("p_name" to name, "p_photo_url" to photoUrl))) { j ->
+    override fun createTeam(
+        name: String, photoUrl: String?, description: String?, defaultRole: TeamRole?,
+    ): StoreResult<TeamSummary> =
+        map(
+            rpc(
+                "team_create",
+                buildMap<String, Any?> {
+                    put("p_name", name); put("p_photo_url", photoUrl)
+                    if (description != null) put("p_description", description)
+                    if (defaultRole != null) put("p_default_role", defaultRole.wire)
+                },
+            ),
+        ) { j ->
             parseTeam(j) ?: TeamSummary("", name, photoUrl, "", TeamRole.OWNER)
         }
 
-    override fun updateTeam(teamId: String, name: String, photoUrl: String?): StoreResult<Unit> =
-        unit(rpc("team_update", mapOf("p_team" to teamId, "p_name" to name, "p_photo_url" to photoUrl)))
+    override fun updateTeam(
+        teamId: String, name: String, photoUrl: String?,
+        description: String?, defaultRole: TeamRole?,
+    ): StoreResult<Unit> =
+        unit(
+            rpc(
+                "team_update",
+                buildMap<String, Any?> {
+                    put("p_team", teamId); put("p_name", name); put("p_photo_url", photoUrl)
+                    if (description != null) put("p_description", description)
+                    if (defaultRole != null) put("p_default_role", defaultRole.wire)
+                },
+            ),
+        )
 
     override fun members(teamId: String): StoreResult<List<TeamMember>> =
         map(rpc("team_members_list", mapOf("p_team" to teamId))) { j ->
@@ -424,6 +447,7 @@ class SupabaseTeamService(
                 fileVersion = JsonReader.long(e, "fileVersion"),
                 sizeChars = JsonReader.int(e, "sizeChars"),
                 createdAt = JsonReader.str(e, "createdAt"),
+                role = JsonReader.str(e, "role")?.let { dev.ide.store.TeamRole.fromWire(it) },
             )
         }
     }
@@ -814,6 +838,11 @@ class SupabaseTeamService(
             myStatus = JsonReader.str(j, "myStatus") ?: "active",
             memberCount = JsonReader.int(j, "memberCount"),
             projectCount = JsonReader.int(j, "projectCount"),
+            description = JsonReader.str(j, "description"),
+            defaultRole = TeamRole.fromWire(JsonReader.str(j, "defaultRole")),
+            createdAt = JsonReader.str(j, "createdAt"),
+            onlineCount = JsonReader.int(j, "onlineCount"),
+            pendingInvites = JsonReader.int(j, "pendingInvites"),
         )
     }
 
