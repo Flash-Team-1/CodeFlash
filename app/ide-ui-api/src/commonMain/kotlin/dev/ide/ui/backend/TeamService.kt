@@ -60,7 +60,30 @@ data class UiTeam(
     val myStatus: String = "active",
     val memberCount: Int = 0,
     val projectCount: Int = 0,
-)
+    /** Team description set by an owner/admin, or null. */
+    val description: String? = null,
+    /** admin | editor | viewer — what a new invitee joins as by default. */
+    val defaultRole: String = "editor",
+    val createdAt: String? = null,
+    /** Active members in this team's projects right now (presence heartbeat). */
+    val onlineCount: Int = 0,
+    /** Pending invitations (owner/admin only; 0 for editor/viewer). */
+    val pendingInvites: Int = 0,
+) {
+    val canManage: Boolean get() = myRole == "owner" || myRole == "admin"
+    val canShare: Boolean get() = canManage || myRole == "editor"
+}
+
+/** Real share progress: files collected, then uploaded batch by batch. */
+data class UiTeamShareProgress(
+    /** collecting | uploading | done */
+    val phase: String,
+    val filesDone: Int = 0,
+    val totalFiles: Int = 0,
+) {
+    val fraction: Float
+        get() = if (totalFiles <= 0) 0f else (filesDone.toFloat() / totalFiles).coerceIn(0f, 1f)
+}
 
 data class UiTeamMember(
     val userId: String,
@@ -126,6 +149,12 @@ data class UiTeamHistoryEntry(
     val fileVersion: Long,
     val sizeChars: Int,
     val createdAt: String?,
+    /** [createdAt] as epoch millis, for merging with local entries in time order. Null when unparseable. */
+    val createdAtMs: Long? = null,
+    /** The author's current team role wire name (`owner`/`admin`/`editor`/`viewer`), when known. */
+    val authorRole: String? = null,
+    /** True when this device's user authored the version (its local twin is the same edit). */
+    val mine: Boolean = false,
 )
 
 data class UiTeamActivity(
@@ -134,6 +163,12 @@ data class UiTeamActivity(
     val avatarUrl: String? = null,
     val kind: String,
     val createdAt: String?,
+    /** From the server detail payload: project/team/file name, when present. */
+    val detailName: String? = null,
+    val detailPath: String? = null,
+    /** admin | editor | viewer, for invite/role events. */
+    val detailRole: String? = null,
+    val detailUsername: String? = null,
 )
 
 data class UiTeamNotification(
@@ -280,9 +315,16 @@ interface TeamService {
     val session: StateFlow<UiTeamSessionState> get() = MutableStateFlow(UiTeamSessionState())
 
     suspend fun teams(): UiTeamOutcome<List<UiTeam>> = UiTeamOutcome.fail("Not available in this build")
-    suspend fun createTeam(name: String, photoUrl: String?): UiTeamOutcome<UiTeam> =
+    suspend fun createTeam(
+        name: String, photoUrl: String?,
+        description: String? = null, defaultRole: String? = null,
+    ): UiTeamOutcome<UiTeam> =
         UiTeamOutcome.fail("Not available in this build")
-    suspend fun updateTeam(teamId: String, name: String, photoUrl: String?): String? =
+    /** Admin+. Null [description]/[defaultRole] keeps the stored value; "" clears the description. */
+    suspend fun updateTeam(
+        teamId: String, name: String, photoUrl: String?,
+        description: String? = null, defaultRole: String? = null,
+    ): String? =
         "Not available in this build"
     suspend fun members(teamId: String): UiTeamOutcome<List<UiTeamMember>> =
         UiTeamOutcome.fail("Not available in this build")
@@ -307,10 +349,19 @@ interface TeamService {
         UiTeamOutcome.fail("Not available in this build")
 
     /** Share the currently open project into [teamId] (editor+). Null = success. */
-    suspend fun shareCurrentProject(teamId: String): String? = "Not available in this build"
+    suspend fun shareCurrentProject(
+        teamId: String,
+        onProgress: ((UiTeamShareProgress) -> Unit)? = null,
+    ): String? = "Not available in this build"
 
-    /** Share the project at [rootPath] into [teamId] from the project page. Null = success. */
-    suspend fun shareProjectAt(rootPath: String, name: String, teamId: String): String? =
+    /**
+     * Share the project at [rootPath] into [teamId] from the project page.
+     * Re-sharing the same project updates its team copy. Null = success.
+     */
+    suspend fun shareProjectAt(
+        rootPath: String, name: String, teamId: String,
+        onProgress: ((UiTeamShareProgress) -> Unit)? = null,
+    ): String? =
         "Not available in this build"
 
     /**
@@ -344,6 +395,13 @@ interface TeamService {
     suspend fun historyText(historyId: Long): UiTeamOutcome<String> =
         UiTeamOutcome.fail("Not available in this build")
     suspend fun historyRestore(historyId: Long): String? = "Not available in this build"
+
+    /**
+     * Submit any debounced/pending local edits NOW instead of at the next debounce tick, so opening Local
+     * History right after typing shows the version that edit just created on the server too. No-op with no
+     * live session.
+     */
+    fun flushPendingEdits() {}
 
     suspend fun activity(teamId: String): UiTeamOutcome<List<UiTeamActivity>> =
         UiTeamOutcome.fail("Not available in this build")
