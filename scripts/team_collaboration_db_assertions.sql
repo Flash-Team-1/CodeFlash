@@ -85,6 +85,8 @@ begin
   if not denied then raise exception 'ASSERT: viewer edit must be rejected server-side'; end if;
   -- But a viewer CAN comment + mention.
   perform public.team_comment_add(proj, 'Main.kt', 1, 'nice @editor1', 'beta');
+  -- Notifications are RLS-visible only to their owner, so check as the editor.
+  perform pg_temp.act_as(editor);
   if not exists (select 1 from public.team_notifications
                  where user_id = editor and kind = 'mention') then
     raise exception 'ASSERT: mention notification missing';
