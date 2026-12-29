@@ -1537,6 +1537,7 @@
     <string name="errdlg_hide_details">詳細情報を隠す</string>
     <string name="errdlg_show_details">詳細を見る</string>
     <string name="errdlg_dismiss">免責事項</string>
+    <string name="errdlg_save_failed">保存できませんでした</string>
     <string name="index_title_building">インデックス作成</string>
     <string name="index_title_idle">インデックス</string>
     <string name="index_working">ワーキング...</string>
