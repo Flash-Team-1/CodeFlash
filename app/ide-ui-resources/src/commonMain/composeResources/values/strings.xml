@@ -1718,6 +1718,7 @@ We never collect your code, file or project names, what you type, or anything th
     <string name="errdlg_hide_details">Hide details</string>
     <string name="errdlg_show_details">Show details</string>
     <string name="errdlg_dismiss">Dismiss</string>
+    <string name="errdlg_save_failed">Couldn't save</string>
 
     <!-- dialogs: IndexStatusDialog -->
     <string name="index_title_building">Indexing</string>
