@@ -268,6 +268,11 @@ fun SpotlightCard(
     onOpen: () -> Unit,
     onToggleFollow: () -> Unit,
     modifier: Modifier = Modifier,
+    /**
+     * The publisher's real profile picture (52.dp, verified ring included), drawn by the caller
+     * which owns the backend that loads it. Null keeps the apartment glyph.
+     */
+    avatar: (@Composable () -> Unit)? = null,
 ) {
     val c = MaterialTheme.colorScheme
     val interaction = remember { MutableInteractionSource() }
@@ -297,17 +302,21 @@ fun SpotlightCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    Box(
-                        Modifier.size(52.dp).clip(RoundedCornerShape(18.dp))
-                            .background(c.onSecondaryContainer),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Symbol(
-                            CaSymbols.apartment,
-                            contentDescription = null,
-                            size = 26.dp,
-                            tint = c.secondaryContainer,
-                        )
+                    if (avatar != null) {
+                        avatar()
+                    } else {
+                        Box(
+                            Modifier.size(52.dp).clip(RoundedCornerShape(18.dp))
+                                .background(c.onSecondaryContainer),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Symbol(
+                                CaSymbols.apartment,
+                                contentDescription = null,
+                                size = 26.dp,
+                                tint = c.secondaryContainer,
+                            )
+                        }
                     }
                     Column(Modifier.weight(1f)) {
                         Row(

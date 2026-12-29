@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Prepare an isolated Supabase CLI migration set for Verified+ database tests.
+"""Prepare an isolated Supabase CLI migration set for local database tests.
 
-The premium migrations (supabase/migrations/001..021) build on the existing
-CodeFlash Store schema (store_publishers, store_items, store_is_admin(), ...),
-which does not exist in a fresh local database. This writes a local-only
-fixture migration that sorts BEFORE 001 so those dependencies exist when the
-real migrations run. The fixture is never committed or deployed.
+The kept migrations (supabase/migrations/) build on the existing CodeFlash
+Store schema (store_publishers, store_items, store_is_admin(), ...), which
+does not exist in a fresh local database. This writes a local-only fixture
+migration that sorts before them so those dependencies exist when the real
+migrations run. The fixture is never committed or deployed.
 """
 from pathlib import Path
 
@@ -14,7 +14,7 @@ target = root / "supabase" / "migrations"
 target.mkdir(parents=True, exist_ok=True)
 
 fixture = """-- Local-only compatibility fixture; never deploy to production.
--- Stubs the pre-existing CodeFlash Store schema that the premium migrations
+-- Stubs the pre-existing CodeFlash Store schema that the kept migrations
 -- depend on, so the chain can run against a fresh local database.
 create extension if not exists pgcrypto;
 
@@ -28,10 +28,6 @@ create table if not exists public.store_items (
   id uuid primary key default gen_random_uuid(), slug text not null unique,
   publisher_id uuid references public.store_publishers(id) on delete set null,
   updated_at timestamptz not null default now()
-);
-create table if not exists public.collab_projects (
-  id uuid primary key default gen_random_uuid(),
-  owner_id uuid references auth.users(id) on delete set null
 );
 create table if not exists public.store_item_versions (
   id uuid primary key default gen_random_uuid(),
@@ -73,7 +69,7 @@ returns jsonb language sql stable security definer set search_path = public, pg_
 as $$ select jsonb_build_object('id', p_id) $$;
 """
 
-# "000_" sorts before "001_...", so the fixture applies first.
-(target / "000_verified_plus_test_fixture.sql").write_text(fixture, encoding="utf-8")
+# "000_" sorts before the kept migrations, so the fixture applies first.
+(target / "000_local_test_fixture.sql").write_text(fixture, encoding="utf-8")
 migrations = [p for p in sorted(target.glob("*.sql")) if not p.name.startswith("000_")]
-print(f"Prepared local fixture + {len(migrations)} premium migrations.")
+print(f"Prepared local fixture + {len(migrations)} migrations.")

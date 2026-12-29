@@ -23,28 +23,6 @@ class LocalHistoryTest {
     }
 
     @Test
-    fun remoteChangesAreAttributedAndCoalescedByAuthor() {
-        val sara = LocalHistory.Author(
-            userId = "u-sara", displayName = "Sara", handle = "sara",
-            avatarUrl = "https://example.com/sara.png", verified = true, remote = true,
-        )
-        history.recordSave(file, before = null, after = "v1")
-        Thread.sleep(5)
-        history.recordRemote(file, after = "v2", author = sara)
-        Thread.sleep(5)
-        history.recordRemote(file, after = "v3", author = sara) // same burst: coalesces
-        history.flush()
-        val snapshots = history.snapshots(file)
-        assertEquals(listOf("v3", "v1"), snapshots.map { history.text(file, it.id) })
-        val attributed = snapshots.first().author
-        assertEquals("Sara", attributed?.label)
-        assertEquals("sara", attributed?.handle)
-        assertEquals(true, attributed?.verified)
-        assertEquals(true, attributed?.remote)
-        assertEquals(null, snapshots.last().author, "pre-attribution versions stay unattributed")
-    }
-
-    @Test
     fun keepsAtMostTheNewestFiftyAndNothingOutsideTheProject() {
         for (i in 1..55) { history.recordSave(file, before = null, after = "v$i"); Thread.sleep(2) }
         history.flush()

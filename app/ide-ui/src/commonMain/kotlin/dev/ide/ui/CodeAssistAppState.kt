@@ -1356,7 +1356,7 @@ class CodeAssistAppState(
     private fun navigatesAsStack(s: Screen): Boolean = when (s) {
         Screen.StoreItem, Screen.PublisherProfile, Screen.You,
         Screen.SubmitProject, Screen.PublishingGuide, Screen.Moderation,
-        Screen.PluginScreen, Screen.VerificationPayment, Screen.Premium, Screen.PublisherStudio, Screen.CollabTeams,
+        Screen.PluginScreen, Screen.VerificationPayment,
         Screen.LearnDiscussion, Screen.LearnThread, Screen.LearnAsk, Screen.LearnSolutions -> true
 
         else -> false
@@ -1517,25 +1517,6 @@ class CodeAssistAppState(
         pushEntry()
         screen = Screen.VerificationPayment
     }
-
-    /** The premium benefits hub: verified status, benefit catalogue, profile editor. */
-    fun openPremium() {
-        pushEntry()
-        screen = Screen.Premium
-    }
-
-    /** Publisher Studio: analytics, announcements, teams, GitHub and the rest of the publisher tools. */
-    fun openPublisherStudio() {
-        pushEntry()
-        screen = Screen.PublisherStudio
-    }
-
-    /** Collaborative teams: create/invite/roles/shared projects, then join a project's live room. */
-    fun openCollabTeams() {
-        pushEntry()
-        screen = Screen.CollabTeams
-    }
-
 
     /**
      * Act on a tapped notification.

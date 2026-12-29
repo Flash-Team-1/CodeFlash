@@ -143,7 +143,7 @@ fun LearnDiscussionScreen(
                 list == null -> item("error") { LoadError { reload++ } }
                 list.isEmpty() -> item("empty") { EmptyNote(stringResource(Res.string.learn_no_questions)) }
                 else -> itemsKeyed(list.size, key = { list[it].id }) { i ->
-                    ThreadRow(list[i], now) { onOpenThread(list[i].id) }
+                    ThreadRow(backend, list[i], now) { onOpenThread(list[i].id) }
                 }
             }
         } }
@@ -151,7 +151,7 @@ fun LearnDiscussionScreen(
 }
 
 @Composable
-private fun ThreadRow(t: UiLearnThreadSummary, now: Long, onClick: () -> Unit) {
+private fun ThreadRow(backend: IdeBackend, t: UiLearnThreadSummary, now: Long, onClick: () -> Unit) {
     val c = MaterialTheme.colorScheme
     Surface(
         onClick = onClick,
@@ -163,7 +163,7 @@ private fun ThreadRow(t: UiLearnThreadSummary, now: Long, onClick: () -> Unit) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(t.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AuthorAvatar(t.author, 22.dp)
+                AuthorAvatar(backend, t.author, 22.dp)
                 Text(
                     listOfNotNull(if (t.mine) stringResource(Res.string.learn_you) else t.author.name, learnAge(t.lastActivityAtMs, now)).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, maxLines = 1,
@@ -250,7 +250,7 @@ fun LearnThreadScreen(
             message?.let { m -> item("msg") { Text(m, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) } }
             item("question") {
                 QuestionCard(
-                    t, now,
+                    backend, t, now,
                     onReport = { reporting = "thread" to t.id },
                     onDelete = if (t.mine) ({ act { backend.learn.deleteMine("thread", t.id) }; onBack() }) else null,
                 )
@@ -261,7 +261,7 @@ fun LearnThreadScreen(
             itemsKeyed(t.answers.size, key = { t.answers[it].id }) { i ->
                 val a = t.answers[i]
                 AnswerCard(
-                    a, now,
+                    backend, a, now,
                     canAccept = t.mine,
                     onVote = { if (!signedIn) onNeedSignIn() else act { backend.learn.vote(a.id, !a.votedByMe) } },
                     onAccept = { act { backend.learn.accept(t.id, if (a.accepted) null else a.id) } },
@@ -284,12 +284,12 @@ fun LearnThreadScreen(
 }
 
 @Composable
-private fun QuestionCard(t: UiLearnThread, now: Long, onReport: () -> Unit, onDelete: (() -> Unit)?) {
+private fun QuestionCard(backend: IdeBackend, t: UiLearnThread, now: Long, onReport: () -> Unit, onDelete: (() -> Unit)?) {
     val c = MaterialTheme.colorScheme
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(t.title, style = MaterialTheme.typography.headlineSmall)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AuthorAvatar(t.author, 26.dp)
+            AuthorAvatar(backend, t.author, 26.dp)
             Column(Modifier.weight(1f)) {
                 Text(if (t.mine) stringResource(Res.string.learn_you) else t.author.name, style = MaterialTheme.typography.labelLarge)
                 Text(
@@ -318,6 +318,7 @@ private fun QuestionCard(t: UiLearnThread, now: Long, onReport: () -> Unit, onDe
 
 @Composable
 private fun AnswerCard(
+    backend: IdeBackend,
     a: UiLearnAnswer,
     now: Long,
     canAccept: Boolean,
@@ -337,7 +338,7 @@ private fun AnswerCard(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AuthorAvatar(a.author, 22.dp)
+            AuthorAvatar(backend, a.author, 22.dp)
             Text(
                 listOfNotNull(if (a.mine) stringResource(Res.string.learn_you) else a.author.name, learnAge(a.createdAtMs, now)).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, modifier = Modifier.weight(1f),
@@ -627,7 +628,7 @@ fun LearnSolutionsScreen(
                     itemsKeyed(p.solutions.size, key = { p.solutions[it].id }) { i ->
                         val s = p.solutions[i]
                         SolutionCard(
-                            s, now,
+                            backend, s, now,
                             onLike = { scope.launch { backend.learn.likeSolution(s.id, !s.likedByMe)?.let { message = it } ?: reload++ } },
                             onReport = { reporting = s.id },
                             onDelete = if (s.mine) ({ scope.launch { backend.learn.deleteMine("solution", s.id); reload++ } }) else null,
@@ -646,11 +647,11 @@ fun LearnSolutionsScreen(
 }
 
 @Composable
-private fun SolutionCard(s: UiLearnSolution, now: Long, onLike: () -> Unit, onReport: () -> Unit, onDelete: (() -> Unit)?) {
+private fun SolutionCard(backend: IdeBackend, s: UiLearnSolution, now: Long, onLike: () -> Unit, onReport: () -> Unit, onDelete: (() -> Unit)?) {
     val c = MaterialTheme.colorScheme
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AuthorAvatar(s.author, 24.dp)
+            AuthorAvatar(backend, s.author, 24.dp)
             Text(
                 listOfNotNull(if (s.mine) stringResource(Res.string.learn_you) else s.author.name, learnAge(s.createdAtMs, now)).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, modifier = Modifier.weight(1f),
@@ -730,16 +731,13 @@ private fun ToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Un
     }
 }
 
-/** Initials on a tinted circle: profile pictures are remote and optional, initials always render. */
+/**
+ * The author's real profile picture where they have one; initials where they do not (or it
+ * fails to load). Same fixed [size] either way, so rows never shift when the photo lands.
+ */
 @Composable
-internal fun AuthorAvatar(author: UiLearnAuthor, size: androidx.compose.ui.unit.Dp) {
-    val c = MaterialTheme.colorScheme
-    val initial = author.name.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?"
-    val palette = listOf(c.primaryContainer to c.onPrimaryContainer, c.secondaryContainer to c.onSecondaryContainer, c.tertiaryContainer to c.onTertiaryContainer)
-    val (bg, fg) = palette[(author.handle ?: author.name).hashCode().mod(palette.size)]
-    Box(Modifier.size(size).clip(CircleShape).background(bg), contentAlignment = Alignment.Center) {
-        Text(initial, color = fg, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-    }
+internal fun AuthorAvatar(backend: IdeBackend, author: UiLearnAuthor, size: androidx.compose.ui.unit.Dp) {
+    ProfileAvatar(backend = backend, name = author.name, avatarUrl = author.avatarUrl, size = size)
 }
 
 @Composable

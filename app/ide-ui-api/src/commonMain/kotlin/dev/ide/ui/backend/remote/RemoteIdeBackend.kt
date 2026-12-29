@@ -3214,23 +3214,11 @@ internal fun w145(o: RemoteOut, v: dev.ide.ui.backend.UiHistoryVersion) {
     o.long(v.id)
     o.long(v.timeMs)
     o.long(v.sizeChars)
-    o.string(v.authorId)
-    o.string(v.authorName)
-    o.string(v.authorHandle)
-    o.string(v.authorAvatarUrl)
-    o.bool(v.authorVerified)
-    o.bool(v.authorRemote)
 }
 internal fun r145(i: RemoteIn): dev.ide.ui.backend.UiHistoryVersion = dev.ide.ui.backend.UiHistoryVersion(
     id = i.long(),
     timeMs = i.long(),
     sizeChars = i.long(),
-    authorId = i.string(),
-    authorName = i.string(),
-    authorHandle = i.string(),
-    authorAvatarUrl = i.string(),
-    authorVerified = i.bool(),
-    authorRemote = i.bool(),
 )
 
 internal fun w146(o: RemoteOut, v: dev.ide.ui.backend.UiNavOption) {
@@ -6810,6 +6798,7 @@ internal fun w386(o: RemoteOut, v: dev.ide.ui.backend.UiStorePublisher) {
     o.opt(v.handle) { n866 -> o.string(n866) }
     o.string(v.name)
     o.opt(v.bio) { n867 -> o.string(n867) }
+    o.opt(v.avatarUrl) { n867 -> o.string(n867) }
     o.bool(v.verified)
     o.int(v.projectCount)
     o.int(v.installCount)
@@ -6821,6 +6810,7 @@ internal fun r386(i: RemoteIn): dev.ide.ui.backend.UiStorePublisher = dev.ide.ui
     handle = i.opt { i.str() },
     name = i.str(),
     bio = i.opt { i.str() },
+    avatarUrl = i.opt { i.str() },
     verified = i.bool(),
     projectCount = i.int(),
     installCount = i.int(),
@@ -7690,6 +7680,7 @@ internal fun w443(o: RemoteOut, v: dev.ide.ui.backend.UiStoreReview) {
     o.string(v.authorId)
     o.opt(v.authorName) { n982 -> o.string(n982) }
     o.opt(v.authorHandle) { n983 -> o.string(n983) }
+    o.opt(v.authorAvatarUrl) { n983 -> o.string(n983) }
     o.bool(v.verified)
     o.int(v.stars)
     o.opt(v.review) { n984 -> o.string(n984) }
@@ -7705,6 +7696,7 @@ internal fun r443(i: RemoteIn): dev.ide.ui.backend.UiStoreReview = dev.ide.ui.ba
     authorId = i.str(),
     authorName = i.opt { i.str() },
     authorHandle = i.opt { i.str() },
+    authorAvatarUrl = i.opt { i.str() },
     verified = i.bool(),
     stars = i.int(),
     review = i.opt { i.str() },

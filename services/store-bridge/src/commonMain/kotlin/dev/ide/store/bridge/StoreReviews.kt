@@ -125,6 +125,7 @@ class StoreReviews(private val reviews: StoreReviewService) {
         authorId = authorId,
         authorName = authorName,
         authorHandle = authorHandle,
+        authorAvatarUrl = authorAvatarUrl,
         verified = verified,
         stars = stars,
         review = review,

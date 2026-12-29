@@ -361,12 +361,6 @@ fun EditorScreen(
         // While a console run is active but its terminal isn't on screen (the user backed out mid-run), a
         // tappable pill returns to it — the run keeps going in the background until then.
         // Docked (wide layout), the pill brings the bottom pane's Run terminal forward and hides while it shows.
-        if (state.collabProjectId != null) {
-            CollabPresenceBar(
-                state = state,
-                modifier = Modifier.align(Alignment.TopEnd).padding(top = 64.dp, end = 12.dp),
-            )
-        }
         val runDocked = wideLayout && !state.runFullScreen
         if (!(runDocked && state.runOpen)) RunningIndicator(
             state.backend,
@@ -420,97 +414,4 @@ private fun fileOpNoticeText(n: IdeUiState.FileOpNotice): String? {
         pluralStringResource(Res.plurals.fileop_notice_failed, it.size, it.size, it.values.first())
     }
     return listOfNotNull(what, failed, n.message.takeIf { it.isNotBlank() }).joinToString(" · ").ifEmpty { null }
-}
-
-
-/** Cursor/avatar colours by stable per-user index (mirrors CollabOps.colorIndexFor). */
-internal val CollabColors = listOf(
-    Color(0xFF7C4DFF), Color(0xFF00BFA5), Color(0xFFFF6D00), Color(0xFF2979FF),
-    Color(0xFFD500F9), Color(0xFF00C853), Color(0xFFFF1744), Color(0xFF00B8D4),
-)
-
-/**
- * Who is in the team room right now: overlapping avatars with per-user colour rings, the
- * connection state, and tap-to-follow (opens the teammate's file at their cursor). Leaving
- * the room is one tap; the project itself stays open.
- */
-@Composable
-private fun CollabPresenceBar(state: IdeUiState, modifier: Modifier = Modifier) {
-    val c = MaterialTheme.colorScheme
-    val presence by state.backend.store.collabPresence.collectAsState()
-    val connection by state.backend.store.collabConnectionState.collectAsState()
-    val label = when {
-        connection == "connecting" -> stringResource(Res.string.collab_presence_connecting)
-        connection != "connected" -> stringResource(Res.string.collab_presence_offline)
-        presence.isEmpty() -> stringResource(Res.string.collab_presence_waiting)
-        presence.size == 1 -> stringResource(Res.string.collab_presence_online, presence.first().label)
-        else -> stringResource(Res.string.collab_presence_count, presence.size)
-    }
-    Surface(
-        shape = RoundedCornerShape(999.dp),
-        color = c.surfaceContainerHigh,
-        shadowElevation = 6.dp,
-        modifier = modifier.widthIn(max = 360.dp),
-    ) {
-        Row(
-            Modifier.padding(start = 10.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Box(
-                Modifier.size(10.dp).clip(CircleShape).background(
-                    when (connection) {
-                        "connected" -> Color(0xFF00C853)
-                        "connecting" -> Color(0xFFFFB300)
-                        else -> c.error
-                    },
-                ),
-            )
-            if (presence.isNotEmpty()) {
-                Row(horizontalArrangement = Arrangement.spacedBy((-8).dp)) {
-                    presence.take(5).forEach { member ->
-                        val followLabel = stringResource(Res.string.collab_presence_follow, member.label)
-                        Box(
-                            Modifier.size(32.dp).clip(CircleShape)
-                                .border(2.dp, CollabColors[member.colorIndex.mod(CollabColors.size)], CircleShape)
-                                .clickable { state.followCollabPresence(member) }
-                                .semantics { contentDescription = followLabel },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            ProfileAvatar(state.backend, member.label, member.avatarUrl, 28.dp)
-                        }
-                    }
-                    if (presence.size > 5) {
-                        Box(
-                            Modifier.size(32.dp).clip(CircleShape).background(c.primaryContainer),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                "+${presence.size - 5}",
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                color = c.onPrimaryContainer,
-                            )
-                        }
-                    }
-                }
-            }
-            Text(
-                label,
-                style = MaterialTheme.typography.labelLarge,
-                color = c.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false),
-            )
-            val leaveLabel = stringResource(Res.string.collab_presence_leave)
-            Box(
-                Modifier.size(40.dp).clip(CircleShape)
-                    .clickable { state.leaveCollabProject() }
-                    .semantics { contentDescription = leaveLabel },
-                contentAlignment = Alignment.Center,
-            ) {
-                Symbol(CaSymbols.close, contentDescription = null, size = 18.dp, tint = c.onSurfaceVariant)
-            }
-        }
-    }
 }

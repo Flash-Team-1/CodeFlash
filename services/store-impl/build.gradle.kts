@@ -37,12 +37,6 @@ kotlin {
             implementation(libs.kotlinx.coroutines.core)
         }
 
-        jvmMain.dependencies {
-            // Realtime collaboration socket (Supabase Phoenix channels). JVM + ART only;
-            // iOS keeps the durable REST/RPC collab surface and reports realtime unavailable.
-            implementation(libs.okhttp)
-        }
-
         jvmTest.dependencies {
             implementation(kotlin("test"))
             implementation(project(":test-support"))

@@ -126,6 +126,7 @@ object StoreFeedMapper {
                 handle = section.publisher.handle,
                 name = section.publisher.name,
                 bio = section.publisher.bio,
+                avatarUrl = section.publisher.avatarUrl,
                 verified = section.publisher.verified,
                 projectCount = section.publisher.projectCount,
                 installCount = section.publisher.installCount,

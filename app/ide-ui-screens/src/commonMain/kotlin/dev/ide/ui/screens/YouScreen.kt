@@ -140,10 +140,6 @@ fun YouScreen(
     onModerate: (() -> Unit)? = null,
     /** Opens the Vodafone Cash payment screen for verification. Null hides the pay button. */
     onOpenPayment: (() -> Unit)? = null,
-    /** Opens the Verified+ hub. Null hides the premium entry card. */
-    onOpenPremium: (() -> Unit)? = null,
-    /** Opens collaborative teams. Null hides the entry card. */
-    onOpenCollabTeams: (() -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     val signedIn = backend.store.authState().collectAsState().value.signedIn
@@ -224,8 +220,6 @@ fun YouScreen(
                     onEdit = { editing = true },
                     onModerate = onModerate?.takeIf { current.isModerator },
                     onOpenPayment = onOpenPayment,
-                    onOpenPremium = onOpenPremium,
-                    onOpenCollabTeams = onOpenCollabTeams,
                     onWithdraw = { submission -> pendingWithdraw = submission },
                     onUpdate = onUpdateListing,
                     onDelete = { deleteError = null; pendingDelete = it },
@@ -399,8 +393,6 @@ private fun YouPage(
     onEdit: () -> Unit,
     onModerate: (() -> Unit)?,
     onOpenPayment: (() -> Unit)?,
-    onOpenPremium: (() -> Unit)? = null,
-    onOpenCollabTeams: (() -> Unit)? = null,
     onWithdraw: (UiStoreSubmission) -> Unit,
     onUpdate: ((String) -> Unit)?,
     onDelete: (UiStoreSubmission) -> Unit,
@@ -461,18 +453,6 @@ private fun YouPage(
                     ProfileStat(CaSymbols.download, compactCount(profile.totalInstalls), stringResource(Res.string.you_stat_installs)),
                 ),
             )
-        }
-        if (onOpenPremium != null) {
-            item("verified-plus") {
-                Spacer(Modifier.height(16.dp))
-                PremiumEntryCard(backend, onOpenPremium)
-            }
-        }
-        if (onOpenCollabTeams != null) {
-            item("collab-teams") {
-                Spacer(Modifier.height(12.dp))
-                CollabTeamsEntry(onOpenCollabTeams)
-            }
         }
         if (onModerate != null) {
             item("moderation") {
@@ -978,43 +958,6 @@ private fun DaysRing(daysLeft: Int, total: Int, size: Dp, center: String? = null
  * this profile does to their own account. The count is the largest thing on it because whether anything
  * is waiting is the only reason to tap it.
  */
-@Composable
-private fun CollabTeamsEntry(onOpen: () -> Unit) {
-    val c = MaterialTheme.colorScheme
-    Surface(
-        onClick = onOpen,
-        shape = RoundedCornerShape(24.dp),
-        color = c.tertiaryContainer,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-    ) {
-        Row(
-            Modifier.padding(start = 14.dp, end = 16.dp, top = 14.dp, bottom = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Box(
-                Modifier.size(44.dp).clip(CircleShape)
-                    .background(c.onTertiaryContainer.copy(alpha = 0.13f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Symbol(CaSymbols.person, contentDescription = null, size = 22.dp, tint = c.onTertiaryContainer)
-            }
-            Column(Modifier.weight(1f)) {
-                Text(
-                    stringResource(Res.string.collab_title),
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = c.onTertiaryContainer,
-                )
-                SupportingOnContainer(
-                    stringResource(Res.string.collab_subtitle),
-                    onContainer = c.onTertiaryContainer,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
-        }
-    }
-}
-
 @Composable
 private fun ModerationEntry(waiting: Int, onOpen: () -> Unit) {
     val c = MaterialTheme.colorScheme

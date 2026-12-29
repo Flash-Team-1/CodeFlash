@@ -55,12 +55,6 @@ val STORE_ACCOUNT_SERVICE = ServiceKey<dev.ide.store.StoreAccountService>("platf
  *  browsing needs neither, so a host can wire the catalog without wiring publishing at all. */
 val STORE_SUBMISSION_SERVICE = ServiceKey<dev.ide.store.StoreSubmissionService>("platform.storeSubmissions")
 
-/** Verified+ verification and entitlement reads/writes. Uses the same authenticated account session as publishing. */
-val STORE_VERIFIED_PLUS_SERVICE = ServiceKey<dev.ide.store.VerifiedPlusService>("platform.storeVerifiedPlus")
-
-/** Real-time collaborative teams: membership, shared projects, op log. Same authenticated session. */
-val STORE_COLLAB_SERVICE = ServiceKey<dev.ide.store.CollabService>("platform.storeCollab")
-
 /** Ratings and reviews. Reads are anonymous; writes need the account service, so the launcher builds both. */
 val STORE_REVIEW_SERVICE = ServiceKey<dev.ide.store.StoreReviewService>("platform.storeReviews")
 

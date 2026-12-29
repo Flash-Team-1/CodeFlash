@@ -387,32 +387,7 @@ internal class EditorBackend(private val ctx: BackendContext) : EditorService {
      */
     override suspend fun localHistory(path: String): List<UiHistoryVersion> = withContext(Dispatchers.IO) {
         runCatching { ctx.services.localHistory.snapshots(Paths.get(path)) }.getOrDefault(emptyList())
-            .map {
-                UiHistoryVersion(
-                    it.id, it.id, it.sizeChars,
-                    authorId = it.author?.userId,
-                    authorName = it.author?.displayName,
-                    authorHandle = it.author?.handle,
-                    authorAvatarUrl = it.author?.avatarUrl,
-                    authorVerified = it.author?.verified == true,
-                    authorRemote = it.author?.remote == true,
-                )
-            }
-    }
-
-    override fun recordRemoteHistory(
-        path: String, text: String, authorId: String, authorName: String?,
-        authorHandle: String?, authorAvatarUrl: String?, authorVerified: Boolean,
-    ) {
-        runCatching {
-            ctx.services.localHistory.recordRemote(
-                Paths.get(path), text,
-                dev.ide.core.LocalHistory.Author(
-                    userId = authorId, displayName = authorName, handle = authorHandle,
-                    avatarUrl = authorAvatarUrl, verified = authorVerified, remote = true,
-                ),
-            )
-        }
+            .map { UiHistoryVersion(it.id, it.id, it.sizeChars) }
     }
 
     override suspend fun localHistoryText(path: String, id: Long): String? = withContext(Dispatchers.IO) {

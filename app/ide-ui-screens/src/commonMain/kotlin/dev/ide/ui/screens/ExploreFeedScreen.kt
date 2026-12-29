@@ -2,6 +2,7 @@ package dev.ide.ui.screens
 
 import dev.ide.ui.LocalBackendText
 import dev.ide.ui.distinctKeys
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -156,6 +157,8 @@ fun ExploreFeed(
     signedIn: Boolean = false,
     /** The signed-in account's profile picture, drawn on the account entry in place of the glyph. */
     avatarUrl: String? = null,
+    /** Whether the signed-in account is verified: its picture gets a ring in the theme's primary. */
+    verified: Boolean = false,
     /**
      * Where a published screenshot is fetched from, for the cards that can show one.
      *
@@ -186,6 +189,7 @@ fun ExploreFeed(
             onAccount = onAccount,
             signedIn = signedIn,
             avatarUrl = avatarUrl,
+            verified = verified,
             backend = backend,
             modifier = modifier,
         )
@@ -208,6 +212,7 @@ fun ExploreFeed(
                     onAccount = onAccount,
                     signedIn = signedIn,
                     avatarUrl = avatarUrl,
+                    verified = verified,
                     backend = backend,
                 )
             }
@@ -245,6 +250,17 @@ fun ExploreFeed(
                             Spacer(Modifier.height(26.dp))
                             SpotlightCard(
                                 publisher = section.publisher,
+                                avatar = backend?.let { b ->
+                                    {
+                                        ProfileAvatar(
+                                            backend = b,
+                                            name = section.publisher.name,
+                                            avatarUrl = section.publisher.avatarUrl,
+                                            size = 52.dp,
+                                            verified = section.publisher.verified,
+                                        )
+                                    }
+                                },
                                 following = section.publisher.id in followedPublishers,
                                 onOpen = { onOpenPublisher(section.publisher) },
                                 onToggleFollow = { onToggleFollow(section.publisher) },
@@ -376,6 +392,7 @@ private fun ExploreHeader(
     onAccount: (() -> Unit)? = null,
     signedIn: Boolean = false,
     avatarUrl: String? = null,
+    verified: Boolean = false,
     backend: dev.ide.ui.backend.IdeBackend? = null,
 ) {
     // The profile picture once it is on disk; until then (and if it never loads) the glyph below stands in.
@@ -404,6 +421,8 @@ private fun ExploreHeader(
                     onClick = onAccount,
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.secondaryContainer,
+                    // Verified: a ring in the current theme's primary, inside the same 46.dp.
+                    border = if (verified) BorderStroke(2.5.dp, MaterialTheme.colorScheme.primary) else null,
                     modifier = Modifier.size(46.dp).semantics { contentDescription = label },
                 ) {
                     ShotImage(backend, avatar, ContentScale.Crop, Modifier.fillMaxSize().clip(CircleShape))
@@ -822,6 +841,7 @@ private fun ExploreEmpty(
     onAccount: (() -> Unit)? = null,
     signedIn: Boolean = false,
     avatarUrl: String? = null,
+    verified: Boolean = false,
     backend: dev.ide.ui.backend.IdeBackend? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -841,6 +861,7 @@ private fun ExploreEmpty(
                     onAccount = onAccount,
                     signedIn = signedIn,
                     avatarUrl = avatarUrl,
+                    verified = verified,
                     backend = backend,
                 )
             }

@@ -350,6 +350,7 @@ class SupabaseReviewService(
                 authorId = author,
                 authorName = JsonReader.str(value, "authorName"),
                 authorHandle = JsonReader.str(value, "authorHandle"),
+                authorAvatarUrl = JsonReader.str(value, "authorAvatarUrl") ?: JsonReader.str(value, "avatarUrl"),
                 verified = JsonReader.bool(value, "verified", false),
                 stars = stars,
                 review = JsonReader.str(value, "review"),

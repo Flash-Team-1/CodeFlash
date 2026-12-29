@@ -6,10 +6,8 @@ import dev.ide.ui.backend.localized
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
@@ -115,15 +113,6 @@ fun PublisherProfileScreen(
         value = runCatching { backend.learn.publicProfile(handle) }.getOrNull()
     }
     val learning = rememberLocalized(fetchedLearning) { l, t -> l?.localized(t) }
-    // Premium public profile + announcements (visible only when the publisher enabled them).
-    val premiumProfile by produceState<dev.ide.ui.backend.UiVerifiedPlusProfile?>(null, handle, backend) {
-        value = runCatching { backend.store.publisherPremiumProfile(handle) }.getOrNull()
-    }
-    val announcements by produceState<List<dev.ide.ui.backend.UiPublisherAnnouncement>>(
-        emptyList(), handle, backend,
-    ) {
-        value = runCatching { backend.store.publisherAnnouncementsFor(handle) }.getOrDefault(emptyList())
-    }
     var sort by remember(handle) { mutableStateOf(ProfileSort.Popular) }
     val sorts = remember(current?.items) { usefulSorts(current?.items.orEmpty()) }
     val now = remember(current) { dev.ide.ui.platform.nowMillis() }
@@ -180,11 +169,6 @@ fun PublisherProfileScreen(
                                 color = MaterialTheme.colorScheme.error,
                                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
                             )
-                        }
-                    }
-                    if (premiumProfile != null || announcements.isNotEmpty()) {
-                        item("premium-public") {
-                            PremiumPublicSection(premiumProfile, announcements)
                         }
                     }
                     if (highlights.isNotEmpty()) {
@@ -530,120 +514,5 @@ private fun relativeAgeLabel(thenMs: Long, now: Long): String {
         days < 30 -> (days / 7).let { pluralStringResource(Res.plurals.project_age_weeks, it, it) }
         days < 365 -> (days / 30).let { pluralStringResource(Res.plurals.profile_age_months, it, it) }
         else -> (days / 365).let { pluralStringResource(Res.plurals.profile_age_years, it, it) }
-    }
-}
-
-
-/**
- * The premium layer of a publisher page: themed about card (bio, skills, links) and their
- * published announcements. Rendered only when the publisher made the profile visible or has
- * live announcements — everyone else's page is unchanged.
- */
-@Composable
-private fun PremiumPublicSection(
-    premium: dev.ide.ui.backend.UiVerifiedPlusProfile?,
-    announcements: List<dev.ide.ui.backend.UiPublisherAnnouncement>,
-) {
-    val c = MaterialTheme.colorScheme
-    Column(Modifier.padding(horizontal = 16.dp)) {
-        if (premium != null && (!premium.bio.isNullOrBlank() || premium.skills.isNotEmpty() ||
-                premium.externalLinks.isNotEmpty())
-        ) {
-            Spacer(Modifier.height(24.dp))
-            ProfileSectionHeader(stringResource(Res.string.profile_premium_about))
-            Spacer(Modifier.height(12.dp))
-            Surface(shape = RoundedCornerShape(28.dp), color = c.surfaceContainerLow) {
-                Column(
-                    Modifier.padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    premium.bio?.takeIf { it.isNotBlank() }?.let { bio ->
-                        Text(
-                            bio,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = c.onSurface,
-                        )
-                    }
-                    if (premium.skills.isNotEmpty()) {
-                        Row(
-                            Modifier.horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            premium.skills.forEach { skill ->
-                                Surface(shape = CircleShape, color = c.secondaryContainer) {
-                                    Text(
-                                        skill,
-                                        style = MaterialTheme.typography.labelLarge
-                                            .copy(fontWeight = FontWeight.Bold),
-                                        color = c.onSecondaryContainer,
-                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    premium.externalLinks.forEach { link ->
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Symbol(CaSymbols.link, contentDescription = null, size = 18.dp, tint = c.primary)
-                            Text(
-                                link,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = c.primary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-        if (announcements.isNotEmpty()) {
-            Spacer(Modifier.height(28.dp))
-            ProfileSectionHeader(
-                stringResource(Res.string.profile_announcements_title), announcements.size,
-            )
-            Spacer(Modifier.height(12.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                announcements.forEach { announcement ->
-                    Surface(shape = RoundedCornerShape(28.dp), color = c.tertiaryContainer) {
-                        Column(
-                            Modifier.padding(20.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                Symbol(
-                                    CaSymbols.bolt, contentDescription = null,
-                                    size = 22.dp, tint = c.onTertiaryContainer, filled = true,
-                                )
-                                Text(
-                                    announcement.title,
-                                    style = MaterialTheme.typography.titleMedium
-                                        .copy(fontWeight = FontWeight.Bold),
-                                    color = c.onTertiaryContainer,
-                                )
-                            }
-                            Text(
-                                announcement.body,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = c.onTertiaryContainer,
-                            )
-                            announcement.publishedAt?.take(10)?.let { date ->
-                                Text(
-                                    date,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = c.onTertiaryContainer.copy(alpha = 0.75f),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
     }
 }

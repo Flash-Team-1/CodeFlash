@@ -1,5 +1,6 @@
 package dev.ide.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -164,6 +165,11 @@ fun ReviewCard(
     replyText: String? = review.reply,
     /** The Translate control, drawn under the text. Null when there is nothing to offer. */
     translate: (@Composable () -> Unit)? = null,
+    /**
+     * The reviewer's real profile picture (32.dp, verified ring included), drawn by the caller
+     * which owns the backend that loads it. Null keeps the generic person glyph.
+     */
+    authorAvatar: (@Composable () -> Unit)? = null,
 ) {
     var menuOpen by remember(review.authorId) { mutableStateOf(false) }
     val copyText = reviewText?.takeIf { it.isNotBlank() }
@@ -177,14 +183,23 @@ fun ReviewCard(
     ) {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Surface(shape = CircleShape, color = c.secondaryContainer, modifier = Modifier.size(32.dp)) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Symbol(
-                            CaSymbols.person,
-                            contentDescription = null,
-                            size = 17.dp,
-                            tint = c.onSecondaryContainer,
-                        )
+                if (authorAvatar != null) {
+                    authorAvatar()
+                } else {
+                    Surface(
+                        shape = CircleShape, color = c.secondaryContainer,
+                        // Verified reviewer: a ring in the current theme's primary, inside the same 32.dp.
+                        border = if (review.verified) BorderStroke(2.dp, c.primary) else null,
+                        modifier = Modifier.size(32.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Symbol(
+                                CaSymbols.person,
+                                contentDescription = null,
+                                size = 17.dp,
+                                tint = c.onSecondaryContainer,
+                            )
+                        }
                     }
                 }
                 Column(Modifier.weight(1f)) {

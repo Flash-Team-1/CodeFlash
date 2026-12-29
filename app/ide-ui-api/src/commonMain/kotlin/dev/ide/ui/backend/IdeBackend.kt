@@ -2059,25 +2059,12 @@ data class UiSemanticToken(
     val modifiers: Set<UiHighlightModifier> = emptySet(),
 )
 
-/**
- * One saved version of a file in local history: [id] is its time (epoch millis).
- * Author fields carry collaborative attribution: who made the change (a teammate's remote
- * edit, or this account's own save). Null author = a version from before attribution existed.
- */
+/** One saved version of a file in local history: [id] is its time (epoch millis). */
 data class UiHistoryVersion(
     val id: Long,
     val timeMs: Long,
     val sizeChars: Long,
-    val authorId: String? = null,
-    val authorName: String? = null,
-    val authorHandle: String? = null,
-    val authorAvatarUrl: String? = null,
-    val authorVerified: Boolean = false,
-    val authorRemote: Boolean = false,
-) {
-    val authorLabel: String?
-        get() = authorName ?: authorHandle?.let { "@$it" } ?: authorId?.take(8)
-}
+)
 
 /** One name that refers to the symbol under the caret: `[startOffset, endOffset)`, and whether it is assigned
  *  there ([write]: an assignment target, `++`/`--`, or the symbol's declaration), which is tinted apart. */

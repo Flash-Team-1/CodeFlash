@@ -31,6 +31,8 @@ data class RemoteReview(
     val authorId: String,
     val authorName: String? = null,
     val authorHandle: String? = null,
+    /** The reviewer's profile picture, where they have one; null draws initials. */
+    val authorAvatarUrl: String? = null,
     val verified: Boolean = false,
     val stars: Int,
     val review: String? = null,

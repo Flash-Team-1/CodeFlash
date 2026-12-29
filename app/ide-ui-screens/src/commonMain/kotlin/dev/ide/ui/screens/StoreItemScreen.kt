@@ -227,9 +227,6 @@ fun StoreItemScreen(
         return
     }
     val scope = rememberCoroutineScope()
-    // Publisher analytics (premium benefit): one project_view per listing open. Fire-and-forget;
-    // the server resolves the owner and dedupes/rate-limits ingestion.
-    LaunchedEffect(item.id) { backend.store.recordPublisherAnalytics("project_view", projectId = item.id) }
     // The install's state belongs to the engine, not to this screen: leaving the page mid-download and
     // coming back has to find the same download still running, and the byte progress is only knowable
     // where the bytes are. Only this item's entry is read here, so another item's download does not
@@ -1649,7 +1646,18 @@ private fun ReviewsPanel(
         // The reader's own review first, then everyone else's.
         current.mine?.let { mine ->
             Spacer(Modifier.height(16.dp))
-            ReviewCard(mine, relativeTime = relativeAge(mine.postedAtMs, now), onVote = null)
+            ReviewCard(
+                mine, relativeTime = relativeAge(mine.postedAtMs, now), onVote = null,
+                authorAvatar = {
+                    ProfileAvatar(
+                        backend = backend,
+                        name = mine.authorName ?: mine.authorHandle ?: "?",
+                        avatarUrl = mine.authorAvatarUrl,
+                        size = 32.dp,
+                        verified = mine.verified,
+                    )
+                },
+            )
         }
         current.reviews.forEach { review ->
             Spacer(Modifier.height(12.dp))
@@ -1658,6 +1666,15 @@ private fun ReviewsPanel(
                 (offerTranslation(review.review, translateTarget) || offerTranslation(review.reply, translateTarget))
             ReviewCard(
                 review = review,
+                authorAvatar = {
+                    ProfileAvatar(
+                        backend = backend,
+                        name = review.authorName ?: review.authorHandle ?: "?",
+                        avatarUrl = review.authorAvatarUrl,
+                        size = 32.dp,
+                        verified = review.verified,
+                    )
+                },
                 relativeTime = relativeAge(review.postedAtMs, now),
                 reviewText = translation.shown("review") ?: review.review,
                 replyText = translation.shown("reply") ?: review.reply,

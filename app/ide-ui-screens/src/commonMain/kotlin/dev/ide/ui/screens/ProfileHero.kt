@@ -97,23 +97,13 @@ internal fun ProfileHero(
                     modifier = Modifier.align(Alignment.TopCenter).offset(x = (-24).dp, y = 18.dp).rotate(-8f),
                 )
             }
-            // Premium frame: verified publishers get a gradient ring around the avatar so the
-            // badge reads at a glance, in the same container roles as the banner.
-            Box(
-                Modifier.align(Alignment.BottomStart).padding(start = 16.dp)
-                    .then(
-                        if (verified) Modifier
-                            .clip(CircleShape)
-                            .background(Brush.linearGradient(listOf(c.primary, c.tertiary)))
-                            .padding(3.dp)
-                        else Modifier
-                    ),
-            ) {
+            Box(Modifier.align(Alignment.BottomStart).padding(start = 16.dp)) {
                 ProfileAvatar(
                     backend = backend,
                     name = displayName,
                     avatarUrl = avatarUrl,
                     size = AvatarSize,
+                    verified = verified,
                 )
             }
             Row(
@@ -204,6 +194,9 @@ private fun FactChip(glyph: Char, text: String) {
  * The provider's picture where there is one, and the initials it falls back to where there is not.
  *
  * Ringed in the page background so it reads as sitting on top of the banner rather than cut into it.
+ * A verified publisher's ring is the current theme's primary colour instead, so it follows the
+ * theme (light/dark included) live. The ring is the surface border inside the same fixed [size],
+ * so verified and unverified avatars occupy identical layout and the photo is never cropped by it.
  */
 @Composable
 internal fun ProfileAvatar(
@@ -212,25 +205,31 @@ internal fun ProfileAvatar(
     avatarUrl: String?,
     size: Dp,
     modifier: Modifier = Modifier,
+    verified: Boolean = false,
 ) {
     val c = MaterialTheme.colorScheme
     val file by produceState<String?>(null, avatarUrl) {
         value = avatarUrl?.let { runCatching { backend.store.avatarFile(it) }.getOrNull() }
     }
+    val ring = if (verified) (size * 0.045f).coerceIn(2.dp, 4.dp) else 4.dp
     Surface(
         shape = CircleShape,
         color = c.primary,
-        border = BorderStroke(4.dp, c.background),
+        border = BorderStroke(ring, if (verified) c.primary else c.background),
         modifier = modifier.size(size),
     ) {
         val path = file
         if (path != null) {
-            ShotImage(backend, path, ContentScale.Crop, Modifier.fillMaxSize().padding(4.dp).clip(CircleShape))
+            ShotImage(backend, path, ContentScale.Crop, Modifier.fillMaxSize().padding(ring).clip(CircleShape))
         } else {
             Box(contentAlignment = Alignment.Center) {
                 Text(
                     initialsOf(name),
-                    style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
+                    style = (when {
+                        size >= 64.dp -> MaterialTheme.typography.headlineMedium
+                        size >= 40.dp -> MaterialTheme.typography.titleMedium
+                        else -> MaterialTheme.typography.labelMedium
+                    }).copy(fontWeight = FontWeight.Bold),
                     color = c.onPrimary,
                 )
             }
