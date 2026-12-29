@@ -1,5 +1,9 @@
 package dev.ide.ui.editor.blocks
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -49,8 +53,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
@@ -386,15 +388,15 @@ private suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.pan
 @Composable
 private fun ZoomControls(state: BlockCanvasState, center: () -> Offset, modifier: Modifier) {
     Column(modifier.clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
-        ZoomButton("+") { state.zoomAround(center(), 1.2f) }
-        ZoomButton("\u2212") { state.zoomAround(center(), 1f / 1.2f) }
-        ZoomButton("1:1") { state.reset() }
+        ZoomButton("+", "Zoom in") { state.zoomAround(center(), 1.2f) }
+        ZoomButton("\u2212", "Zoom out") { state.zoomAround(center(), 1f / 1.2f) }
+        ZoomButton("1:1", "Reset zoom") { state.reset() }
     }
 }
 
 @Composable
-private fun ZoomButton(label: String, onClick: () -> Unit) {
-    Box(Modifier.size(36.dp).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+private fun ZoomButton(label: String, description: String, onClick: () -> Unit) {
+    Box(Modifier.size(36.dp).semantics(mergeDescendants = true) { role = Role.Button; contentDescription = description }.clickable(onClick = onClick), contentAlignment = Alignment.Center) {
         Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.titleSmall)
     }
 }

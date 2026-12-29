@@ -315,4 +315,15 @@
     <string name="chat_provider_not_set_up">Not set up</string>
     <string name="chat_get_api_key">Get an API key</string>
     <string name="chat_provider_use">Use this provider</string>
+    <string name="chat_effort_title">Thinking effort</string>
+    <string name="chat_effort_default">Default</string>
+    <string name="chat_effort_none">None</string>
+    <string name="chat_effort_minimal">Minimal</string>
+    <string name="chat_effort_low">Low</string>
+    <string name="chat_effort_medium">Medium</string>
+    <string name="chat_effort_high">High</string>
+    <string name="chat_effort_xhigh">Very high</string>
+    <string name="chat_effort_max">Maximum</string>
+    <string name="chat_fallback_hint">Star a model as fallback: if the active model cannot run, the chat switches to your fallbacks in order and retries.</string>
+    <string name="chat_models_fallback">Fallback model</string>
 </resources>

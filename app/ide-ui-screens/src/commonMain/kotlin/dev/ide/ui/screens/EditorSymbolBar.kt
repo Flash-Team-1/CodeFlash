@@ -59,7 +59,9 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -427,7 +429,7 @@ private fun KeyCap(
             .graphicsLayer { scaleX = squish; scaleY = squish }
             .clip(KeyShape)
             .background(face, KeyShape)
-            .semantics { contentDescription = label }
+            .semantics(mergeDescendants = true) { role = Role.Button; contentDescription = readableKeyName(label, alternate) }
             .pointerInput(alternate, gestures.trackpad) {
                 keyGestures(
                     hasAlternate = alternate != null,
@@ -582,4 +584,21 @@ internal val DEFAULT_SYMBOL_KEYS: List<UiSymbolKey> = buildList {
             "[", "]", "+", "-", "&", "|", "!", "?", "@", "#", "_", "%", "\\",
         ).map { UiSymbolKey(it, it) },
     )
+}
+
+/** TalkBack name for a symbol key: punctuation read as its name, not as silence or a stray glyph. */
+private fun readableKeyName(label: String, alternate: String?): String {
+    val names = mapOf(
+        "{" to "Open brace", "}" to "Close brace", "(" to "Open parenthesis", ")" to "Close parenthesis",
+        "[" to "Open bracket", "]" to "Close bracket", "<" to "Less than", ">" to "Greater than",
+        ";" to "Semicolon", ":" to "Colon", "," to "Comma", "." to "Dot", "=" to "Equals",
+        "+" to "Plus", "-" to "Minus", "*" to "Asterisk", "/" to "Slash", "\\" to "Backslash",
+        "!" to "Exclamation mark", "?" to "Question mark", "&" to "Ampersand", "|" to "Vertical bar",
+        "_" to "Underscore", "\"" to "Double quote", "'" to "Single quote", "`" to "Backtick",
+        "$" to "Dollar sign", "#" to "Hash", "@" to "At sign", "%" to "Percent", "^" to "Caret",
+        "~" to "Tilde", "\\t" to "Tab",
+    )
+    val main = names[label] ?: label
+    val alt = alternate?.let { names[it] ?: it }
+    return if (alt != null) "$main, flick up for $alt" else main
 }

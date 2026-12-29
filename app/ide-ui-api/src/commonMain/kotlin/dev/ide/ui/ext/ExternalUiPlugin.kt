@@ -362,6 +362,7 @@ private fun ExternalAnchorPoint.internal(): EditorAnchor = when (this) {
 private fun ExternalPaintLayer.internal(): EditorPaintLayer = when (this) {
     ExternalPaintLayer.BelowText -> EditorPaintLayer.BelowText
     ExternalPaintLayer.AboveText -> EditorPaintLayer.AboveText
+    ExternalPaintLayer.Overlay -> EditorPaintLayer.Overlay
 }
 
 private class LayerUiContext(private val ctx: EditorLayerContext, private val services: ServiceLookup) : ExternalLayerContext {
@@ -395,6 +396,9 @@ private class PaintContextView(private val ctx: EditorPaintContext) : ExternalPa
     override val charWidth: Float get() = ctx.charWidth
     override val gutterWidth: Float get() = ctx.gutterWidth
     override val textLeft: Float get() = ctx.textLeft
+    override val viewportWidth: Float get() = ctx.viewportWidth
+    override val viewportHeight: Float get() = ctx.viewportHeight
+    override val stickyHeaderBottom: Float get() = ctx.stickyHeaderBottom
     override fun lineTop(line: Int): Float = ctx.lineTop(line)
     override fun xOf(offset: Int): Float = ctx.xOf(offset)
     override fun lineOf(offset: Int): Int = ctx.lineOf(offset)

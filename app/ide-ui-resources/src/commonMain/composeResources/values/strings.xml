@@ -3589,4 +3589,5 @@ We never collect your code, file or project names, what you type, or anything th
     <string name="verified_status_permanent_body">Your verification never expires.</string>
     <string name="verified_status_permanent_pill">Lifetime</string>
     <string name="moderation_priority_review">Priority review</string>
+    <string name="editor_a11y_canvas">%1$s, code editor, line %2$d of %3$d</string>
 </resources>

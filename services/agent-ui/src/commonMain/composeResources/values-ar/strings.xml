@@ -339,4 +339,15 @@
     <string name="chat_provider_not_set_up">غير مُعدّ</string>
     <string name="chat_get_api_key">احصل على مفتاح API</string>
     <string name="chat_provider_use">استخدام هذا المزوّد</string>
+    <string name="chat_effort_title">جهد التفكير</string>
+    <string name="chat_effort_default">الافتراضي</string>
+    <string name="chat_effort_none">بدون</string>
+    <string name="chat_effort_minimal">الأدنى</string>
+    <string name="chat_effort_low">منخفض</string>
+    <string name="chat_effort_medium">متوسط</string>
+    <string name="chat_effort_high">عالٍ</string>
+    <string name="chat_effort_xhigh">عالٍ جدًا</string>
+    <string name="chat_effort_max">الأقصى</string>
+    <string name="chat_fallback_hint">علّم نموذجًا كبديل احتياطي: إذا تعذّر تشغيل النموذج الحالي، تنتقل المحادثة إلى بدائلك بالترتيب وتعيد المحاولة.</string>
+    <string name="chat_models_fallback">نموذج احتياطي</string>
 </resources>

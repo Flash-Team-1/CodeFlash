@@ -704,6 +704,8 @@ internal class AgentBackend(private val ctx: BackendContext) : AgentService {
             gatewayBaseUrl = pref("gatewayBaseUrl").orEmpty(),
             gatewayModel = pref("gatewayModel").orEmpty(),
             gatewayCaCert = pref("gatewayCaCert").orEmpty(),
+            reasoningEffort = pref("reasoningEffort") ?: REASONING_EFFORT_DEFAULT,
+            fallbackModels = fallbackModels(),
         )
     }
 
@@ -735,6 +737,19 @@ internal class AgentBackend(private val ctx: BackendContext) : AgentService {
         val current = favoriteModels()
         val next = if (favorite) current + model else current - model
         ctx.manager?.setPreference("settings.$AI_PAGE.favoriteModels.${selectedProviderId()}", next.sorted().joinToString("\n"))
+    }
+
+    override fun setReasoningEffort(effort: String) {
+        ctx.manager?.setPreference("settings.$AI_PAGE.reasoningEffort", effort)
+        resetLoop()
+    }
+
+    override fun fallbackModels(): List<String> = prefList("fallbackModels.${selectedProviderId()}")
+
+    override fun setModelFallback(model: String, fallback: Boolean) {
+        val current = fallbackModels()
+        val next = if (fallback) (current + model).distinct() else current - model
+        ctx.manager?.setPreference("settings.$AI_PAGE.fallbackModels.${selectedProviderId()}", next.joinToString("\n"))
     }
 
     override fun selectProvider(id: String) {
@@ -1283,8 +1298,20 @@ internal class AgentBackend(private val ctx: BackendContext) : AgentService {
                 finishStreaming()
             }
             is AgentEvent.Error -> {
-                appendError(event.message, canRetry = true, suggestedModel = suggestionFor(event.kind))
-                finishStreaming()
+                val suggestion = suggestionFor(event.kind)
+                // A configured fallback model is the user's standing instruction for exactly this
+                // failure: switch to it and re-run the turn instead of stopping at an error card.
+                // suggestionFor already excludes every model that failed this way, so the chain
+                // walks the fallback list once and then stops at the error below.
+                if (suggestion != null && suggestion in fallbackModels()) {
+                    appendError(event.message + "\nSwitching to fallback model $suggestion and retrying.", canRetry = false)
+                    finishStreaming()
+                    setModel(suggestion)
+                    retry()
+                } else {
+                    appendError(event.message, canRetry = true, suggestedModel = suggestion)
+                    finishStreaming()
+                }
             }
         }
     }
@@ -1307,7 +1334,7 @@ internal class AgentBackend(private val ctx: BackendContext) : AgentService {
             _models.update { list -> list.filterNot { it.id == cfg.model } }
         }
         val listed = _models.value.map { it.id }.ifEmpty { provider.models.map { it.id } }
-        val candidates = listOfNotNull(preferredModels[cfg.selectedId], provider.defaultModel) + listed
+        val candidates = fallbackModels() + listOfNotNull(preferredModels[cfg.selectedId], provider.defaultModel) + listed
         return candidates.firstOrNull { it !in exhaustedModels }
     }
 

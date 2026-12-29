@@ -1256,7 +1256,15 @@ class IdeServicesBackend(
                 runCatching { bus.syncPublisher(ProjectTopics.LIFECYCLE).onProjectEvent(ProjectEvent.Closed(prev.workspaceRoot.toString())) }
             }
         }
-        if (prev !== next) runCatching { prev?.close() }
+        if (prev !== next) {
+            runCatching { prev?.releaseMemory() }
+            runCatching { prev?.close() }
+            // The closed engine's index/compiler graphs are the bulk of the heap; without a collection
+            // they linger until allocation pressure, so switching projects carried both. Off-thread:
+            // the switch itself must not wait on it.
+            Thread({ runCatching { Runtime.getRuntime().gc() } }, "project-close-gc")
+                .apply { isDaemon = true; priority = Thread.MIN_PRIORITY }.start()
+        }
     }
 
     override var pluginsAtOpen: Map<String, Int> = emptyMap()
@@ -1298,7 +1306,10 @@ class IdeServicesBackend(
         messageBus?.let { bus ->
             runCatching { bus.syncPublisher(ProjectTopics.LIFECYCLE).onProjectEvent(ProjectEvent.Closed(prev.workspaceRoot.toString())) }
         }
+        runCatching { prev.releaseMemory() }
         runCatching { prev.close() }
+        Thread({ runCatching { Runtime.getRuntime().gc() } }, "project-close-gc")
+            .apply { isDaemon = true; priority = Thread.MIN_PRIORITY }.start()
     }
 
 }

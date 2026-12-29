@@ -1449,6 +1449,9 @@ class ProjectManager private constructor(
             legacyDataDirs: List<Path> = emptyList(),
             /** Installs onto a connected device over adb, so the android Run works from the desktop too. */
             apkInstaller: ApkInstaller? = null,
+            /** The host's installed-plugin sources (on desktop: APK/jar plugins in the plugins folder). */
+            pluginSources: List<dev.ide.plugin.external.PluginSource> = emptyList(),
+            hostVersion: String? = null,
         ): ProjectManager =
             ProjectManager(
                 projectsRoot,
@@ -1459,6 +1462,8 @@ class ProjectManager private constructor(
                 androidTools = null,
                 legacyDataDirs = legacyDataDirs,
                 apkInstaller = apkInstaller,
+                pluginSources = pluginSources,
+                hostVersion = hostVersion,
             )
 
         /**

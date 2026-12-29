@@ -68,7 +68,7 @@ import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Duration.Companion.milliseconds
 
 /** Idle delay before the live buffer is re-interpreted, so a burst of typing settles into one re-composition. */
-private const val PREVIEW_DEBOUNCE_MS = 400L
+private const val PREVIEW_DEBOUNCE_MS = 200L
 
 /** How often the pane re-asks whether a preview can be lowered while nothing is indexing but it still can't. */
 private const val PREVIEW_READY_RECHECK_MS = 600L

@@ -109,12 +109,20 @@ internal fun Modifier.editorInput(
     .then(
         if (!pinchZoom) Modifier else Modifier.pointerInput(Unit) {
             awaitEachGesture {
+                var pendingScale = liveScale.value // accumulates sub-step pinch motion within the gesture
                 awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                 do {
                     val event = awaitPointerEvent(PointerEventPass.Initial)
                     if (event.changes.count { it.pressed } >= 2) {
                         val z = event.calculateZoom()
-                        if (z != 1f) onFontScaleChange(clampFontScale(liveScale.value * z))
+                        if (z != 1f) {
+                            // Quantize to 0.5% steps: unquantized, every pointer event relayouts the whole
+                            // editor at a microscopically different size (the pinch jank); sub-step motion
+                            // accumulates in liveScale's next event instead of forcing a frame each time.
+                            pendingScale = clampFontScale(pendingScale * z)
+                            val stepped = (kotlin.math.round(pendingScale * 200f) / 200f)
+                            if (stepped != liveScale.value) onFontScaleChange(stepped)
+                        }
                         // Consume the whole 2-finger gesture (even on a no-zoom frame) so it stays a pure pinch —
                         // the scrollable/tap detectors below see consumed changes and skip it.
                         event.changes.forEach { if (it.pressed) it.consume() }

@@ -85,6 +85,28 @@ def main() -> int:
         print("\n".join(problems))
         print(f"FAIL: {len(problems)} parity problem(s)")
         return 1
+    # Japanese, where present, must cover every English key with matching format args
+    # (its plurals carry only "other", which the plural check above already allows).
+    for en_path in modules:
+        ja_path = en_path.parent.parent / "values-ja" / "strings.xml"
+        if not ja_path.exists():
+            continue
+        rel = en_path.parent.parent.relative_to(ROOT)
+        en, ja = entries(en_path), entries(ja_path)
+        print(f"{rel}: EN {len(en)} JA {len(ja)}")
+        for key in sorted(set(en) - set(ja)):
+            problems.append(f"{rel}: missing Japanese for {key}")
+        for key in sorted(set(ja) - set(en)):
+            problems.append(f"{rel}: Japanese-only key {key}")
+        for key in sorted(set(en) & set(ja)):
+            en_args = sorted({a for x in texts(en[key]) for a in format_args(x)})
+            ja_args = sorted({a for x in texts(ja[key]) for a in format_args(x)})
+            if en_args != ja_args:
+                problems.append(f"{rel}: {key} format args {en_args} vs Japanese {ja_args}")
+    if problems:
+        print("\n".join(problems))
+        print(f"FAIL: {len(problems)} parity problem(s)")
+        return 1
     print("OK: EN/AR parity in every module")
     return 0
 

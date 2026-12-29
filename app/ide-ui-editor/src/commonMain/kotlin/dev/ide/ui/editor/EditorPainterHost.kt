@@ -24,8 +24,10 @@ import dev.ide.ui.ext.EditorPainterRegistry
 internal class EditorPainters(
     val belowText: List<EditorPainterContribution>,
     val aboveText: List<EditorPainterContribution>,
+    /** The overlay layer: drawn last, over the sticky headers, unclipped (minimap-capable). */
+    val overlay: List<EditorPainterContribution> = emptyList(),
 ) {
-    val isEmpty: Boolean get() = belowText.isEmpty() && aboveText.isEmpty()
+    val isEmpty: Boolean get() = belowText.isEmpty() && aboveText.isEmpty() && overlay.isEmpty()
 
     companion object {
         val NONE = EditorPainters(emptyList(), emptyList())
@@ -42,8 +44,10 @@ internal class EditorPainters(
 internal fun rememberEditorPainters(path: String): EditorPainters {
     val below = EditorPainterRegistry.forFile(path, EditorPaintLayer.BelowText)
     val above = EditorPainterRegistry.forFile(path, EditorPaintLayer.AboveText)
-    return remember(below, above) {
-        if (below.isEmpty() && above.isEmpty()) EditorPainters.NONE else EditorPainters(below, above)
+    val overlay = EditorPainterRegistry.forFile(path, EditorPaintLayer.Overlay)
+    return remember(below, above, overlay) {
+        if (below.isEmpty() && above.isEmpty() && overlay.isEmpty()) EditorPainters.NONE
+        else EditorPainters(below, above, overlay)
     }
 }
 
@@ -86,7 +90,11 @@ internal class CanvasPaintContext(
     private val foldModel: FoldModel,
     private val lineTopOf: (Int) -> Float,
     private val xAt: (Int) -> Float,
+    override val viewportWidth: Float = 0f,
+    override val viewportHeight: Float = 0f,
 ) : EditorPaintContext {
+    /** Set by the draw once the sticky headers are laid out, before the overlay layer runs. */
+    override var stickyHeaderBottom: Float = 0f
     override val visibleLines: IntRange get() = visible
     override val lineCount: Int get() = doc.lineCount
     override val lineHeight: Float get() = metrics.lineHeight

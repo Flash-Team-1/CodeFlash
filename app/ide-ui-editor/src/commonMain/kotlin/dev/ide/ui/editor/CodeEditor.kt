@@ -98,6 +98,9 @@ import dev.ide.ui.editor.core.textInputCodePoint
 import dev.ide.ui.editor.core.wordRangeAt
 import dev.ide.ui.generated.resources.Res
 import dev.ide.ui.generated.resources.rename_failed
+import dev.ide.ui.generated.resources.editor_a11y_canvas
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import dev.ide.ui.generated.resources.edoverlay_rename_invalid
 import dev.ide.ui.platform.isMobilePlatform
 import dev.ide.ui.theme.Ca
@@ -2107,8 +2110,17 @@ private fun EditorCanvasLayer(
     onLinkClick: (Int) -> Unit,
 ) {
     var pointerOverGutter by remember { mutableStateOf(false) }
+    // TalkBack name for the canvas itself: file, and where the caret is. The text is canvas-drawn,
+    // so without this the editor was one unnamed stop.
+    val a11yLabel = stringResource(
+        Res.string.editor_a11y_canvas,
+        path.substringAfterLast('/'),
+        editorSession.doc.lineForOffset(editorSession.selection.end.coerceIn(0, editorSession.doc.length)) + 1,
+        editorSession.doc.lineCount,
+    )
     Box(
         Modifier
+            .semantics { contentDescription = a11yLabel }
             .editorInput(
                 session = editorSession,
                 geometry = geometry,

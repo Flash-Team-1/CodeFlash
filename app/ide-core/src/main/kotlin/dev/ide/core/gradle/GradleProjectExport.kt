@@ -49,7 +49,7 @@ object GradleProjectExport {
      * here build there. All three are declared in one place (the root script), so bumping them is one edit.
      */
     const val AGP_VERSION: String = "8.13.0"
-    const val KOTLIN_VERSION: String = "2.4.0"
+    const val KOTLIN_VERSION: String = "2.4.20"
     const val GRADLE_VERSION: String = "8.13"
 
     /** The core-library desugaring runtime AGP pairs with `isCoreLibraryDesugaringEnabled`, for a module that

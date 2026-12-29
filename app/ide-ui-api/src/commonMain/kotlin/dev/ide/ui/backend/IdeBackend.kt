@@ -1092,6 +1092,10 @@ data class UiAgentConfig(
     /** An optional extra CA certificate (PEM) to trust for the gateway endpoint — for a custom host behind a
      *  private/regional CA not in the system trust store (e.g. GigaChat's Russian Trusted Root CA). */
     val gatewayCaCert: String = "",
+    /** Thinking-effort choice ("default"|"none"|"minimal"|"low"|"medium"|"high"|"xhigh"|"max"). */
+    val reasoningEffort: String = "default",
+    /** Ordered fallback model ids for the selected provider, tried when the active model cannot run. */
+    val fallbackModels: List<String> = emptyList(),
 )
 
 /** A pending write-permission prompt (ASK_EACH mode). [changes] previews what the call would do, when known. */

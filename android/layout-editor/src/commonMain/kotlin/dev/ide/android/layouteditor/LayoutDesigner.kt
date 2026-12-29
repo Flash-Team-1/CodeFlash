@@ -204,9 +204,18 @@ private fun DesignerSurface(ctx: EditorPreviewContext, renderer: LayoutRenderer,
             night = state.night,
             scale = state.renderScale,
         )
-        val next = runCatching { renderer.render(request) }.getOrNull()
+        val failure = arrayOfNulls<Throwable>(1)
+        val next = runCatching { renderer.render(request) }
+            .onFailure { failure[0] = it }.getOrNull()
         pending = false
-        if (next == null) return@LaunchedEffect
+        if (next == null) {
+            // Report it: a swallowed failure left the last frame (or nothing) on screen with no sign
+            // the render had failed, which read as the designer ignoring the code.
+            problems = listOf("Layout render failed: " + (failure[0]?.message ?: failure[0]?.let { it::class.simpleName } ?: "no result"))
+            currentCtx.reportProblems(problems)
+            rendered = true
+            return@LaunchedEffect
+        }
         resourceErrors = next.resourceErrors
         // Errors in resources keep the last good render behind them: a half-typed edit should not blank it.
         if (next.resourceErrors.isEmpty() || render == null) {

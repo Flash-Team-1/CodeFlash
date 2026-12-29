@@ -3785,4 +3785,5 @@
     <string name="you_withdraw_reason_slow">تستغرق المراجعة وقتًا طويلًا</string>
     <string name="you_withdraw_skip">السحب دون ذكر السبب</string>
     <string name="you_withdraw_title">سحب هذا الإرسال؟</string>
+    <string name="editor_a11y_canvas">%1$s، محرر الشيفرة، السطر %2$d من %3$d</string>
 </resources>

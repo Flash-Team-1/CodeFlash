@@ -23,6 +23,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
@@ -217,10 +221,13 @@ fun IconButtonCa(
                 if (active) scheme.secondaryContainer else Color.Transparent,
                 MaterialTheme.shapes.small,
             )
+            // One merged button node for TalkBack: without it the clickable box and the icon's
+            // description were separate stops, and the button itself read as unnamed.
+            .semantics(mergeDescendants = true) { role = Role.Button; this.contentDescription = contentDescription }
             .clickable(interaction, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription, Modifier.size(iconSize.dp), tint = resolvedTint)
+        Icon(icon, null, Modifier.size(iconSize.dp), tint = resolvedTint)
     }
 }
 

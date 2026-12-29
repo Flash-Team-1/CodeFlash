@@ -52,6 +52,17 @@ import dev.ide.agent.ui.generated.resources.chat_models_recent
 import dev.ide.agent.ui.generated.resources.chat_models_search
 import dev.ide.agent.ui.generated.resources.chat_models_sort_name
 import dev.ide.agent.ui.generated.resources.chat_models_sort_vendor
+import dev.ide.agent.ui.generated.resources.chat_effort_title
+import dev.ide.agent.ui.generated.resources.chat_effort_default
+import dev.ide.agent.ui.generated.resources.chat_effort_none
+import dev.ide.agent.ui.generated.resources.chat_effort_minimal
+import dev.ide.agent.ui.generated.resources.chat_effort_low
+import dev.ide.agent.ui.generated.resources.chat_effort_medium
+import dev.ide.agent.ui.generated.resources.chat_effort_high
+import dev.ide.agent.ui.generated.resources.chat_effort_xhigh
+import dev.ide.agent.ui.generated.resources.chat_effort_max
+import dev.ide.agent.ui.generated.resources.chat_fallback_hint
+import dev.ide.agent.ui.generated.resources.chat_models_fallback
 import dev.ide.agent.ui.generated.resources.chat_models_title
 import dev.ide.ui.backend.UiAgentModel
 import dev.ide.ui.components.CaDropdownMenu
@@ -171,6 +182,12 @@ internal fun ModelPickerDialog(
     prices: Map<String, String> = emptyMap(),
     /** Shown under the title when [prices] is not empty: what the unit means. */
     priceNote: String? = null,
+    /** Thinking-effort choice + setter; null hides the row (previews/tests). */
+    effort: String? = null,
+    onEffort: (String) -> Unit = {},
+    /** Ordered fallback model ids + toggle; the shield on a row marks it a fallback. */
+    fallbacks: List<String> = emptyList(),
+    onToggleFallback: (String, Boolean) -> Unit = { _, _ -> },
 ) {
     val scheme = MaterialTheme.colorScheme
     val vendors = remember(models) { models.mapNotNull { modelVendor(it.id) }.distinct().sorted() }
@@ -205,6 +222,20 @@ internal fun ModelPickerDialog(
                     modifier = Modifier.weight(1f),
                 )
                 IconButtonCa(CaIcons.close, stringResource(Res.string.chat_close), onDismiss, iconSize = 16, boxSize = 30)
+            }
+            if (effort != null) {
+                Text(stringResource(Res.string.chat_effort_title), color = scheme.onSurfaceVariant, style = MaterialTheme.typography.labelLarge)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(
+                        "default" to Res.string.chat_effort_default, "none" to Res.string.chat_effort_none,
+                        "minimal" to Res.string.chat_effort_minimal, "low" to Res.string.chat_effort_low,
+                        "medium" to Res.string.chat_effort_medium, "high" to Res.string.chat_effort_high,
+                        "xhigh" to Res.string.chat_effort_xhigh, "max" to Res.string.chat_effort_max,
+                    ).forEach { (id, label) ->
+                        FilterChip(stringResource(label), selected = effort == id) { onEffort(id) }
+                    }
+                }
+                Text(stringResource(Res.string.chat_fallback_hint), color = scheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }
             if (prices.isNotEmpty() && priceNote != null) {
                 Text(priceNote, color = scheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
@@ -261,6 +292,8 @@ internal fun ModelPickerDialog(
                             price = prices[model.id],
                             onPick = { onPick(model.id); onDismiss() },
                             onToggleFavorite = { onToggleFavorite(model.id, model.id !in favorites) },
+                            fallback = model.id in fallbacks,
+                            onToggleFallback = { onToggleFallback(model.id, model.id !in fallbacks) },
                         )
                     }
                 }
@@ -339,6 +372,8 @@ private fun ModelRow(
     price: String? = null,
     onPick: () -> Unit,
     onToggleFavorite: () -> Unit,
+    fallback: Boolean = false,
+    onToggleFallback: () -> Unit = {},
 ) {
     val scheme = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(Ca.radius.md)
@@ -369,6 +404,7 @@ private fun ModelRow(
             }
         }
         if (selected) Icon(CaIcons.check, null, Modifier.size(16.dp), tint = onRow)
+        FilterChip(stringResource(Res.string.chat_models_fallback), selected = fallback) { onToggleFallback() }
         IconButtonCa(
             if (favorite) CaIcons.starFilled else CaIcons.star, stringResource(Res.string.chat_models_favorite), onToggleFavorite,
             iconSize = 16, boxSize = 34,

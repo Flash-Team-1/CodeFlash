@@ -127,6 +127,14 @@ enum class EditorPaintLayer {
      * code. A filled shape here will bury the text under it, which is the caller's problem.
      */
     AboveText,
+
+    /**
+     * Over everything the editor itself draws, sticky headers included, unclipped to the code area: the
+     * overlay layer. For a minimap, a scrollbar annotation strip, a floating badge — drawing that belongs
+     * to the viewport rather than to a line, and must not be covered by the pinned headers. The context
+     * carries the viewport size and where the sticky headers end ([EditorPaintContext.viewportWidth] etc.).
+     */
+    Overlay,
 }
 
 /**
@@ -157,6 +165,16 @@ interface EditorPaintContext {
 
     /** X of the first text column, in px (past the gutter, past the left padding, minus the h-scroll). */
     val textLeft: Float
+
+    /** Viewport width in px (the whole editor surface). Defaulted for hosts that predate the overlay layer. */
+    val viewportWidth: Float get() = 0f
+
+    /** Viewport height in px. */
+    val viewportHeight: Float get() = 0f
+
+    /** Y where the sticky headers end this frame (0 when none are pinned); overlay drawing that must not
+     *  sit under them starts here, drawing that must cover them ignores it. */
+    val stickyHeaderBottom: Float get() = 0f
 
     /** Viewport Y of the top of [line]'s first row, in px. Off-screen lines answer honestly. */
     fun lineTop(line: Int): Float

@@ -509,7 +509,7 @@ class AndroidBuildSystem(
         // Kotlin: upstream modules' `kotlin-classes` (sibling of their Java output) join the compile classpath;
         // when the app itself has `.kt`, its own `compileKotlin` runs first and its output is added too.
         val upstreamKotlin = appModuleOutputs.map { it.resolveSibling("kotlin-classes") }
-        val appHasKotlin = kotlin != null && containsKotlin(sourceRoots, app)
+        val appHasKotlin = kotlin != null && (containsKotlin(sourceRoots, app) || generators.isNotEmpty()) // generated Kotlin (Room/KSP) in a Java-only app still needs compileKotlin; the task no-ops when none was generated
         val directDepKotlin = directModuleDeps(app, byId).filter { moduleHasKotlin(it) }
             .map { TaskName(":${it.name}:compileKotlin") }
         val kotlinClasspath = compileBootclasspath + libs.compileJars + appModuleOutputs + upstreamKotlin
@@ -893,7 +893,7 @@ class AndroidBuildSystem(
         // Keyed on the REAL external libraries (libs.dexJars), not the log-bridge runtime we may have appended:
         // a dep-less app shouldn't flip to the forked one-pass just because instrumentation added one tiny jar.
         val dexExtOnePass =
-            dexApi in 21..25 && libs.dexJars.isNotEmpty() && !minify && goal != BuildGoal.DEX && mergeDexer.runsOffHeap()
+            dexApi in 21..25 && libs.dexJars.isNotEmpty() && libs.dexJars.size <= MAX_ONE_PASS_LIBRARIES && !minify && goal != BuildGoal.DEX && mergeDexer.runsOffHeap()
 
         // The merged dex layers the packager assembles (renumbered into one classes*.dex set) + packageApk's deps.
         var dexDirs: List<Path>
@@ -1374,7 +1374,7 @@ class AndroidBuildSystem(
         // of compileJava, which then sees its output. The Kotlin output IS dexed (it's the lib's code) — only
         // the R classes are kept out. Emits to the `kotlin-classes` sibling so dependers' classpaths find it.
         val libKotlin = classesOut.resolveSibling("kotlin-classes")
-        val libHasKotlin = kotlin != null && containsKotlin(sourceRoots, m)
+        val libHasKotlin = kotlin != null && (containsKotlin(sourceRoots, m) || generators.isNotEmpty()) // as the app: generated Kotlin in a Java-only library
         if (libHasKotlin) {
             val compileKotlin = TaskName(":${m.name}:compileKotlin")
             val depKotlin = directModuleDeps(m, byId).filter { moduleHasKotlin(it) }.map { TaskName(":${it.name}:compileKotlin") }
@@ -1579,7 +1579,7 @@ class AndroidBuildSystem(
 
     /** True if module [m] carries Kotlin sources (and Kotlin compilation is wired). */
     private fun moduleHasKotlin(m: Module): Boolean =
-        kotlin != null && containsKotlin(contentRoots(m, null, ContentRole.SOURCE), m)
+        kotlin != null && (generators.isNotEmpty() || containsKotlin(contentRoots(m, null, ContentRole.SOURCE), m))
 
     /**
      * True when [m] **directly declares** the Hilt Android runtime, so its compiled classes need the
@@ -2037,7 +2037,13 @@ class AndroidBuildSystem(
          * cousin): at/below it, external libs are merged per-library (more `classes*.dex` files but finer
          * change isolation); above it they collapse into one group to keep the dex-file count in check.
          */
-        private fun extMergeThreshold(minSdk: Int): Int = if (minSdk < 23) 50 else 500
+        private fun extMergeThreshold(minSdk: Int): Int = if (minSdk < 23) 50 else MAX_ONE_PASS_LIBRARIES
+
+        /** Above this many external libraries a single D8 program/merge invocation crashes (the >384-library
+         *  failure): the one-pass dex and the per-bucket merge grouping both stay at or under it, and larger
+         *  sets take the bounded per-library archive + bucketed merge path, which also converts faster
+         *  because buckets bank to the shared cache as they finish. */
+        const val MAX_ONE_PASS_LIBRARIES = 384
 
         /** javac's `-source`/`-target`. A level that names no Java version builds at the default. */
         private fun levelOf(level: LanguageLevel): String = level.javaVersion.toString()

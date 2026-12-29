@@ -1,5 +1,10 @@
 package dev.ide.ui.editor
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import dev.ide.ui.theme.Ide
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.background
@@ -197,6 +202,7 @@ private fun FieldBox(
             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
             modifier = Modifier
                 .fillMaxWidth()
+                .semantics { contentDescription = placeholder }
                 .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
                 .onPreviewKeyEvent { ev ->
                     if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
@@ -216,6 +222,7 @@ private fun OptionChip(label: String, active: Boolean, onClick: () -> Unit) {
         Modifier
             .size(30.dp)
             .background(if (active) MaterialTheme.colorScheme.primaryContainer else Color.Transparent, RoundedCornerShape(Ca.radius.sm))
+            .semantics(mergeDescendants = true) { role = Role.Button; contentDescription = label; selected = active }
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {

@@ -747,6 +747,8 @@ private fun ModelPickerOverlay(
 ) {
     // Read once per opening: a pick or a star made inside it changes both.
     var favorites by remember { mutableStateOf(agent.favoriteModels()) }
+    var effort by remember { mutableStateOf(cfg.reasoningEffort) }
+    var fallbacks by remember { mutableStateOf(agent.fallbackModels()) }
     val recents = remember { agent.recentModels() }
     // On CodeFlash Free AI each model is labelled with what a step costs in points.
     val freeAi by agent.freeAi.collectAsState()
@@ -765,6 +767,10 @@ private fun ModelPickerOverlay(
         onPick = onPick,
         onToggleFavorite = { id, fav -> agent.setModelFavorite(id, fav); favorites = agent.favoriteModels() },
         onDismiss = onDismiss,
+        effort = effort,
+        onEffort = { agent.setReasoningEffort(it); effort = it },
+        fallbacks = fallbacks,
+        onToggleFallback = { id, fb -> agent.setModelFallback(id, fb); fallbacks = agent.fallbackModels() },
     )
 }
 

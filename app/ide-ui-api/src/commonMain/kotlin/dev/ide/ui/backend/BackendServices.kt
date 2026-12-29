@@ -2552,6 +2552,15 @@ interface AgentService {
     /** The current provider's most recently chosen models, newest first (recorded by [setModel]). */
     fun recentModels(): List<String> = emptyList()
 
+    /** Set the thinking-effort choice from the chat (same preference Settings edits). */
+    fun setReasoningEffort(effort: String) {}
+
+    /** Ordered fallback models for the current provider; empty = none. */
+    fun fallbackModels(): List<String> = emptyList()
+
+    /** Add/remove [model] from the fallback list (order = order added). */
+    fun setModelFallback(model: String, fallback: Boolean) {}
+
     /** Choose the active provider (a built-in id, or "gateway" for the custom OpenAI-compatible entry). */
     fun selectProvider(id: String)
 

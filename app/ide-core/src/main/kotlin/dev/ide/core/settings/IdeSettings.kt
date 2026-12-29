@@ -128,6 +128,7 @@ data class IdeSettings(
             "pt-BR" to "Português (Brasil)",
             "ru" to "Русский",
             "zh" to "简体中文",
+            "ja" to "日本語",
         ).filter { (tag, _) -> tag != "id" || java.util.Locale.forLanguageTag("id").language == "in" }
         const val ACCENT_DYNAMIC = "dynamic"
         const val ACCENT_LIME = "lime"

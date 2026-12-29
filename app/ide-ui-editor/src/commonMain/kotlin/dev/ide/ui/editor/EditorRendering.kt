@@ -195,7 +195,10 @@ private class FrameGeo(
                 }
                 val x1 = if (endCol >= 0) textLeft + l.getHorizontalPosition(endCol, usePrimaryDirection = true)
                 else textLeft + l.size.width + marker
-                if (x1 > x0) drawRect(color, Offset(x0, top), Size(x1 - x0, lineH))
+                // Mixed-direction text: a right-to-left segment's end sits LEFT of its start. Draw the
+                // span between them either way; assuming x1 > x0 dropped (or inverted) that selection.
+                val left = minOf(x0, x1); val right = maxOf(x0, x1)
+                if (right > left) drawRect(color, Offset(left, top), Size(right - left, lineH))
             } else {
                 val firstSub = l.getLineForOffset(startCol)
                 val lastSub = if (endCol >= 0) l.getLineForOffset(endCol) else (l.lineCount - 1).coerceAtLeast(0)
@@ -205,7 +208,8 @@ private class FrameGeo(
                         s == lastSub && endCol >= 0 -> l.getHorizontalPosition(endCol, usePrimaryDirection = true)
                         else -> l.getLineRight(s) + if (s == lastSub) marker else 0f
                     }
-                    if (x1 > x0) drawRect(color, Offset(x0, top + s * lineH), Size(x1 - x0, lineH))
+                    val left = minOf(x0, x1); val right = maxOf(x0, x1) // RTL segment: end left of start
+                    if (right > left) drawRect(color, Offset(left, top + s * lineH), Size(right - left, lineH))
                 }
             }
         }
@@ -312,12 +316,13 @@ internal fun DrawScope.drawEditor(
         drawRect(colors.currentLine, Offset(0f, lineTop(caretLine) + caretSubRow * lineH), Size(size.width, lineH))
     }
 
+    var paintCtx: CanvasPaintContext? = null
     clipRect(left = gutterEdge, top = 0f, right = size.width, bottom = size.height) {
         drawBackdrop(f, conflicts, decoByLine)
 
         // Plugin painters. The context closes over this frame's layout closures, so it is built only when a
         // painter is actually registered: on every other frame this is one null check.
-        val paintCtx = if (painters.isEmpty) null else CanvasPaintContext(
+        paintCtx = if (painters.isEmpty) null else CanvasPaintContext(
             path = filePath,
             visible = firstVisible..lastVisible,
             doc = doc,
@@ -327,8 +332,10 @@ internal fun DrawScope.drawEditor(
             foldModel = foldModel,
             lineTopOf = f::lineTop,
             xAt = { off -> f.xOf(doc.lineForOffset(off), off) },
+            viewportWidth = size.width,
+            viewportHeight = size.height,
         )
-        if (paintCtx != null) runPainters(painters.belowText, paintCtx)
+        paintCtx?.let { runPainters(painters.belowText, it) }
 
         drawHighlights(f, templateFields, occurrences, occurrenceWrites, findMatches, currentMatch, animatedSelection)
         drawIndentGuides(f, indentColsFor)
@@ -339,12 +346,20 @@ internal fun DrawScope.drawEditor(
 
         // Plugin painters, over the text and over every decoration the editor drew. The caret is drawn over
         // them by [drawCaret]: it is where the user is, and no plugin gets to hide it.
-        if (paintCtx != null) runPainters(painters.aboveText, paintCtx)
+        paintCtx?.let { runPainters(painters.aboveText, it) }
     }
 
     drawGutter(f, diagByLine, foldableStartLines, hoveredLine, numberLayout, foldStripWidth, season)
     drawHandles(f, handlesVisible, handleColor)
-    return drawStickyHeaders(f, stickyHeadersFor, numberLayout, foldStripWidth)
+    val stickyBottom = drawStickyHeaders(f, stickyHeadersFor, numberLayout, foldStripWidth)
+    // The overlay layer runs last and unclipped, over the sticky headers: a minimap or scrollbar strip
+    // anchors to the viewport, and the pinned headers must not cover it. It learns where they end so it
+    // can start below them when covering them is not the intent.
+    paintCtx?.let { ctx ->
+        ctx.stickyHeaderBottom = stickyBottom
+        if (painters.overlay.isNotEmpty()) runPainters(painters.overlay, ctx)
+    }
+    return stickyBottom
 }
 
 private fun DrawScope.drawBackdrop(f: FrameGeo, conflicts: List<MergeConflict>, decoByLine: Map<Int, List<DecoSeg>>) {

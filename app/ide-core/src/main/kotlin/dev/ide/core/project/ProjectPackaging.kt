@@ -134,6 +134,9 @@ object ProjectPackaging {
         )
         out.parent?.let { Files.createDirectories(it) }
         ZipOutputStream(Files.newOutputStream(out)).use { zip ->
+            // Best compression: this archive is uploaded/shared, and the default level left text-heavy
+            // plugin/project packages measurably larger for no time anyone could feel at this size.
+            zip.setLevel(java.util.zip.Deflater.BEST_COMPRESSION)
             putBytes(zip, CaprojFormat.MANIFEST_ENTRY, CaprojFormat.encode(manifest).toByteArray(Charsets.UTF_8))
             if (iconBytes != null) putBytes(zip, CaprojFormat.ICON_ENTRY, iconBytes)
             for (file in files) {
