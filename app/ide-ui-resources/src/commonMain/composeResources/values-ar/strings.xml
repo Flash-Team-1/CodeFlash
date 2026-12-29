@@ -3809,7 +3809,7 @@
     <!-- Preview Match -->
     <string name="pm_title">مباراة المعاينة</string>
     <string name="pm_subtitle">تسابق على إعادة بناء الشاشة نفسها. أول من يصل إلى ٩٥٪ يفوز.</string>
-    <string name="pm_home_body">لاعبان وشاشة مستهدفة واحدة وCompose مباشر. أول من يصل إلى تطابق ٩٥٪ يفوز.</string>
+    <string name="pm_home_body">وضع لعب جديد. تسابق مع لاعب آخر لإعادة بناء شاشة في Compose مباشرة.</string>
     <string name="pm_play">العب</string>
     <string name="pm_rating">التقييم %1$d</string>
     <string name="pm_record">%1$d فوز · %2$d خسارة · %3$d تعادل</string>
@@ -3827,7 +3827,7 @@
     <string name="pm_play_ranked">العب مباراة مصنفة</string>
     <string name="pm_play_ranked_body">تتم المطابقة حسب التقييم. إذا لم يكن أحد في الانتظار، ستنافسك جولة مسجلة للاعب حقيقي.</string>
     <string name="pm_play_friend">العب مع صديق</string>
-    <string name="pm_play_friend_body">الجولات الودية لا تؤثر في تقييمك. ترتفع الصعوبة في كل جولة.</string>
+    <string name="pm_play_friend_body">جولة ودية. لا تؤثر في تقييمك. ترتفع الصعوبة في كل جولة.</string>
     <string name="pm_create_code">إنشاء رمز</string>
     <string name="pm_join">انضمام</string>
     <string name="pm_code_hint">رمز من ٦ أحرف</string>
@@ -3872,6 +3872,28 @@
     <string name="pm_solo_done_body">وصلت إلى تطابق ٩٥٪ في %1$s.</string>
     <string name="pm_try_another">هدف آخر</string>
     <string name="pm_best">الأفضل %1$d٪</string>
+    <string name="pm_hero_title">ابنِها. طابِقها. اسبقهم إليها.</string>
+    <string name="pm_vs">VS</string>
+    <string name="pm_pct">%1$d٪</string>
+    <string name="pm_rating_label">التقييم</string>
+    <string name="pm_to_next_rank">يتبقى %1$d للوصول إلى %2$s</string>
+    <string name="pm_top_rank">أعلى رتبة</string>
+    <string name="pm_played">%1$d مباراة</string>
+    <string name="pm_won_count">%1$d فوز</string>
+    <string name="pm_win_rate">فوز %1$d٪</string>
+    <string name="pm_how_round">كيف تسير الجولة</string>
+    <string name="pm_step_study">ادرس</string>
+    <string name="pm_step_study_body">خمس ثوانٍ مع الهدف.</string>
+    <string name="pm_step_build">ابنِ</string>
+    <string name="pm_step_build_body">تتحدّث معاينتك أثناء الكتابة.</string>
+    <string name="pm_step_match">طابِق</string>
+    <string name="pm_step_match_body">أول من يصل إلى ٩٥٪ يفوز بالجولة.</string>
+    <string name="pm_find_match">ابحث عن مباراة</string>
+    <string name="pm_invite_code">ادعُ برمز</string>
+    <string name="pm_enter_friend_code">أو أدخل رمز صديق</string>
+    <string name="pm_not_now">ليس الآن</string>
+    <string name="pm_new_badge">جديد</string>
+    <string name="pm_waiting_seconds">الانتظار منذ %1$d ث</string>
     <string name="pm_target_profile_card">بطاقة ملف شخصي</string>
     <string name="pm_target_weather_now">الطقس الآن</string>
     <string name="pm_target_music_mini">مشغل موسيقى مصغر</string>

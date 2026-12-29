@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -28,6 +29,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -51,7 +53,6 @@ import dev.ide.ui.generated.resources.recent_locations_empty
 import dev.ide.ui.generated.resources.recent_locations_line
 import dev.ide.ui.generated.resources.recent_locations_title
 import dev.ide.ui.icons.CaIcons
-import dev.ide.ui.theme.Ca
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -216,34 +217,43 @@ internal fun HierarchyPanel(state: IdeUiState, onNavigated: () -> Unit = {}, mod
             ModeChip(stringResource(Res.string.hierarchy_type), mode == HierarchyMode.TYPE) { mode = HierarchyMode.TYPE }
             Spacer(Modifier.weight(1f))
             Box(
-                Modifier.size(32.dp).clickable { refresh++ },
+                Modifier.size(36.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .clickable { refresh++ },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     CaIcons.refresh,
                     stringResource(Res.string.hierarchy_refresh),
-                    Modifier.size(16.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    Modifier.size(17.dp),
+                    tint = MaterialTheme.colorScheme.primary,
                 )
             }
         }
         val currentRoot = root
         if (currentRoot == null) {
-            Text(
-                stringResource(Res.string.hierarchy_empty),
-                color = MaterialTheme.colorScheme.outline,
-                style = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier.padding(16.dp),
-            )
+            Box(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .padding(horizontal = 20.dp, vertical = 22.dp),
+            ) {
+                Text(
+                    stringResource(Res.string.hierarchy_empty),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+            }
             return@Column
         }
         if (mode == HierarchyMode.CALL) {
             Text(
                 stringResource(Res.string.hierarchy_callers),
-                color = MaterialTheme.colorScheme.outline,
-                style = MaterialTheme.typography.bodySmall,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(start = 16.dp, top = 4.dp, bottom = 2.dp),
+                color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 4.dp),
             )
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
@@ -254,10 +264,10 @@ internal fun HierarchyPanel(state: IdeUiState, onNavigated: () -> Unit = {}, mod
                             if (row.title == "super") Res.string.hierarchy_supertypes
                             else Res.string.hierarchy_subtypes
                         ),
-                        color = MaterialTheme.colorScheme.outline,
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(start = (16 + row.depth * 16).dp, top = 8.dp, bottom = 2.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(start = (16 + row.depth * 16).dp, top = 12.dp, bottom = 4.dp),
                     )
                     is HierarchyRow.Empty -> Text(
                         stringResource(Res.string.hierarchy_none),
@@ -267,11 +277,17 @@ internal fun HierarchyPanel(state: IdeUiState, onNavigated: () -> Unit = {}, mod
                     )
                     is HierarchyRow.Node -> Row(
                         Modifier.fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(
+                                if (row.depth == 0) MaterialTheme.colorScheme.surfaceContainerHigh
+                                else androidx.compose.ui.graphics.Color.Transparent,
+                            )
                             .clickable {
                                 state.openAt(row.node.path, row.node.offset)
                                 onNavigated()
                             }
-                            .padding(start = (8 + row.depth * 16).dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+                            .padding(start = (4 + row.depth * 16).dp, end = 12.dp, top = 9.dp, bottom = 9.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
@@ -282,8 +298,8 @@ internal fun HierarchyPanel(state: IdeUiState, onNavigated: () -> Unit = {}, mod
                             Icon(
                                 if (row.expanded) CaIcons.chevronDown else CaIcons.chevronRight,
                                 null,
-                                Modifier.size(14.dp),
-                                tint = MaterialTheme.colorScheme.outline,
+                                Modifier.size(15.dp),
+                                tint = MaterialTheme.colorScheme.primary,
                             )
                         }
                         Box(Modifier.weight(1f)) {
@@ -292,7 +308,7 @@ internal fun HierarchyPanel(state: IdeUiState, onNavigated: () -> Unit = {}, mod
                                     row.node.label.bidiIsolated(),
                                     color = MaterialTheme.colorScheme.onSurface,
                                     style = MaterialTheme.typography.bodyLarge,
-                                    fontWeight = if (row.depth == 0) FontWeight.SemiBold else FontWeight.Normal,
+                                    fontWeight = if (row.depth == 0) FontWeight.Bold else FontWeight.Medium,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -314,22 +330,24 @@ internal fun HierarchyPanel(state: IdeUiState, onNavigated: () -> Unit = {}, mod
 
 @Composable
 private fun ModeChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    // The home screen's pill chip: teal-tinted container with bold teal-family text when
+    // selected, quiet slate when not — a full pill, not a squared control.
     Box(
         Modifier
+            .clip(CircleShape)
             .background(
                 if (selected) MaterialTheme.colorScheme.primaryContainer
                 else MaterialTheme.colorScheme.surfaceContainerHigh,
-                RoundedCornerShape(Ca.radius.control),
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 7.dp),
+            .padding(horizontal = 16.dp, vertical = 9.dp),
     ) {
         Text(
             label,
             color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
             else MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.Medium,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
         )
     }
 }
@@ -362,12 +380,18 @@ internal fun RecentLocationsPanel(state: IdeUiState, onNavigated: () -> Unit = {
             )
         }
         if (places.isEmpty()) {
-            Text(
-                stringResource(Res.string.recent_locations_empty),
-                color = MaterialTheme.colorScheme.outline,
-                style = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier.padding(16.dp),
-            )
+            Box(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .padding(horizontal = 20.dp, vertical = 22.dp),
+            ) {
+                Text(
+                    stringResource(Res.string.recent_locations_empty),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+            }
             return@Column
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
@@ -379,12 +403,20 @@ internal fun RecentLocationsPanel(state: IdeUiState, onNavigated: () -> Unit = {
                     ?.let { it.substring(it.lineStart(place.line), it.lineEnd(place.line)).trim() }
                 Row(
                     Modifier.fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                        .clip(RoundedCornerShape(16.dp))
                         .clickable { state.openPlace(place); onNavigated() }
-                        .padding(horizontal = 16.dp, vertical = 7.dp),
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Icon(CaIcons.clock, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
+                    Box(
+                        Modifier.size(38.dp)
+                            .background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(13.dp)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(CaIcons.clock, null, Modifier.size(19.dp), tint = MaterialTheme.colorScheme.primary)
+                    }
                     Column(Modifier.weight(1f)) {
                         LtrContent {
                             Text(
@@ -400,7 +432,7 @@ internal fun RecentLocationsPanel(state: IdeUiState, onNavigated: () -> Unit = {
                             LtrContent {
                                 Text(
                                     snippet.bidiIsolated(),
-                                    color = MaterialTheme.colorScheme.outline,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     style = MaterialTheme.typography.bodySmall,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,

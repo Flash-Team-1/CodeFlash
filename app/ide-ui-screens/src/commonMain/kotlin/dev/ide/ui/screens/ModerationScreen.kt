@@ -2414,34 +2414,45 @@ private fun TeamFlagSection(backend: IdeBackend, enabled: Boolean, decide: (susp
 
     LazyColumn(
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item(key = "flag") {
+            // The home screens' card: dark slate at the large 26 dp radius, bold title over
+            // muted supporting text, tonal pill chips, a full-width teal pill to save.
             Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = c.surfaceContainerLow,
+                shape = RoundedCornerShape(26.dp),
+                color = c.surfaceContainer,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
                         stringResource(Res.string.team_flag_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = c.onSurface,
                     )
                     Text(
                         stringResource(Res.string.team_flag_note),
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = c.onSurfaceVariant,
                     )
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         PillChip(
                             label = stringResource(Res.string.team_flag_enabled),
                             selected = on,
                             onClick = { on = !on },
                         )
                     }
-                    Text(stringResource(Res.string.team_flag_audience), style = MaterialTheme.typography.bodyMedium)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        stringResource(Res.string.team_flag_audience),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = c.onSurface,
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         listOf(
                             "beta" to Res.string.team_flag_audience_beta,
                             "all" to Res.string.team_flag_audience_all,
@@ -2460,6 +2471,7 @@ private fun TeamFlagSection(backend: IdeBackend, enabled: Boolean, decide: (susp
                             value = usernames,
                             onValueChange = { usernames = it },
                             label = { Text(stringResource(Res.string.team_flag_usernames)) },
+                            shape = RoundedCornerShape(16.dp),
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
@@ -2468,9 +2480,13 @@ private fun TeamFlagSection(backend: IdeBackend, enabled: Boolean, decide: (susp
                         onValueChange = { rollout = it.filter { ch -> ch.isDigit() }.take(3) },
                         label = { Text(stringResource(Res.string.team_flag_rollout)) },
                         singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth(),
                     )
                     Button(
                         enabled = enabled && rollout.toIntOrNull()?.let { it in 0..100 } == true,
+                        shape = RoundedCornerShape(999.dp),
+                        modifier = Modifier.fillMaxWidth().height(52.dp),
                         onClick = {
                             val names = usernames.split(",").map { it.trim() }.filter { it.isNotEmpty() }
                             val percent = rollout.toIntOrNull() ?: 100
@@ -2480,37 +2496,72 @@ private fun TeamFlagSection(backend: IdeBackend, enabled: Boolean, decide: (susp
                                 error
                             }
                         },
-                    ) { Text(stringResource(Res.string.team_flag_save)) }
-                    stats?.let { s ->
-                        Text(stringResource(Res.string.team_stats), style = MaterialTheme.typography.titleSmall)
+                    ) {
                         Text(
-                            stringResource(
-                                Res.string.team_stats_line,
-                                s.members, s.projects, s.files, s.ops, s.openComments,
-                            ),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = c.onSurfaceVariant,
+                            stringResource(Res.string.team_flag_save),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
                         )
+                    }
+                    stats?.let { s ->
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = c.surfaceContainerHigh,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(
+                                Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text(
+                                    stringResource(Res.string.team_stats),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = c.onSurface,
+                                )
+                                Text(
+                                    stringResource(
+                                        Res.string.team_stats_line,
+                                        s.members, s.projects, s.files, s.ops, s.openComments,
+                                    ),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = c.onSurfaceVariant,
+                                )
+                            }
+                        }
                     }
                 }
             }
         }
         item(key = "audit-title") {
-            Text(
-                stringResource(Res.string.team_flag_audit),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    stringResource(Res.string.team_flag_audit),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = c.onSurface,
+                )
+                if (audit.isNotEmpty()) {
+                    Chip(
+                        audit.size.toString(),
+                        fill = c.secondaryContainer,
+                        textColor = c.onSecondaryContainer,
+                    )
+                }
+            }
         }
         items(audit, key = { it.id }) { entry ->
             Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = c.surfaceContainerLow,
+                shape = RoundedCornerShape(24.dp),
+                color = c.surfaceContainer,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Column(Modifier.padding(16.dp)) {
-                    Text(entry.createdAt, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
-                    Text(entry.summary, style = MaterialTheme.typography.bodySmall)
+                Column(
+                    Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Text(entry.createdAt, style = MaterialTheme.typography.labelMedium, color = c.primary)
+                    Text(entry.summary, style = MaterialTheme.typography.bodyMedium, color = c.onSurface)
                 }
             }
         }

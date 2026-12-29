@@ -79,6 +79,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.ide.ui.backend.AdPlacement
 import dev.ide.ui.backend.ProjectInfo
 import androidx.compose.ui.graphics.ImageBitmap
@@ -1207,28 +1208,33 @@ private fun CommunityCard(onClick: () -> Unit, modifier: Modifier = Modifier) {
     val c = MaterialTheme.colorScheme
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(28.dp),
         color = c.surfaceContainerLow,
         contentColor = c.onSurface,
         border = androidx.compose.foundation.BorderStroke(1.dp, DiscordBlurple.copy(alpha = 0.35f)),
         modifier = modifier.fillMaxWidth(),
     ) {
         Row(
-            Modifier.padding(14.dp),
+            Modifier.padding(18.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Box(
-                Modifier.size(44.dp).background(DiscordBlurple, RoundedCornerShape(14.dp)),
+                Modifier.size(56.dp).background(DiscordBlurple, RoundedCornerShape(16.dp)),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(CaIcons.discord, contentDescription = null, modifier = Modifier.size(24.dp), tint = Color.White)
+                Icon(CaIcons.discord, contentDescription = null, modifier = Modifier.size(30.dp), tint = Color.White)
             }
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(Res.string.join_the_community), style = MaterialTheme.typography.titleMedium, color = c.onSurface)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    stringResource(Res.string.join_the_community),
+                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 19.sp),
+                    fontWeight = FontWeight.Bold,
+                    color = c.onSurface,
+                )
                 Text(
                     stringResource(Res.string.join_the_community_content),
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyLarge,
                     color = c.onSurfaceVariant,
                 )
             }
@@ -1243,28 +1249,33 @@ private fun GetPluginsCard(onClick: () -> Unit, modifier: Modifier = Modifier) {
     val c = MaterialTheme.colorScheme
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(28.dp),
         color = c.surfaceContainerLow,
         contentColor = c.onSurface,
         border = androidx.compose.foundation.BorderStroke(1.dp, c.primary.copy(alpha = 0.35f)),
         modifier = modifier.fillMaxWidth(),
     ) {
         Row(
-            Modifier.padding(14.dp),
+            Modifier.padding(18.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Box(
-                Modifier.size(44.dp).background(c.primary, RoundedCornerShape(14.dp)),
+                Modifier.size(56.dp).background(c.primary, RoundedCornerShape(16.dp)),
                 contentAlignment = Alignment.Center,
             ) {
-                Symbol(CaSymbols.extension, contentDescription = null, size = 24.dp, tint = c.onPrimary, filled = true)
+                Symbol(CaSymbols.extension, contentDescription = null, size = 30.dp, tint = c.onPrimary, filled = true)
             }
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(Res.string.home_get_plugins), style = MaterialTheme.typography.titleMedium, color = c.onSurface)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    stringResource(Res.string.home_get_plugins),
+                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 19.sp),
+                    fontWeight = FontWeight.Bold,
+                    color = c.onSurface,
+                )
                 Text(
                     stringResource(Res.string.home_get_plugins_content),
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyLarge,
                     color = c.onSurfaceVariant,
                 )
             }

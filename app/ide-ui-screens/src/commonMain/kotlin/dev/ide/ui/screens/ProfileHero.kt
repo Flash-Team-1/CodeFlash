@@ -195,7 +195,7 @@ private fun FactChip(glyph: Char, text: String) {
  *
  * Ringed in the page background so it reads as sitting on top of the banner rather than cut into it.
  * A verified publisher's ring is the current theme's primary colour instead, so it follows the
- * theme (light/dark included) live. The ring is the surface border inside the same fixed [size],
+ * theme (light/dark included) live. The ring is drawn inside the same fixed [size],
  * so verified and unverified avatars occupy identical layout and the photo is never cropped by it.
  */
 @Composable
@@ -212,13 +212,18 @@ internal fun ProfileAvatar(
         value = avatarUrl?.let { runCatching { backend.store.avatarFile(it) }.getOrNull() }
     }
     val ring = if (verified) (size * 0.045f).coerceIn(2.dp, 4.dp) else 4.dp
+    val path = file
     Surface(
         shape = CircleShape,
-        color = c.primary,
-        border = BorderStroke(ring, if (verified) c.primary else c.background),
+        // With a photo, the surface itself is the ring: the photo is inset by [ring] and the
+        // ring colour shows around it exactly once. (Border + inset used to draw it twice —
+        // a chunky double ring, worst on the 32 dp review avatars.) Verified keeps the theme's
+        // primary; unverified keeps the page background. Initials keep the filled primary disc.
+        color = if (path != null) (if (verified) c.primary else c.background) else c.primary,
+        // Initials have no inset photo to reveal the ring, so the border draws it there.
+        border = if (path == null) BorderStroke(ring, if (verified) c.primary else c.background) else null,
         modifier = modifier.size(size),
     ) {
-        val path = file
         if (path != null) {
             ShotImage(backend, path, ContentScale.Crop, Modifier.fillMaxSize().padding(ring).clip(CircleShape))
         } else {

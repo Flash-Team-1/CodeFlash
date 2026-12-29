@@ -3311,7 +3311,7 @@
     <!-- Preview Match -->
     <string name="pm_title">プレビューマッチ</string>
     <string name="pm_subtitle">同じ画面の再現を競います。95%に最初に到達した人の勝ちです。</string>
-    <string name="pm_home_body">2人のプレイヤー、1つの目標画面、ライブCompose。95%マッチに最初に到達した人の勝ちです。</string>
+    <string name="pm_home_body">新しいゲームモード。Composeで画面を再現する速さを競います。</string>
     <string name="pm_play">プレイ</string>
     <string name="pm_rating">レーティング %1$d</string>
     <string name="pm_record">%1$d勝 · %2$d敗 · %3$d分</string>
@@ -3329,7 +3329,7 @@
     <string name="pm_play_ranked">ランク戦をプレイ</string>
     <string name="pm_play_ranked_body">レーティングでマッチングします。待機中の相手がいない場合は、実際のプレイヤーの記録ランと競います。</string>
     <string name="pm_play_friend">友達と対戦</string>
-    <string name="pm_play_friend_body">フレンド戦ではレーティングは動きません。ラウンドごとに難易度が上がります。</string>
+    <string name="pm_play_friend_body">友達との対戦。レーティングには影響しません。ラウンドごとに難易度が上がります。</string>
     <string name="pm_create_code">コードを作成</string>
     <string name="pm_join">参加</string>
     <string name="pm_code_hint">6文字のコード</string>
@@ -3374,6 +3374,28 @@
     <string name="pm_solo_done_body">%1$sで95%マッチに到達しました。</string>
     <string name="pm_try_another">別の目標</string>
     <string name="pm_best">ベスト %1$d%%</string>
+    <string name="pm_hero_title">作って、合わせて、先に仕上げよう。</string>
+    <string name="pm_vs">VS</string>
+    <string name="pm_pct">%1$d%%</string>
+    <string name="pm_rating_label">レーティング</string>
+    <string name="pm_to_next_rank">あと%1$dで%2$s</string>
+    <string name="pm_top_rank">最高ランク</string>
+    <string name="pm_played">%1$d戦</string>
+    <string name="pm_won_count">%1$d勝</string>
+    <string name="pm_win_rate">勝率%1$d%%</string>
+    <string name="pm_how_round">ラウンドの流れ</string>
+    <string name="pm_step_study">見る</string>
+    <string name="pm_step_study_body">ターゲットを5秒間確認。</string>
+    <string name="pm_step_build">作る</string>
+    <string name="pm_step_build_body">入力するたびプレビューが更新されます。</string>
+    <string name="pm_step_match">合わせる</string>
+    <string name="pm_step_match_body">95%に先に到達した方が勝ち。</string>
+    <string name="pm_find_match">対戦相手を探す</string>
+    <string name="pm_invite_code">コードで招待</string>
+    <string name="pm_enter_friend_code">または友達のコードを入力</string>
+    <string name="pm_not_now">後で</string>
+    <string name="pm_new_badge">NEW</string>
+    <string name="pm_waiting_seconds">%1$d秒待機中</string>
     <string name="pm_target_profile_card">プロフィールカード</string>
     <string name="pm_target_weather_now">現在の天気</string>
     <string name="pm_target_music_mini">音楽ミニプレイヤー</string>

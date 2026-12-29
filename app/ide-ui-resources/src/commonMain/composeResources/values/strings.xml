@@ -3613,7 +3613,7 @@ We never collect your code, file or project names, what you type, or anything th
     <!-- Preview Match -->
     <string name="pm_title">Preview Match</string>
     <string name="pm_subtitle">Race to rebuild the same screen. First to 95% wins.</string>
-    <string name="pm_home_body">Two players, one target screen, live Compose. First to a 95% match wins.</string>
+    <string name="pm_home_body">A new game mode. Race another player to recreate a screen in Compose, live.</string>
     <string name="pm_play">Play</string>
     <string name="pm_rating">Rating %1$d</string>
     <string name="pm_record">%1$d wins · %2$d losses · %3$d draws</string>
@@ -3631,7 +3631,7 @@ We never collect your code, file or project names, what you type, or anything th
     <string name="pm_play_ranked">Play ranked</string>
     <string name="pm_play_ranked_body">Matched by rating. If nobody is queueing, a recorded real-player run races you instead.</string>
     <string name="pm_play_friend">Play a friend</string>
-    <string name="pm_play_friend_body">Friendly rounds do not move your rating. Difficulty steps up each round.</string>
+    <string name="pm_play_friend_body">A friendly round. It does not move your rating. Difficulty steps up each round.</string>
     <string name="pm_create_code">Create a code</string>
     <string name="pm_join">Join</string>
     <string name="pm_code_hint">6-character code</string>
@@ -3676,6 +3676,28 @@ We never collect your code, file or project names, what you type, or anything th
     <string name="pm_solo_done_body">You reached a 95% match in %1$s.</string>
     <string name="pm_try_another">Another target</string>
     <string name="pm_best">Best %1$d%%</string>
+    <string name="pm_hero_title">Build it. Match it. Beat them to it.</string>
+    <string name="pm_vs">VS</string>
+    <string name="pm_pct">%1$d%%</string>
+    <string name="pm_rating_label">Rating</string>
+    <string name="pm_to_next_rank">%1$d to %2$s</string>
+    <string name="pm_top_rank">Top rank</string>
+    <string name="pm_played">%1$d played</string>
+    <string name="pm_won_count">%1$d won</string>
+    <string name="pm_win_rate">%1$d%% wins</string>
+    <string name="pm_how_round">How a round goes</string>
+    <string name="pm_step_study">Study</string>
+    <string name="pm_step_study_body">Five seconds with the target.</string>
+    <string name="pm_step_build">Build</string>
+    <string name="pm_step_build_body">Your preview updates as you type.</string>
+    <string name="pm_step_match">Match</string>
+    <string name="pm_step_match_body">First to 95% takes the round.</string>
+    <string name="pm_find_match">Find a match</string>
+    <string name="pm_invite_code">Invite with a code</string>
+    <string name="pm_enter_friend_code">or enter a friend’s code</string>
+    <string name="pm_not_now">Not now</string>
+    <string name="pm_new_badge">NEW</string>
+    <string name="pm_waiting_seconds">Waiting %1$d s</string>
     <string name="pm_target_profile_card">Profile card</string>
     <string name="pm_target_weather_now">Weather now</string>
     <string name="pm_target_music_mini">Music mini player</string>

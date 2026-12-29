@@ -1066,9 +1066,22 @@ private fun ProjectPickerRoute(
         } else null
     // The server's announcements (at most two), under the seasonal card and the Claude card.
     val served = rememberHomeAnnouncements(app, fileActions)
-    val previewMatchCard: (@Composable (Modifier) -> Unit) = { cardModifier ->
-        PreviewMatchEntryCard(onOpen = app::openPreviewMatch, modifier = cardModifier)
+    // Preview Match's NEW card, until its "Not now" is tapped; the Daily tab
+    // keeps the permanent door either way.
+    var previewMatchDismissed by remember(backend) {
+        mutableStateOf(!backend.settings.preference(PREVIEW_MATCH_CARD_KEY).isNullOrEmpty())
     }
+    val previewMatchCard: (@Composable (Modifier) -> Unit)? =
+        if (previewMatchDismissed) null else { cardModifier ->
+            PreviewMatchEntryCard(
+                onOpen = app::openPreviewMatch,
+                modifier = cardModifier,
+                onDismiss = {
+                    backend.settings.setPreference(PREVIEW_MATCH_CARD_KEY, "1")
+                    previewMatchDismissed = true
+                },
+            )
+        }
     val cardSlots = listOfNotNull(seasonal, announcement, served, previewMatchCard)
     ProjectsHomeScreen(
         updates = updates,
@@ -1439,6 +1452,9 @@ private fun LearnRoute(app: CodeAssistAppState, fileActions: FileActions) {
 
 /** Set once Home's "Use with Claude" announcement has been dismissed or followed, so it never shows again. */
 private const val CLAUDE_ANNOUNCED_KEY = "announce.useWithClaude"
+
+/** Set once Home's Preview Match NEW card is dismissed with "Not now", so it never shows again. */
+private const val PREVIEW_MATCH_CARD_KEY = "announce.previewMatch"
 
 
 /** Pick a team to share [project] into, from the project page. */

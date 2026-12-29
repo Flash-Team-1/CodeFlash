@@ -2,6 +2,7 @@ package dev.ide.ui.editor
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.collectAsState
@@ -38,6 +39,11 @@ internal fun BreakpointsGutterLayer(
     val pausedLine = paused?.takeIf { it.path == path }?.line?.minus(1)
     if (lines.isEmpty() && pausedLine == null) return
     val dotColor = Color(0xFFE5484D)
+    // Paused line in the theme's primary (teal in the original palette), matching the Debug
+    // tab's status chip; the breakpoint dot keeps its universal red, ringed in the page
+    // background so it stays crisp on the navy gutter.
+    val pausedColor = MaterialTheme.colorScheme.primary
+    val ringColor = MaterialTheme.colorScheme.background
     Canvas(Modifier.fillMaxSize()) {
         val doc = session.doc
         val shift = gutterShift()
@@ -47,8 +53,8 @@ internal fun BreakpointsGutterLayer(
         if (pausedLine != null && pausedLine in 0 until doc.lineCount && !session.foldModel.isHidden(pausedLine)) {
             val top = topOf(pausedLine)
             if (top + metrics.lineHeight >= 0f && top <= size.height) {
-                drawRect(dotColor.copy(alpha = 0.16f), Offset(0f, top), Size(size.width, metrics.lineHeight))
-                drawRect(dotColor, Offset(0f, top), Size(3.dp.toPx(), metrics.lineHeight))
+                drawRect(pausedColor.copy(alpha = 0.14f), Offset(0f, top), Size(size.width, metrics.lineHeight))
+                drawRect(pausedColor, Offset(0f, top), Size(3.dp.toPx(), metrics.lineHeight))
             }
         }
         clipRect(right = gutterWidthPx - shift) {
@@ -57,11 +63,9 @@ internal fun BreakpointsGutterLayer(
                 if (line !in 0 until doc.lineCount || session.foldModel.isHidden(line)) continue
                 val top = topOf(line)
                 if (top + metrics.lineHeight < 0f || top > size.height) continue
-                drawCircle(
-                    dotColor,
-                    radius = r,
-                    center = Offset(9.dp.toPx() - shift, top + metrics.lineHeight / 2f),
-                )
+                val center = Offset(9.dp.toPx() - shift, top + metrics.lineHeight / 2f)
+                drawCircle(ringColor, radius = r + 1.5.dp.toPx(), center = center)
+                drawCircle(dotColor, radius = r, center = center)
             }
         }
     }

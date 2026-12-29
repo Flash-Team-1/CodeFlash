@@ -64,7 +64,7 @@ import dev.ide.ui.generated.resources.nav_super
 import dev.ide.ui.generated.resources.nav_type_declaration
 import dev.ide.ui.generated.resources.nav_usages
 import dev.ide.ui.icons.CaIcons
-import dev.ide.ui.theme.Ca
+import androidx.compose.ui.draw.clip
 import org.jetbrains.compose.resources.stringResource
 import dev.ide.ui.theme.eyebrow
 
@@ -102,10 +102,14 @@ fun NavMenu(
     /** Preview the definition's source without navigating (offered when a declaration resolves). */
     onQuickDefinition: () -> Unit = {},
 ) {
+    // The app's sheet/card silhouette (home cards, Preview Match): slate at the large
+    // 24 dp radius with a hairline edge, not a squared 14 dp popup.
     Column(
         Modifier.width(width)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(Ca.radius.md))
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(Ca.radius.md)),
+            .clip(RoundedCornerShape(24.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(24.dp))
+            .padding(vertical = 8.dp),
     ) {
         when (state) {
             is NavMenuState.Menu -> {
@@ -156,8 +160,8 @@ fun NavMenu(
 @Composable
 private fun SectionHeader(text: String) {
     Text(
-        text.uppercase(), color = MaterialTheme.colorScheme.outline, style = MaterialTheme.typography.eyebrow, fontWeight = FontWeight.SemiBold,
-        modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 2.dp),
+        text.uppercase(), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.eyebrow, fontWeight = FontWeight.Bold,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 4.dp),
     )
 }
 
@@ -186,13 +190,25 @@ private fun MenuRow(
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
     Row(
-        Modifier.fillMaxWidth().height(40.dp)
+        Modifier.fillMaxWidth().height(46.dp)
+            .padding(horizontal = 6.dp)
+            .clip(RoundedCornerShape(14.dp))
             .background(if (pressed && enabled) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
             .clickable(interaction, indication = null, enabled = enabled, onClick = onClick)
-            .padding(start = 12.dp + (indent * 16).dp, end = 12.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+            .padding(start = 8.dp + (indent * 16).dp, end = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp),
     ) {
-        Icon(icon, null, Modifier.size(16.dp), tint = fg)
+        // Icon in a teal-tinted tile, like the More sheet's rows.
+        Box(
+            Modifier.size(32.dp).background(
+                if (pressed && enabled) MaterialTheme.colorScheme.surfaceContainerHigh
+                else MaterialTheme.colorScheme.primaryContainer,
+                RoundedCornerShape(11.dp),
+            ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, null, Modifier.size(17.dp), tint = if (enabled) MaterialTheme.colorScheme.primary else fg)
+        }
         Text(
             label,
             color = if (enabled) MaterialTheme.colorScheme.onSurface
