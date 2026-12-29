@@ -688,6 +688,7 @@ internal class SettingsBackend(private val ctx: BackendContext) : SettingsServic
         softKeyboardSuggestions = softKeyboardSuggestions,
         symbolBar = symbolBar,
         formatOnSave = formatOnSave,
+        completionEnterAccepts = completionEnterAccepts,
     )
 
     private fun Severity.toUiSeverity(): UiSeverity = when (this) {

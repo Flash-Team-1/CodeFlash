@@ -161,8 +161,13 @@ private fun PaneSplit(
     BoxWithConstraints(modifier) {
         val extentPx = with(density) { (if (split.axis == SplitAxis.Row) maxWidth else maxHeight).toPx() }
         val latestSplit by rememberUpdatedState(split)
+        // Physical deltas, mirrored Row: under RTL the first pane sits on the right, so its share
+        // moves against a rightward drag unless the delta is signed by the layout direction.
+        val dirSign = if (split.axis == SplitAxis.Row &&
+            androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+        ) -1f else 1f
         val onDrag: (Float) -> Unit = { delta ->
-            if (extentPx > 0f) panes.setDividerFraction(latestSplit, panes.dividerFraction(latestSplit) + delta / extentPx)
+            if (extentPx > 0f) panes.setDividerFraction(latestSplit, panes.dividerFraction(latestSplit) + dirSign * delta / extentPx)
         }
         if (split.axis == SplitAxis.Row) {
             Row(Modifier.fillMaxSize()) {

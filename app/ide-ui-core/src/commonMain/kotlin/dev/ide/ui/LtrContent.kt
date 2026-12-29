@@ -20,6 +20,15 @@ fun LtrContent(content: @Composable () -> Unit) {
 }
 
 /**
+ * This string wrapped in a bidi isolate (FSI…PDI), for a machine name — a path, a project or file name,
+ * `C/C++` — shown inside a sentence of the UI's language. Without it the name's trailing punctuation
+ * (`.kt`, `++`, a final `/`) is neutral, so under an RTL paragraph it jumps to the name's other end and
+ * the name reads backwards around it. The isolate gives the name its own direction, decided by its first
+ * strong character, and the punctuation stays where it belongs.
+ */
+fun String.bidiIsolated(): String = "\u2068$this\u2069"
+
+/**
  * The quarter turn that takes a disclosure caret from collapsed to expanded, in degrees.
  *
  * The caret is drawn pointing along the reading direction and auto-mirrors, so under RTL it starts out

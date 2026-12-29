@@ -6058,6 +6058,7 @@ internal fun w341(o: RemoteOut, v: dev.ide.ui.backend.UiSettings) {
     o.bool(v.softKeyboardSuggestions)
     o.bool(v.symbolBar)
     o.bool(v.formatOnSave)
+    o.bool(v.completionEnterAccepts)
 }
 internal fun r341(i: RemoteIn): dev.ide.ui.backend.UiSettings = dev.ide.ui.backend.UiSettings(
     themeMode = i.str(),
@@ -6093,6 +6094,7 @@ internal fun r341(i: RemoteIn): dev.ide.ui.backend.UiSettings = dev.ide.ui.backe
     softKeyboardSuggestions = i.bool(),
     symbolBar = i.bool(),
     formatOnSave = i.bool(),
+    completionEnterAccepts = i.bool(),
 )
 
 internal fun w342(o: RemoteOut, v: dev.ide.ui.backend.UiSettingsPage) {

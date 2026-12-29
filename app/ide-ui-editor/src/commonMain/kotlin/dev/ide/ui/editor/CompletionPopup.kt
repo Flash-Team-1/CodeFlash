@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.sp
 import dev.ide.ui.backend.UiCompletionItem
 import dev.ide.ui.components.KindBadge
 import dev.ide.ui.generated.resources.Res
+import dev.ide.ui.generated.resources.close
 import dev.ide.ui.generated.resources.completion_back_to_suggestions
 import dev.ide.ui.generated.resources.completion_no_suggestions
 import dev.ide.ui.generated.resources.completion_show_documentation
@@ -75,6 +76,8 @@ fun CompletionList(
     // Wide screens put the doc panel beside the list; narrow screens (no room) flip the popup to docs on demand.
     docsBeside: Boolean = true,
     listState: LazyListState = rememberLazyListState(),
+    /** Dismisses the list (the touch ✕); null shows no close button (a host with its own dismissal). */
+    onClose: (() -> Unit)? = null,
 ) {
     LaunchedEffect(selectedIndex) {
         if (selectedIndex in items.indices) listState.animateScrollToItem(selectedIndex)
@@ -97,7 +100,7 @@ fun CompletionList(
     if (docsBeside) {
         // Wide: the list with a doc panel to its right (IntelliJ-style).
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Top) {
-            CompletionListPanel(items, selectedIndex, prefix, width, maxListHeight, listState, onPick, onHover, infoFor = null)
+            CompletionListPanel(items, selectedIndex, prefix, width, maxListHeight, listState, onPick, onHover, infoFor = null, onClose = onClose)
             if (doc != null) DocPanel(selected, doc, maxListHeight, Modifier.width(320.dp))
         }
     } else {
@@ -109,13 +112,14 @@ fun CompletionList(
         val shown = docsFor
         val shownDoc = shown?.documentation?.takeIf { it.isNotBlank() }
         if (shown != null && shownDoc != null) {
-            DocPanel(shown, shownDoc, maxListHeight, Modifier.width(width), onBack = { docsFor = null })
+            DocPanel(shown, shownDoc, maxListHeight, Modifier.width(width), onBack = { docsFor = null }, onClose = onClose)
         } else {
             CompletionListPanel(
                 items, selectedIndex, prefix, width, maxListHeight, listState, onPick, onHover,
                 infoFor = { index, item ->
                     if (item.documentation.isNullOrBlank()) null else ({ onHover(index); docsFor = item })
                 },
+                onClose = onClose,
             )
         }
     }
@@ -134,6 +138,7 @@ private fun CompletionListPanel(
     onPick: (UiCompletionItem) -> Unit,
     onHover: (Int) -> Unit,
     infoFor: ((index: Int, item: UiCompletionItem) -> (() -> Unit)?)?,
+    onClose: (() -> Unit)? = null,
 ) {
     val shape = RoundedCornerShape(Ca.radius.md)
     Column(
@@ -145,6 +150,13 @@ private fun CompletionListPanel(
             .background(MaterialTheme.colorScheme.surfaceContainerHigh, shape)
             .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape),
     ) {
+        // Touch has no Esc: a slim header carries the ✕ that dismisses the list until the next keystroke.
+        if (onClose != null) {
+            Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                Spacer(Modifier.weight(1f))
+                PopupCloseButton(onClose)
+            }
+        }
         if (items.isEmpty()) {
             Text(
                 stringResource(Res.string.completion_no_suggestions),
@@ -180,7 +192,7 @@ private fun CompletionListPanel(
 /** The documentation panel: the selected item's signature (with a ‹ Back when [onBack] is set, i.e. the
  *  narrow flip view) over its scrollable javadoc. */
 @Composable
-private fun DocPanel(item: UiCompletionItem, doc: String, maxHeight: Dp, modifier: Modifier = Modifier, onBack: (() -> Unit)? = null) {
+private fun DocPanel(item: UiCompletionItem, doc: String, maxHeight: Dp, modifier: Modifier = Modifier, onBack: (() -> Unit)? = null, onClose: (() -> Unit)? = null) {
     Column(
         modifier
             .heightIn(max = maxHeight)
@@ -204,6 +216,7 @@ private fun DocPanel(item: UiCompletionItem, doc: String, maxHeight: Dp, modifie
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
+            if (onClose != null) PopupCloseButton(onClose)
         }
         // Completion docs are javadoc/KDoc (JavadocText.clean'd or raw KDoc) — the same dialect the hover popup
         // renders — so parse + render through the shared QuickDoc path rather than as plain text.
@@ -315,6 +328,20 @@ private fun CompletionRow(
         } else if (infoSlot) {
             Spacer(Modifier.width(36.dp))
         }
+    }
+}
+
+/** The ✕ that dismisses a touch popup: a finger-sized target around a small glyph. */
+@Composable
+internal fun PopupCloseButton(onClose: () -> Unit) {
+    Box(
+        Modifier.size(36.dp).clip(androidx.compose.foundation.shape.CircleShape).clickable(onClick = onClose),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            CaIcons.close, stringResource(Res.string.close), Modifier.size(16.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

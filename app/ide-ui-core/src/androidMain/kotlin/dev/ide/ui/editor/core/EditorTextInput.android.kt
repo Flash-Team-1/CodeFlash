@@ -651,7 +651,7 @@ private class EditorInputConnection(
             android.R.id.selectAll -> session.selectAll()
             android.R.id.cut -> session.cutSelection()?.let(::setClipboardText)
             android.R.id.copy -> session.selectedText()?.let(::setClipboardText)
-            android.R.id.paste, android.R.id.pasteAsPlainText -> clipboardText()?.let(session::commitText)
+            android.R.id.paste, android.R.id.pasteAsPlainText -> clipboardText()?.let(session::pasteText)
             android.R.id.undo -> session.undo()
             android.R.id.redo -> session.redo()
             else -> return super.performContextMenuAction(id)

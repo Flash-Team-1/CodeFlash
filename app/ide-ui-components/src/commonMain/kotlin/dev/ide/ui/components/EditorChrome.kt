@@ -1,5 +1,6 @@
 package dev.ide.ui.components
 
+import dev.ide.ui.bidiIsolated
 import dev.ide.ui.itemsIndexedKeyed
 import dev.ide.ui.platform.claimWindowTitleBar
 import dev.ide.ui.platform.isMobilePlatform
@@ -149,6 +150,8 @@ import dev.ide.ui.generated.resources.redo
 import dev.ide.ui.generated.resources.retry
 import dev.ide.ui.generated.resources.run
 import dev.ide.ui.generated.resources.run_choose_task
+import dev.ide.ui.generated.resources.run_clean_project
+import dev.ide.ui.generated.resources.run_current_file
 import dev.ide.ui.generated.resources.save
 import dev.ide.ui.generated.resources.tab_close_all
 import dev.ide.ui.generated.resources.tab_close_others
@@ -281,7 +284,7 @@ fun EditorTopBar(
             if (!compact) ProjectTile(projectName, size = 24.dp, radius = 6.dp)
             // The name takes the flexible middle and truncates — the right-hand cluster keeps its size.
             Text(
-                projectName,
+                projectName.bidiIsolated(),
                 color = MaterialTheme.colorScheme.onSurface,
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.SemiBold,
@@ -1023,7 +1026,15 @@ private fun RunControl(
                 Column(Modifier.verticalScroll(listScroll)) {
                     filtered.forEach { task ->
                         CaMenuItem(
-                            label = task.label,
+                            // The two rows whose label is ours to translate (the rest name modules/classes).
+                            label = when {
+                                task.id == "cleanProject" -> stringResource(Res.string.run_clean_project)
+                                task.id.startsWith("runFile:") -> stringResource(
+                                    Res.string.run_current_file,
+                                    task.id.substringAfterLast('/'),
+                                )
+                                else -> task.label
+                            },
                             onClick = { open = false; onPickTask(task) },
                             // The group is a lowercase task category ("run", "build"). Under "Run app" it only
                             // repeats the label's first word, so it shows when it says something the label does not.

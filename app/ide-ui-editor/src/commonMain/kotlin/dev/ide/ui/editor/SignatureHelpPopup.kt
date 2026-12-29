@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -57,7 +58,7 @@ import org.jetbrains.compose.resources.stringResource
  * second long-press (or a tap on the hint) collapses it.
  */
 @Composable
-fun SignatureHelpPopup(help: UiSignatureHelp, modifier: Modifier = Modifier) {
+fun SignatureHelpPopup(help: UiSignatureHelp, modifier: Modifier = Modifier, onClose: (() -> Unit)? = null) {
     if (help.signatures.isEmpty()) return
     val scroll = rememberScrollState()
     val density = LocalDensity.current
@@ -107,6 +108,13 @@ fun SignatureHelpPopup(help: UiSignatureHelp, modifier: Modifier = Modifier) {
             .padding(horizontal = 12.dp, vertical = 7.dp)
             .verticalScroll(scroll),
     ) {
+        // Touch has no Esc: the ✕ dismisses parameter info until the caret leaves and re-enters the call.
+        if (onClose != null) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Spacer(Modifier.weight(1f))
+                PopupCloseButton(onClose)
+            }
+        }
         if (peek) {
             SignaturePeek(help, shownIndex, onStep = { shown = it }, onCollapse = { peek = false })
         } else {

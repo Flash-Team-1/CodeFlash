@@ -2033,6 +2033,55 @@ class EditorSessionTest {
     }
 
     @Test
+    fun typingBracketWrapsSelection() {
+        val s = EditorSession("foo + bar", CodeLanguage.Java, TextRange(0, 3))
+        s.commitText("(")
+        assertEquals("(foo) + bar", s.doc.text)
+        assertEquals(TextRange(1, 4), s.selection) // wrapped text stays selected
+        s.commitText("\"")
+        assertEquals("(\"foo\") + bar", s.doc.text) // and wraps again
+    }
+
+    @Test
+    fun typingPlainCharReplacesSelection() {
+        val s = EditorSession("foo", CodeLanguage.Java, TextRange(0, 3))
+        s.commitText("x")
+        assertEquals("x", s.doc.text)
+    }
+
+    @Test
+    fun smartPasteAdoptsPastePointIndent() {
+        // Block copied from column 0, pasted into an indented body: shape kept, base moved.
+        val s = session("fun f() {\n        \n}", 18, CodeLanguage.Kotlin)
+        s.pasteText("if (x) {\n    y()\n}")
+        assertEquals("fun f() {\n        if (x) {\n            y()\n        }\n}", s.doc.text)
+    }
+
+    @Test
+    fun smartPasteSingleLineUntouched() {
+        val s = session("    ", 4, CodeLanguage.Kotlin)
+        s.pasteText("  x()")
+        assertEquals("      x()", s.doc.text)
+    }
+
+    @Test
+    fun closingBraceReindentsWrappedLines() {
+        // Lines wrapped into the block under-indented line up when the brace closes it.
+        val text = "fun f() {\nfoo(\na,\nb)\n    "
+        val s = session(text, text.length, CodeLanguage.Kotlin)
+        s.commitText("}")
+        assertEquals("fun f() {\n    foo(\n    a,\n    b)\n}", s.doc.text)
+    }
+
+    @Test
+    fun closingBraceLeavesAlignedBlockAlone() {
+        val text = "fun f() {\n    foo()\n        "
+        val s = session(text, text.length, CodeLanguage.Kotlin)
+        s.commitText("}")
+        assertEquals("fun f() {\n    foo()\n}", s.doc.text)
+    }
+
+    @Test
     fun joinLinesCollapsesIndentToSpace() {
         val s = session("foo\n  bar", 0)
         s.joinLines()

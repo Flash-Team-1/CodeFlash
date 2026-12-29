@@ -28,6 +28,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 
 /**
@@ -59,7 +61,8 @@ internal fun SplitEditorPreview(
     var dragged by remember(fold) { mutableStateOf(false) }
     val handlePx = with(LocalDensity.current) { SplitHandleSize.toPx() }
     BoxWithConstraints(modifier.onGloballyPositioned { bounds = it.boundsInWindow() }) {
-        val onFold = if (dragged) null else fold?.let { foldShare(it, bounds, stacked, handlePx) }
+        val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+        val onFold = if (dragged) null else fold?.let { foldShare(it, bounds, stacked, handlePx, rtl) }
         val share = onFold ?: fraction
         if (stacked) {
             // While typing, keep the preview as the larger pane (cap editor ≤ half of the reduced height).
@@ -76,10 +79,13 @@ internal fun SplitEditorPreview(
             }
         } else {
             val extentPx = with(LocalDensity.current) { maxWidth.toPx() }
+            // Drag deltas are physical; the Row mirrors under RTL (editor on the right), so the share
+            // moves against the finger there unless the delta is signed by the layout direction.
+            val dirSign = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
             Row(Modifier.fillMaxSize()) {
                 editor(Modifier.fillMaxHeight().weight(share))
                 SplitHandle(stacked = false) { delta ->
-                    fraction = (share + delta / extentPx).coerceIn(0.2f, 0.8f)
+                    fraction = (share + dirSign * delta / extentPx).coerceIn(0.2f, 0.8f)
                     dragged = true
                 }
                 preview(Modifier.fillMaxHeight().weight(1f - share))
@@ -94,15 +100,17 @@ private val SplitHandleSize = 12.dp
  * The editor's share that puts the divider on [fold], or null when the fold does not divide this split: it runs
  * the other way, lies outside [bounds], or would leave a pane under a fifth of the space.
  */
-internal fun foldShare(fold: WindowFold, bounds: Rect, stacked: Boolean, handlePx: Float): Float? {
+internal fun foldShare(fold: WindowFold, bounds: Rect, stacked: Boolean, handlePx: Float, rtl: Boolean = false): Float? {
     if (bounds.isEmpty || fold.vertical == stacked) return null
     val share = if (stacked) {
         // The editor is the lower pane.
         val centre = (fold.top + fold.bottom) / 2f
         (bounds.bottom - centre - handlePx / 2f) / (bounds.height - handlePx)
     } else {
+        // The editor's share: measured from the left in LTR, from the right under RTL (its pane mirrors).
         val centre = (fold.left + fold.right) / 2f
-        (centre - bounds.left - handlePx / 2f) / (bounds.width - handlePx)
+        if (rtl) (bounds.right - centre - handlePx / 2f) / (bounds.width - handlePx)
+        else (centre - bounds.left - handlePx / 2f) / (bounds.width - handlePx)
     }
     return share.takeIf { it in 0.2f..0.8f }
 }

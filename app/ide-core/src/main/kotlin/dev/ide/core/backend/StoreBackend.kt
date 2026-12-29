@@ -1003,7 +1003,16 @@ internal class StoreBackend(
         // The screens offer the plugin first; this is for any other way in (a link, an older screen). The
         // download would only be a project this IDE cannot open.
         missingPlugins(payload.requiredPlugins).firstOrNull()?.let { missing ->
-            return@outlivingCaller UiStoreInstallResult(false, "This project needs the '$missing' plugin. Get it under Plugins, then install.")
+            val message = "This project needs the '$missing' plugin. Get it under Plugins, then install."
+            notifications?.post(
+                kind = dev.ide.ui.backend.UiNotificationKind.STORE_INSTALL,
+                title = "${payload.title} could not be installed",
+                body = message,
+                target = dev.ide.ui.backend.UiNotificationTarget.StoreItem(id),
+                key = "install:$id",
+                level = dev.ide.ui.backend.UiNotificationLevel.ERROR,
+            )
+            return@outlivingCaller UiStoreInstallResult(false, message)
         }
         installPayload(payload)
     }
@@ -1073,6 +1082,18 @@ internal class StoreBackend(
             )
             // Remembered with the directory it landed in, so the next launch still knows this item is on
             // the device and where. That is what turns its button into an Open that has something to open.
+            // The install ran on the backend's own lifetime, so the user may have left the page (or the
+            // app): the outcome is a notification, in-app and in the tray, not only a button state.
+            notifications?.post(
+                kind = dev.ide.ui.backend.UiNotificationKind.STORE_INSTALL,
+                title = if (result.success) "${payload.title} installed" else "${payload.title} could not be installed",
+                body = if (result.success) "It is in your projects, ready to open." else result.message,
+                target = result.rootPath?.let { dev.ide.ui.backend.UiNotificationTarget.Project(it) }
+                    ?: dev.ide.ui.backend.UiNotificationTarget.StoreItem(id),
+                key = "install:$id",
+                level = if (result.success) dev.ide.ui.backend.UiNotificationLevel.INFO
+                    else dev.ide.ui.backend.UiNotificationLevel.ERROR,
+            )
             if (result.success) {
                 history.remember(id, result.rootPath)
                 recordInstall(id)

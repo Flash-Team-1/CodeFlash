@@ -333,7 +333,7 @@ private fun HubRow(entry: HubEntry, onClick: () -> Unit) {
                 }
             }
         },
-        headlineContent = { Text(entry.title, style = MaterialTheme.typography.titleMedium) },
+        headlineContent = { Text(entry.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         // A project page leads with its scope, so a change is never mistaken for one to every project.
         supportingContent = listOfNotNull(entry.scopeLabel, entry.subtitle).takeIf { it.isNotEmpty() }?.let { parts ->
             { Text(parts.joinMeta(), style = MaterialTheme.typography.bodyMedium) }

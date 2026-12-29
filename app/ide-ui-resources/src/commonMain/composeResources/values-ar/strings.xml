@@ -531,6 +531,7 @@
     <string name="symbolbar_move_line_up">تحريك السطر لأعلى</string>
     <string name="symbolbar_move_line_down">تحريك السطر لأسفل</string>
     <string name="symbolbar_duplicate_line">تكرار السطر</string>
+    <string name="symbolbar_delete_line">حذف السطر</string>
     <string name="symbolbar_next_problem">المشكلة التالية</string>
     <string name="symbolbar_customize">تخصيص الرموز</string>
     <string name="symbolbar_comment">تعليق سطر</string>
@@ -672,6 +673,8 @@
     <string name="edchrome_search_tasks">البحث في المهام…</string>
     <string name="edchrome_nothing_to_run">لا شيء لتشغيله</string>
     <string name="run_choose_task">اختر ما تريد تشغيله</string>
+    <string name="run_current_file">الملف الحالي · %1$s</string>
+    <string name="run_clean_project">تنظيف المشروع</string>
     <string name="edchrome_no_matching_tasks">لا توجد مهام مطابقة</string>
     <string name="edchrome_build_variant">متغيّر البناء</string>
     <string name="edchrome_no_variants">لا توجد متغيرات</string>
@@ -1282,6 +1285,7 @@
     <string name="notif_kind_agent">وكيل الذكاء الاصطناعي</string>
     <string name="notif_kind_learn">تعلّم</string>
     <string name="notif_kind_system">CodeFlash</string>
+    <string name="notif_kind_install">تثبيت من المتجر</string>
     <string name="notif_just_now">قبل قليل</string>
     <string name="notif_minutes">قبل %1$d د</string>
     <string name="notif_hours">قبل %1$d س</string>
@@ -2451,6 +2455,8 @@
     <!-- Code Completion -->
     <string name="set_completion_auto">إظهار الاقتراحات تلقائيًا</string>
     <string name="set_completion_auto_desc">إظهار القائمة أثناء الكتابة (إيقاف = Ctrl-Space فقط)</string>
+    <string name="set_completion_enter">قبول الاقتراح بمفتاح الإدخال</string>
+    <string name="set_completion_enter_desc">أثناء ظهور القائمة، يأخذ مفتاح الإدخال الاقتراح المحدد (إيقاف = يبدأ مفتاح الإدخال سطرًا جديدًا دائمًا، ويظل مفتاح الجدولة يقبل الاقتراح)</string>
     <string name="set_completion_postfix">قوالب لاحقة</string>
     <string name="set_completion_postfix_desc">توفير إكمالات .val / .if / .notnull / …</string>
     <string name="set_completion_word">إكمال الكلمات</string>
@@ -3353,7 +3359,7 @@
     <string name="plugins_get_loading">جاري تحميل الإضافات…</string>
     <string name="plugins_get_installed_version">المثبّت: %1$s</string>
     <string name="home_get_plugins">الحصول على إضافات</string>
-    <string name="home_get_plugins_content">أضف C/C++ وDart وFlutter وغيرها إلى CodeFlash.</string>
+    <string name="home_get_plugins_content">أضف &#x2068;C/C++&#x2069; وDart وFlutter وغيرها إلى CodeFlash.</string>
     <string name="plugin_cap_group_editor">في المحرر</string>
     <string name="plugin_cap_group_ui">الشاشات والأوامر</string>
     <string name="plugin_cap_group_languages">اللغات</string>

@@ -281,7 +281,19 @@ internal fun EditorCenter(
                 onBack = onCloseProject,
                 navFraction = navFraction ?: { easedNav },
                 onOpenPalette = { state.paletteOpen = true },
-                runTasks = { state.backend.build.runTasks() },
+                runTasks = {
+                    val listed = state.backend.build.runTasks()
+                    val current = state.active?.path?.takeIf {
+                        it.endsWith(".kt") || it.endsWith(".java")
+                    }
+                    if (current == null) listed else listOf(
+                        dev.ide.ui.backend.RunTaskOption(
+                            "runFile:$current",
+                            "Current File · ${current.substringAfterLast('/')}",
+                            "run",
+                        )
+                    ) + listed
+                },
                 onPickTask = { state.startRun(it) },
                 selectedRunTask = state.selectedRunTask,
                 activeVariant = activeVariant,
@@ -532,6 +544,7 @@ internal fun EditorCenter(
                                 fontScale = state.editorFontScale,
                                 onFontScaleChange = { state.editorFontScale = it },
                                 completionAutoPopup = state.completionAutoPopup,
+                                completionEnterAccepts = state.completionEnterAccepts,
                                 completionDelayMs = state.completionDelayMs,
                                 // scrollable2D has no wheel handling, so the free-pan mode is touch-only.
                                 twoAxisScroll = state.twoAxisScrollEnabled && isMobilePlatform,

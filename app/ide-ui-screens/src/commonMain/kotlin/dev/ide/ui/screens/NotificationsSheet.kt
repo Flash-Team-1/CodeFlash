@@ -35,6 +35,7 @@ import dev.ide.ui.generated.resources.notif_kind_update
 import dev.ide.ui.generated.resources.notif_kind_build
 import dev.ide.ui.generated.resources.notif_kind_agent
 import dev.ide.ui.generated.resources.notif_kind_learn
+import dev.ide.ui.generated.resources.notif_kind_install
 import dev.ide.ui.generated.resources.notif_kind_system
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -540,6 +541,7 @@ private fun kindLabel(kind: UiNotificationKind): String = stringResource(
         UiNotificationKind.AGENT -> Res.string.notif_kind_agent
         UiNotificationKind.LEARN -> Res.string.notif_kind_learn
         UiNotificationKind.SYSTEM -> Res.string.notif_kind_system
+        UiNotificationKind.STORE_INSTALL -> Res.string.notif_kind_install
     },
 )
 
@@ -552,6 +554,7 @@ private fun glyphFor(kind: UiNotificationKind): Char = when (kind) {
     UiNotificationKind.AGENT -> CaSymbols.bolt
     UiNotificationKind.LEARN -> CaSymbols.school
     UiNotificationKind.SYSTEM -> CaSymbols.info
+    UiNotificationKind.STORE_INSTALL -> CaSymbols.download
 }
 
 @Composable

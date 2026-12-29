@@ -324,7 +324,7 @@ internal fun SelectionToolbarLayer(
                 interaction.handlesVisible = false
             },
             onPaste = {
-                clipboard.textForPaste()?.let(session::commitText)
+                clipboard.textForPaste()?.let(session::pasteText)
                 interaction.handlesVisible = false
             },
             onSelectAll = { session.selectAll() },

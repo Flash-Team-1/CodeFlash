@@ -940,7 +940,7 @@ class EditorSession(
             val selMin = selection.min
             val selMax = selection.max
             val edit = smartInsert(doc.chars, selMin, selMax, text[0], language)
-            replaceRange(edit.start, edit.end, edit.text, TextRange(edit.caret))
+            replaceRange(edit.start, edit.end, edit.text, TextRange(edit.caret, edit.selectionEnd))
             // An auto-closed pair (`(|)`, `"|"`): remember it so Tab can step over its closer.
             if (edit.start == selMin && edit.end == selMax && edit.caret == selMin + 1 && edit.text in AUTO_PAIRS) {
                 typedPairs += intArrayOf(edit.start, edit.start + 1)
@@ -972,6 +972,19 @@ class EditorSession(
             val s = selection.min
             replaceRange(s, selection.max, text, TextRange(s + text.length))
         }
+    }
+
+    /**
+     * Paste [text] at the selection, re-indented to the paste point ([smartPasteText]): a block copied
+     * from another depth lands aligned with the line it is dropped into, shape preserved. Every paste
+     * route (shortcut, context menu, selection toolbar, paste history, the IME's own paste action) goes
+     * through here rather than [commitText], whose multi-char path inserts verbatim for IME composition.
+     */
+    fun pasteText(text: String) {
+        val s = selection.min
+        val pasted = smartPasteText(doc.chars, s, text)
+        replaceRange(s, selection.max, pasted, TextRange(s + pasted.length))
+        resyncIme()
     }
 
     /**

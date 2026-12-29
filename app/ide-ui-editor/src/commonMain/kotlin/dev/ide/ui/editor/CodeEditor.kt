@@ -167,6 +167,8 @@ fun CodeEditor(
     onOtherFileEdits: suspend (Map<String, List<UiTextEdit>>) -> Unit = { },
     /** Whether typing auto-opens the completion popup (Settings → Completion); Ctrl-Space always works. */
     completionAutoPopup: Boolean = true,
+    /** Whether Enter accepts the highlighted suggestion (Settings → Completion; off = Enter newlines). */
+    completionEnterAccepts: Boolean = true,
     /** Debounce (ms) before an auto-popup completion request (Settings → Completion → Advanced). */
     completionDelayMs: Int = 110,
     /**
@@ -236,6 +238,7 @@ fun CodeEditor(
             onFontScaleChange,
             onPreview,
             completionAutoPopup,
+            completionEnterAccepts,
             completionDelayMs,
             twoAxisScroll,
             pinchZoom,
@@ -274,6 +277,7 @@ private fun CodeEditorContent(
     onFontScaleChange: (Float) -> Unit = {},
     onPreview: (variantId: String) -> Unit = {},
     completionAutoPopup: Boolean = true,
+    completionEnterAccepts: Boolean = true,
     completionDelayMs: Int = 110,
     twoAxisScroll: Boolean = isMobilePlatform,
     pinchZoom: Boolean = true,
@@ -803,7 +807,7 @@ private fun CodeEditorContent(
             val sn = snippet
             when {
                 popups.inlineRename != null -> { commitInlineRename(); true }
-                showPopup -> { accept(); true }
+                showPopup && completionEnterAccepts -> { accept(); true }
                 sn != null -> { if (!sn.next()) snippet = null; true }
                 else -> false
             }
@@ -1039,7 +1043,7 @@ private fun CodeEditorContent(
                 Key.V -> {
                     // Ctrl/⌘-Shift-V: Paste from History, as in IntelliJ.
                     if (ev.isShiftPressed) pasteHistoryOpen = true
-                    else clipboard.textForPaste()?.let(editorSession::commitText)
+                    else clipboard.textForPaste()?.let(editorSession::pasteText)
                     return true
                 }
                 // Undo (⌘/Ctrl-Z), redo (⌘/Ctrl-Shift-Z or Ctrl-Y). Dismiss the popup/snippet first.
@@ -1365,9 +1369,14 @@ private fun CodeEditorContent(
                 completion.selected = (safeSelected - 1).coerceAtLeast(0); true
             }
 
-            Key.Tab, Key.Enter -> {
+            Key.Tab -> {
                 accept(); true
             }
+
+            // Enter accepts only when the setting says so; off, it falls through to the newline.
+            Key.Enter, Key.NumPadEnter -> if (completionEnterAccepts) {
+                accept(); true
+            } else false
 
             else -> false
         }
@@ -1913,7 +1922,7 @@ private fun BoxScope.EditorOverlayLayers(
             setPasteHistoryOpen(false)
             // The picked entry becomes the clipboard's too, so a plain paste after it repeats it.
             clipboard.copyFromEditor(text)
-            editorSession.commitText(text)
+            editorSession.pasteText(text)
         },
         onDismiss = { setPasteHistoryOpen(false) },
     )
@@ -2268,7 +2277,7 @@ private fun BoxScope.EditorDialogsLayer(
             onCommand = { commands.onEditorCommand(it) },
             onCut = { editorSession.cutSelectionForClipboard()?.let(clipboard::copyClippedFromEditor) },
             onCopy = { editorSession.selectedTextForClipboard()?.let(clipboard::copyClippedFromEditor) },
-            onPaste = { clipboard.textForPaste()?.let(editorSession::commitText) },
+            onPaste = { clipboard.textForPaste()?.let(editorSession::pasteText) },
             onSelectAll = { editorSession.selectAll() },
             onPluginAction = { acts.invokeMenuAction(it.id) },
             onDismiss = {
@@ -2408,6 +2417,7 @@ private fun BoxScope.CompletionPopupLayer(
                         onAccept(item) // accept the tapped row, not the (stale) currently-selected index
                     },
                     onHover = { completion.selected = it },
+                    onClose = { completion.dismiss() },
                 )
             }
         }
@@ -2430,6 +2440,7 @@ private fun SignatureHelpLayer(
         // In the pane, not a `Popup` (see [aboveLineInPane]): it stays up for as long as the caret is in a call.
         SignatureHelpPopup(
             sigHelp,
+            onClose = { sig.dismiss() },
             modifier = Modifier.aboveLineInPane(
                 anchor = { caretGeometry(caretOffset).let { (_, x, top) -> x to top } },
                 lineHeightPx = lineHeightPx,

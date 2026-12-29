@@ -16,6 +16,8 @@ class RangeEdit(
     val text: String,
     /** Caret offset after the edit, in post-edit coordinates. */
     val caret: Int,
+    /** Selection end after the edit when it differs from [caret] (wrapping a selection keeps it selected). */
+    val selectionEnd: Int = caret,
 )
 
 /**
@@ -88,7 +90,8 @@ private fun shouldInsertClosingBracket(text: CharSequence, open: Char): Boolean 
 
 /**
  * The edit for typing [ch] with the caret/selection at `[selStart, selEnd)`. A selection is replaced
- * plainly (parity with the old path, where smart rules only applied to collapsed single-char inserts).
+ * plainly, except that typing an opening bracket or a quote wraps the selection in the pair instead
+ * (IntelliJ's surround-on-type), keeping the wrapped text selected so another bracket wraps it again.
  *
  * Takes a [CharSequence] (the rope) and touches only a handful of chars around the caret, so the per-key
  * smart-edit decision is O(log N) and never copies the whole document.
@@ -100,7 +103,14 @@ fun smartInsert(
     ch: Char,
     language: CodeLanguage
 ): RangeEdit {
-    if (selStart != selEnd) return RangeEdit(selStart, selEnd, ch.toString(), selStart + 1)
+    if (selStart != selEnd) {
+        val close = OPEN_TO_CLOSE[ch] ?: ch.takeIf { it in QUOTES && language != CodeLanguage.Plain }
+        if (close != null) {
+            val wrapped = ch + text.subSequence(selStart, selEnd).toString() + close
+            return RangeEdit(selStart, selEnd, wrapped, selStart + 1, selectionEnd = selEnd + 1)
+        }
+        return RangeEdit(selStart, selEnd, ch.toString(), selStart + 1)
+    }
     val pos = selStart
     val nextChar = text.charOrNull(pos)
 
@@ -115,10 +125,14 @@ fun smartInsert(
         chainDotIndent(text, pos, language)?.let { return it }
     }
     // 1b. Dedent a typed closing bracket to its opener's indent when it's the first thing on its line — the
-    // classic auto-align (typing `}` under `fun foo() {\n    …\n    ` snaps it to the opener's column).
+    // classic auto-align (typing `}` under `fun foo() {\n    …\n    ` snaps it to the opener's column). The
+    // block's own lines come with it: lines wrapped into the block under-indented (pasted, or typed before
+    // the opener existed) shift right together, relative indent preserved, until the shallowest sits one
+    // level inside the opener — so closing the brace is what lines the whole block up.
     if (ch in CLOSE_TO_OPEN) {
         val ls = lineStartOf(text, pos)
         if (isBlankBefore(text, ls, pos)) {
+            closerBlockReindent(text, pos, ch)?.let { return it }
             val openerIndent = matchingOpenerIndent(text, pos, ch)
             if (openerIndent != null && openerIndent != text.subSequence(ls, pos).toString()) {
                 val replacement = openerIndent + ch
@@ -168,6 +182,106 @@ fun smartInsert(
     if (ch == '\n') return newlineHandlerFor(language).onEnter(text, pos)
 
     return RangeEdit(pos, pos, ch.toString(), pos + 1)
+}
+
+/**
+ * The edit for typing the closing bracket [close] at [pos] (first thing on its line) when the block it
+ * closes holds under-indented lines: those lines shift right together — relative indent preserved, blank
+ * lines left blank — until the shallowest non-closer line sits one indent level inside the opener, and
+ * the closer itself lands at the opener's indent. Null when there is nothing to shift (the plain dedent
+ * in [smartInsert] then applies), when the opener is on the same line, or when the block is too large to
+ * rewrite on a keystroke.
+ */
+private fun closerBlockReindent(text: CharSequence, pos: Int, close: Char): RangeEdit? {
+    val open = CLOSE_TO_OPEN[close] ?: return null
+    var depth = 0
+    val opener = text.scanBackward(pos - 1, maxOf(0, pos - BRACKET_SCAN_LIMIT)) { _, c ->
+        when (c) {
+            close -> { depth++; false }
+            open -> if (depth == 0) true else { depth--; false }
+            else -> false
+        }
+    }
+    if (opener < 0) return null
+    val openerLineStart = lineStartOf(text, opener)
+    val innerStart = lineEndOf(text, openerLineStart) + 1 // first line inside the block
+    val closerLineStart = lineStartOf(text, pos)
+    if (innerStart > closerLineStart) return null // opener and closer share a line: no wrapped lines
+    var k = openerLineStart
+    while (k < text.length && (text[k] == ' ' || text[k] == '\t')) k++
+    val openerIndent = text.subSequence(openerLineStart, k).toString()
+    val unit = detectIndentUnit(text)
+    val target = openerIndent.length + unit.length
+
+    // The block's lines, [innerStart, closerLineStart): each with its indent width. The shallowest line
+    // that does not itself open with a closer decides the shift — a nested closer legitimately sits at
+    // the opener's level and must not hold the whole block back.
+    val lines = ArrayList<Pair<Int, Int>>() // line start to line end (excluding '\n')
+    var shallowest = Int.MAX_VALUE
+    var ls = innerStart
+    while (ls < closerLineStart) {
+        if (lines.size > MAX_REINDENT_LINES) return null
+        val le = lineEndOf(text, ls)
+        lines += ls to le
+        var j = ls
+        while (j < le && (text[j] == ' ' || text[j] == '\t')) j++
+        if (j < le && text[j] !in CLOSE_TO_OPEN) shallowest = minOf(shallowest, j - ls)
+        ls = le + 1
+    }
+    if (shallowest == Int.MAX_VALUE || shallowest >= target) return null
+    val pad = if (unit.startsWith('\t')) "\t".repeat((target - shallowest + unit.length - 1) / unit.length)
+        else " ".repeat(target - shallowest)
+    val replacement = buildString {
+        for ((start, end) in lines) {
+            val blank = (start until end).all { text[it] == ' ' || text[it] == '\t' }
+            if (!blank) append(pad)
+            append(text.subSequence(start, end))
+            append('\n')
+        }
+        append(openerIndent)
+        append(close)
+    }
+    return RangeEdit(innerStart, pos, replacement, innerStart + replacement.length)
+}
+
+/** Most lines one typed closer rewrites; past this the plain dedent applies and Reformat does the rest. */
+private const val MAX_REINDENT_LINES = 2000
+
+/**
+ * [pasted] re-indented to sit at [selStart] in [text] — smart paste. A multi-line block keeps its shape:
+ * its common indent is stripped and every line after the first takes the paste point's line indent, so
+ * code copied from a deeper (or shallower) block lands aligned where it is dropped instead of dragging
+ * its old column with it. The first line joins the caret's line: its own leading whitespace goes when
+ * the caret already sits in (or after) that line's indent or mid-code. Single-line pastes and plain
+ * text without newlines pass through untouched.
+ */
+fun smartPasteText(text: CharSequence, selStart: Int, pasted: String): String {
+    val normalized = pasted.replace("\r\n", "\n").replace('\r', '\n')
+    if ('\n' !in normalized) return normalized
+    val lines = normalized.split('\n')
+    fun indentOf(line: String): Int {
+        var i = 0
+        while (i < line.length && (line[i] == ' ' || line[i] == '\t')) i++
+        return i
+    }
+    // The block's common indent, over all its non-blank lines: the first line is usually the block's
+    // header at its shallowest, and the body keeps its depth relative to it.
+    var common = Int.MAX_VALUE
+    for (line in lines) if (line.isNotBlank()) common = minOf(common, indentOf(line))
+    if (common == Int.MAX_VALUE) common = 0
+    val ls = lineStartOf(text, selStart.coerceIn(0, text.length))
+    var k = ls
+    while (k < text.length && (text[k] == ' ' || text[k] == '\t')) k++
+    val targetIndent = text.subSequence(ls, k).toString()
+    return buildString {
+        append(lines.first().trimStart(' ', '\t'))
+        for (line in lines.drop(1)) {
+            append('\n')
+            if (line.isBlank()) continue
+            append(targetIndent)
+            append(line.drop(minOf(common, indentOf(line))))
+        }
+    }
 }
 
 /**

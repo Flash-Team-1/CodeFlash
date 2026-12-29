@@ -2354,6 +2354,8 @@ data class UiSettings(
     val symbolBar: Boolean = true,
     /** Reformat the active file when it is saved (the editor's save handler reads this). */
     val formatOnSave: Boolean = false,
+    /** Enter accepts the highlighted completion suggestion (Settings → Code Completion; on). */
+    val completionEnterAccepts: Boolean = true,
 ) {
     companion object {
         const val MIN_FONT_SCALE = 0.7f

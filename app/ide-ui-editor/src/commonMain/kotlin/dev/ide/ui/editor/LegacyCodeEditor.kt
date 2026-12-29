@@ -367,6 +367,7 @@ internal fun LegacyCodeEditor(
                                     accept(item) // accept the tapped row, not the (stale) selected index
                                 },
                                 onHover = { selected = it },
+                                onClose = { dismissed = true },
                             )
                         }
                     }

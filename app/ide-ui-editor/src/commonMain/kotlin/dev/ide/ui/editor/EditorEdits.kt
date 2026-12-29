@@ -71,6 +71,20 @@ private fun shouldInsertClosingBracket(text: CharSequence, open: Char): Boolean 
  * the value the editor should adopt — equal to [new] when nothing applies (paste, multi-char edits, …).
  */
 fun applySmartEdit(old: TextFieldValue, new: TextFieldValue, language: CodeLanguage): TextFieldValue {
+    // Surround-on-type: an opening bracket or quote typed over a selection wraps it in the pair (and
+    // keeps it selected) instead of replacing it — the same rule as the canvas editor's smartInsert.
+    if (!old.selection.collapsed) {
+        val s = old.selection.min
+        val e = old.selection.max
+        val ch = new.text.getOrNull(s)
+        val close = ch?.let { OPEN_TO_CLOSE[it] ?: it.takeIf { q -> q in QUOTES && language != CodeLanguage.Plain } }
+        if (ch != null && close != null &&
+            new.text == old.text.substring(0, s) + ch + old.text.substring(e)
+        ) {
+            val wrapped = old.text.substring(0, s) + ch + old.text.substring(s, e) + close + old.text.substring(e)
+            return TextFieldValue(wrapped, TextRange(s + 1, e + 1))
+        }
+    }
     // Deleting the opener of an empty pair removes its auto-inserted partner too: `(|)` + Backspace -> ``.
     singleDelete(old, new)?.let { (pos, deleted) ->
         val nextInNew = new.text.getOrNull(pos)

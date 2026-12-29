@@ -76,6 +76,9 @@ data class IdeSettings(
     // ---- completion ----
     /** Pop the completion list up automatically while typing; off = only on explicit trigger (Ctrl-Space). */
     val completionAutoPopup: Boolean = true,
+    /** Enter accepts the highlighted suggestion while the completion list is up; off = Enter always
+     *  starts a new line and only Tab (or a tap) accepts. */
+    val completionEnterAccepts: Boolean = true,
     /** Debounce after a keystroke before the auto-popup requests completion. */
     val completionDelayMs: Int = 110,
     /** Hard ceiling on the number of completions shown after ranking. */

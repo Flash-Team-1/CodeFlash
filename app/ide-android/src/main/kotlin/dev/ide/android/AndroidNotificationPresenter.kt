@@ -80,7 +80,7 @@ internal class AndroidNotificationPresenter(private val context: Context) : Noti
 
     private fun UiNotificationKind.deservesTray(): Boolean = when (this) {
         // Something the user is waiting on someone else for.
-        UiNotificationKind.STORE_SUBMISSION -> true
+        UiNotificationKind.STORE_SUBMISSION, UiNotificationKind.STORE_INSTALL -> true
         // Work that was running when they left.
         UiNotificationKind.BUILD, UiNotificationKind.AGENT -> true
         // These can wait for the next launch.

@@ -36,6 +36,23 @@ internal object MainClassDetection {
         return directScan(ctx, roots)
     }
 
+    /**
+     * The runnable entry points declared in the single file at [path], scanned from disk now (the Run
+     * picker's Current File: the buffer was just flushed, so the file on disk is what will compile).
+     * Empty for a file of another language or with no `main`.
+     */
+    fun detectInFile(path: Path): List<RunTarget> {
+        val text = runCatching { path.readText() }.getOrNull() ?: return emptyList()
+        val found = when {
+            path.toString().endsWith(".java") -> JavaMainScan.scan(text)
+            path.toString().endsWith(".kt") -> KotlinMainScan.scan(path.fileName.toString(), text)
+            else -> return emptyList()
+        }
+        val out = LinkedHashMap<String, RunTarget>()
+        found.forEach { merge(out, it.first, it.second) }
+        return out.values.toList()
+    }
+
     private fun fromIndex(ctx: EngineContext, roots: List<Path>): List<RunTarget> {
         val idx = ctx.indexService
         val hits = idx.exact<EntryPointValue>(EntryPointIndex.JAVA, EntryPointIndex.KEY).toList() +

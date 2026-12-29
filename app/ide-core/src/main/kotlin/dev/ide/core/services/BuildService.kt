@@ -882,6 +882,8 @@ internal class BuildService(private val ctx: EngineContext) : Disposable, BuildC
                 )
             )
         }
+        // Clean last: it is the one row that deletes, and the picker opens on the first row by default.
+        if (ctx.modules().isNotEmpty()) add(RunTaskOption(CLEAN_PROJECT_ID, "Clean project", "build"))
     }
 
     /** A module a tool keeps under a hidden directory of the project (`.dart_tool/...`), not one the user made. */
@@ -979,29 +981,28 @@ internal class BuildService(private val ctx: EngineContext) : Disposable, BuildC
                         MainClassDetection.detect(ctx, module).firstOrNull { it.mainClass == cls } ?: RunTarget(cls, instance = false)
                     } ?: runnableMainFor(module)
                         ?: return fail("No runnable main() found for ${module.name}. Set one in Module Settings ▸ Run.")
-                    val mainClass = target.mainClass
-                    unresolvedBlocker(module)?.let { return fail(it) }
-                    val project = ctx.projectOf(module)
-                        ?: return fail("Internal error: no project for module '${module.name}'.")
-                    // Start an interactive console session: program stdio + stdin flow through this ProgramIo
-                    // into the full-screen Run terminal.
-                    val sessionId = runConsoleSeq.incrementAndGet()
-                    val io = RunProgramIo(sessionId, module.name, mainClass)
-                    currentRunIo = io
-                    _runConsole.value = RunConsoleUi(sessionId, module.name, mainClass)
-                    // The console program runs on the bytecode VM (both desktop and device): its compiled
-                    // classpath is interpreted directly, so there is no dexing and no dynamic class loading.
-                    launch(
-                        module.name, buildSystem.createInterpretRunGraph(
-                            project,
-                            module,
-                            mainClass,
-                            ctx.programInterpreter,
-                            programIo = io,
-                            instanceMain = target.instance
-                        ), "> Run $mainClass", onComplete = ::finalizeRunConsole
-                    )
+                    launchConsoleRun(module, target)
                 }
+
+                id.startsWith(RUN_FILE_PREFIX) -> {
+                    // runFile:<path> (the Run picker's Current File): run the main declared in that file,
+                    // in the console module whose sources contain it.
+                    val path = java.nio.file.Paths.get(id.removePrefix(RUN_FILE_PREFIX))
+                        .toAbsolutePath().normalize()
+                    val module = ctx.modules().firstOrNull { m ->
+                        isConsoleRunModule(m) && ctx.sourceRoots(m).any { root ->
+                            path.startsWith(root.toAbsolutePath().normalize())
+                        }
+                    } ?: return fail(
+                        "Current File runs a Java/Kotlin main in a console module; " +
+                            "'${path.fileName}' is not in one. Use the module's Run task instead."
+                    )
+                    val target = MainClassDetection.detectInFile(path).firstOrNull()
+                        ?: return fail("No runnable main() found in '${path.fileName}'.")
+                    launchConsoleRun(module, target)
+                }
+
+                id == CLEAN_PROJECT_ID -> cleanProject()
 
                 id.startsWith("${TestOutput.INSTRUMENTED}:") -> {
                     // androidTest:<module>[:<target>…]: build the app and its test APK, then run them on a device.
@@ -1378,10 +1379,95 @@ internal class BuildService(private val ctx: EngineContext) : Disposable, BuildC
         }
     }
 
+    /**
+     * Launch [target] of console [module] as an interactive console session: program stdio + stdin flow
+     * through a ProgramIo into the full-screen Run terminal. The program runs on the bytecode VM (both
+     * desktop and device): its compiled classpath is interpreted directly, so there is no dexing and no
+     * dynamic class loading.
+     */
+    private fun launchConsoleRun(module: Module, target: RunTarget) {
+        unresolvedBlocker(module)?.let { return fail(it) }
+        val project = ctx.projectOf(module)
+            ?: return fail("Internal error: no project for module '${module.name}'.")
+        val sessionId = runConsoleSeq.incrementAndGet()
+        val io = RunProgramIo(sessionId, module.name, target.mainClass)
+        currentRunIo = io
+        _runConsole.value = RunConsoleUi(sessionId, module.name, target.mainClass)
+        launch(
+            module.name, buildSystem.createInterpretRunGraph(
+                project,
+                module,
+                target.mainClass,
+                ctx.programInterpreter,
+                programIo = io,
+                instanceMain = target.instance
+            ), "> Run ${target.mainClass}", onComplete = ::finalizeRunConsole
+        )
+    }
+
+    /**
+     * Clean project: delete every module's build directory (compiled classes, generated sources,
+     * intermediates, packaged outputs) and the task-fingerprint cache, so the next build is a full one.
+     * Only directories inside the project root are touched, and never the root itself; sources, settings
+     * and the shared library-dex cache (keyed by library content, not this project) stay.
+     */
+    private fun cleanProject() {
+        if (!claimPrepared()) return // stopped while preparing: Stop already said so
+        val started = System.currentTimeMillis()
+        val root = ctx.store.rootPath.toAbsolutePath().normalize()
+        val log = mutableListOf(logLine("> Clean project"))
+        var removed = 0
+        var failed = 0
+        val targets = buildList {
+            for (m in ctx.modules()) {
+                val dir = runCatching { dev.ide.build.engine.buildDir(m) }.getOrNull() ?: continue
+                add(dir.toAbsolutePath().normalize())
+            }
+            add(root.resolve(".platform/caches/build"))
+        }.distinct()
+        for (dir in targets) {
+            if (dir == root || !dir.startsWith(root)) continue
+            if (!java.nio.file.Files.exists(dir)) continue
+            val ok = runCatching {
+                val paths = java.nio.file.Files.walk(dir).use { stream ->
+                    stream.collect(java.util.stream.Collectors.toList())
+                }
+                // Deepest first, so a folder is empty by the time its own delete comes.
+                paths.sortedByDescending { it.nameCount }.forEach { java.nio.file.Files.deleteIfExists(it) }
+            }.isSuccess
+            if (ok) {
+                removed++
+                log += logLine("Deleted ${root.relativize(dir)}")
+            } else {
+                failed++
+                log += logLine("Could not delete ${root.relativize(dir)}", UiLogLevel.Warn)
+            }
+        }
+        if (removed == 0 && failed == 0) log += logLine("Nothing to clean — no build outputs yet.")
+        log += logLine(if (failed == 0) "Clean finished." else "Clean finished with $failed folder(s) left behind.")
+        _buildState.value = BuildState(
+            if (failed == 0) RunStatus.Succeeded else RunStatus.Failed,
+            "",
+            emptyList(),
+            log,
+            elapsedMs = System.currentTimeMillis() - started,
+        )
+        publishBuild(
+            BuildEvent.Finished(
+                module = "",
+                succeeded = failed == 0,
+                failureKind = if (failed == 0) null else BuildFailureKind.NO_DIAGNOSTIC,
+                message = if (failed == 0) null else "Clean could not delete every build folder.",
+            )
+        )
+    }
+
     /** Run the default task (first of [runTasks]) — the plain Run button + existing callers. */
     override fun runBuild() {
+        // Never Clean by default: a project whose only row is Clean has nothing to run.
         val first =
-            runTasks().firstOrNull() ?: return fail("Nothing to run or assemble in this project.")
+            runTasks().firstOrNull { it.id != CLEAN_PROJECT_ID }
+                ?: return fail("Nothing to run or assemble in this project.")
         runTask(first.id)
     }
 
@@ -2021,6 +2107,12 @@ internal class BuildService(private val ctx: EngineContext) : Disposable, BuildC
     }
 
     private companion object {
+        /** The Run picker's Clean project row. */
+        private const val CLEAN_PROJECT_ID = "cleanProject"
+
+        /** The Run picker's Current File row: `runFile:<absolute path>`, added by the UI for the open file. */
+        private const val RUN_FILE_PREFIX = "runFile:"
+
         /** Below this many library deps, dexing is quick enough that the first-build notice is just noise. */
         private const val FIRST_BUILD_DEX_BANNER_THRESHOLD = 8
 

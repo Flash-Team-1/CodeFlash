@@ -1097,7 +1097,7 @@ private fun AssistantMessage(msg: UiAgentMessage) {
     val lastTool = steps.indexOfLast { it is Step.Tools && it.calls.isNotEmpty() }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (lastTool >= 0) {
-            DisableSelection { WorkBlock(msg.id, steps.subList(0, lastTool + 1), live = msg.streaming && lastTool == steps.lastIndex) }
+            WorkBlock(msg.id, steps.subList(0, lastTool + 1), live = msg.streaming && lastTool == steps.lastIndex)
         }
         steps.forEachIndexed { i, step ->
             if (i <= lastTool) return@forEachIndexed
@@ -1167,7 +1167,7 @@ private fun WorkBlock(messageId: Long, steps: List<Step>, live: Boolean) {
     var expanded by rememberSaveable(messageId) { mutableStateOf(false) }
     val rail = MaterialTheme.colorScheme.outlineVariant
     Column(Modifier.fillMaxWidth().entranceSlideUp()) {
-        ToolRunHeader(calls, expanded) { expanded = !expanded }
+        DisableSelection { ToolRunHeader(calls, expanded) { expanded = !expanded } }
         AnimatedVisibility(expanded) {
             Column(
                 Modifier.fillMaxWidth().padding(start = 8.dp)
@@ -1463,7 +1463,14 @@ private fun AssistantMarkdown(text: String) {
         headingStyle = { defaultHeadingStyle(it).copy(textDirection = TextDirection.Content) },
         color = MaterialTheme.colorScheme.onSurface,
         spacing = 8.dp,
-        codeBlock = { code, lang -> CodeSample(code, lang) },
+        codeBlock = { code, lang ->
+            Box(Modifier.fillMaxWidth()) {
+                CodeSample(code, lang)
+                DisableSelection {
+                    Box(Modifier.align(Alignment.TopEnd).padding(4.dp)) { CopyButton(code) }
+                }
+            }
+        },
     )
 }
 

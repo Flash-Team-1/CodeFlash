@@ -1,5 +1,6 @@
 package dev.ide.ui.components
 
+import dev.ide.ui.bidiIsolated
 import dev.ide.ui.ext.NewFileTemplateRegistry
 import dev.ide.ui.ext.NewFileTemplateRequest
 import dev.ide.ui.expandedCaretTurn
@@ -1015,7 +1016,7 @@ private fun TreeRowContent(
                 )
             } else {
                 Text(
-                    node.displayName(),
+                    node.displayName().bidiIsolated(),
                     color = when {
                         isActive -> MaterialTheme.colorScheme.onSecondaryContainer
                         // Derived build output, IntelliJ-style: dimmed so it reads as generated, not source.
@@ -1592,7 +1593,9 @@ private fun DrawScope.drawIndentGuides(depth: Int, step: Dp, color: Color) {
     if (depth <= 0) return
     val stroke = 1.dp.toPx()
     for (level in 0 until depth) {
-        val x = (TREE_PILL_INSET + TREE_ROW_INSET + step * level + CARET_CENTER).toPx()
+        // Rows indent from the start edge, which is the right under RTL; the guides mirror with them.
+        val fromStart = (TREE_PILL_INSET + TREE_ROW_INSET + step * level + CARET_CENTER).toPx()
+        val x = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) size.width - fromStart else fromStart
         drawLine(color, Offset(x, 0f), Offset(x, size.height), strokeWidth = stroke)
     }
 }

@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.ide.ui.IdeUiState
+import dev.ide.ui.bidiIsolated
 import dev.ide.ui.backend.UiFileSymbol
 import dev.ide.ui.generated.resources.Res
 import dev.ide.ui.generated.resources.structure_filter
@@ -138,9 +139,20 @@ private fun StructureRow(sym: UiFileSymbol, onClick: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         KindBadge(sym.kind)
-        Text(sym.name, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-        if (!sym.detail.isNullOrEmpty()) {
-            Text(sym.detail!!, color = MaterialTheme.colorScheme.outline, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+        // A signature reads left to right in every locale: in the RTL row the detail (Bundle) landed on
+        // the name's left and its parentheses mirrored, so onCreate(Bundle) read backwards.
+        Box(Modifier.weight(1f)) {
+        dev.ide.ui.LtrContent {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(sym.name.bidiIsolated(), color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1)
+                if (!sym.detail.isNullOrEmpty()) {
+                    Text(sym.detail!!.bidiIsolated(), color = MaterialTheme.colorScheme.outline, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                }
+            }
+        }
         }
     }
 }

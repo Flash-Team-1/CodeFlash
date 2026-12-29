@@ -26,9 +26,10 @@ import kotlin.time.TimeSource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -38,7 +39,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -75,6 +75,7 @@ import dev.ide.ui.generated.resources.symbolbar_bookmark
 import dev.ide.ui.generated.resources.symbolbar_clipboard
 import dev.ide.ui.generated.resources.symbolbar_comment
 import dev.ide.ui.generated.resources.symbolbar_customize
+import dev.ide.ui.generated.resources.symbolbar_delete_line
 import dev.ide.ui.generated.resources.symbolbar_duplicate_line
 import dev.ide.ui.generated.resources.symbolbar_hide_keyboard
 import dev.ide.ui.generated.resources.symbolbar_more
@@ -83,6 +84,7 @@ import dev.ide.ui.generated.resources.symbolbar_move_line_up
 import dev.ide.ui.generated.resources.symbolbar_next_problem
 import dev.ide.ui.generated.resources.symbolbar_tab
 import dev.ide.ui.generated.resources.symbolbar_trackpad
+import dev.ide.ui.LtrContent
 import dev.ide.ui.icons.CaIcons
 import dev.ide.ui.theme.Ide
 import org.jetbrains.compose.resources.stringResource
@@ -93,7 +95,10 @@ import kotlin.math.roundToInt
  * The keyboard accessory bar, shown above the soft keyboard while typing on touch (the caller gates it on the IME
  * being visible).
  *
- * Tab leads; the symbols take the rest of the width as key caps, scrolling sideways when they overflow. Every
+ * Tab leads; the symbols take the rest of the width as key caps, wrapping onto further rows when they
+ * overflow instead of running off the edge (or hiding behind a sideways scroll a typing finger never finds).
+ * The bar is pinned left-to-right in every locale: it is a keyboard, and under RTL its order reversed and
+ * each bracket glyph mirrored, so the key showed the opposite bracket from the one it typed. Every
  * other editor action (comment, move and duplicate line, next problem, customize) waits behind the trailing ⋯ key,
  * which opens a row of them above the bar. The keys:
  * - **tap** types the symbol, through smart insert, so `{`/`(`/`"` auto-close as typed;
@@ -103,6 +108,7 @@ import kotlin.math.roundToInt
  *
  * No key uses `clickable`, which would take focus from the editor and close the keyboard with it.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun EditorSymbolBar(
     onSymbol: (String) -> Unit,
@@ -142,15 +148,15 @@ internal fun EditorSymbolBar(
         },
     )
 
+    LtrContent {
     Box(modifier.fillMaxWidth()) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .height(BarHeight)
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                 .drawBehind { drawLine(separator, Offset(0f, 0f), Offset(size.width, 0f), strokeWidth = 1f) }
-                .padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .padding(horizontal = 4.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.Top,
             horizontalArrangement = Arrangement.spacedBy(KeyGap),
         ) {
             if (tab != null) {
@@ -159,10 +165,10 @@ internal fun EditorSymbolBar(
                     onTap = { onAction(CustomizationActions.TAB) }, accent = true, icon = CaIcons.tab,
                 )
             }
-            Row(
-                Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-                verticalAlignment = Alignment.CenterVertically,
+            FlowRow(
+                Modifier.weight(1f),
                 horizontalArrangement = Arrangement.spacedBy(KeyGap),
+                verticalArrangement = Arrangement.spacedBy(KeyGap),
             ) {
                 for (key in textKeys) {
                     KeyCap(
@@ -226,9 +232,11 @@ internal fun EditorSymbolBar(
             )
         }
     }
+    }
 }
 
 /** The actions behind ⋯, as a row of labelled keys floating just above the bar's right end. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MoreKeysRow(
     visibleState: MutableTransitionState<Boolean>,
@@ -254,12 +262,15 @@ private fun MoreKeysRow(
                 slideInVertically(tween(MoreMillis, easing = FastOutSlowInEasing)) { it / 3 },
             exit = fadeOut(tween(MoreMillis * 2 / 3)) + scaleOut(tween(MoreMillis * 2 / 3), targetScale = 0.85f, transformOrigin = origin),
         ) {
-            Row(
+            // Wraps onto further rows rather than running off a phone's edge as actions are added.
+            FlowRow(
                 Modifier
+                    .widthIn(max = 348.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                     .padding(4.dp),
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 for (key in folded) {
                     val action = key.action ?: continue
@@ -301,6 +312,7 @@ private fun foldedLabel(action: String, fallback: String): String = when (action
     CustomizationActions.MOVE_LINE_UP -> stringResource(Res.string.symbolbar_move_line_up)
     CustomizationActions.MOVE_LINE_DOWN -> stringResource(Res.string.symbolbar_move_line_down)
     CustomizationActions.DUPLICATE_LINE -> stringResource(Res.string.symbolbar_duplicate_line)
+    CustomizationActions.DELETE_LINE -> stringResource(Res.string.symbolbar_delete_line)
     CustomizationActions.NEXT_PROBLEM -> stringResource(Res.string.symbolbar_next_problem)
     CustomizationActions.PASTE_HISTORY -> stringResource(Res.string.symbolbar_clipboard)
     CustomizationActions.TOGGLE_BOOKMARK -> stringResource(Res.string.symbolbar_bookmark)
@@ -311,6 +323,7 @@ private fun foldedIcon(action: String): ImageVector? = when (action) {
     CustomizationActions.MOVE_LINE_UP -> CaIcons.chevronUp
     CustomizationActions.MOVE_LINE_DOWN -> CaIcons.chevronDown
     CustomizationActions.DUPLICATE_LINE -> CaIcons.copy
+    CustomizationActions.DELETE_LINE -> CaIcons.trash
     CustomizationActions.NEXT_PROBLEM -> CaIcons.warning
     CustomizationActions.PASTE_HISTORY -> CaIcons.clock
     CustomizationActions.TOGGLE_BOOKMARK -> CaIcons.pin
@@ -433,7 +446,7 @@ private fun KeyCap(
             else -> Text(
                 label,
                 Modifier.graphicsLayer { alpha = 1f - flick; translationY = flick * 10.dp.toPx(); scaleX = 1f - 0.3f * flick; scaleY = 1f - 0.3f * flick },
-                style = Ide.type.code, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = ink, maxLines = 1,
+                style = Ide.type.code.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr), fontSize = 16.sp, fontWeight = FontWeight.Medium, color = ink, maxLines = 1,
             )
         }
         // The flick-up partner: small in the top corner at rest, as a phone keyboard shows its long-press letters;
@@ -448,7 +461,7 @@ private fun KeyCap(
                     translationX = (1f - flick) * CornerDx.toPx()
                     translationY = (1f - flick) * CornerDy.toPx()
                 },
-                style = Ide.type.code, fontSize = 17.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                style = Ide.type.code.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr), fontSize = 17.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
                 color = lerp(colors.onSurfaceVariant.copy(alpha = 0.7f), colors.onPrimaryContainer, flick),
             )
         }
@@ -536,7 +549,6 @@ private suspend fun PointerInputScope.keyGestures(
 
 private enum class Early { TAP, FLICK, CANCEL }
 
-private val BarHeight = 46.dp
 private val KeyHeight = 36.dp
 private val KeyMinWidth = 38.dp
 private val KeyGap = 4.dp
