@@ -218,6 +218,17 @@ internal fun EditorCenter(
         val path = active?.path
         if (root != null && path != null && path.startsWith(root)) {
             path.removePrefix(root).trimStart('/', '\\').replace('\\', '/')
+        } else if (root != null && path != null) {
+            // Sibling root: the tab names the file through the original project while the team
+            // copy is open (or the reverse). Both roots sit side by side under the projects
+            // directory, so dropping the sibling directory segment yields the team-relative path
+            // presence/cursors/follow key on. The backend re-checks it against known team files
+            // before anything syncs.
+            val base = root.trimEnd('/', '\\').substringBeforeLast('/', "")
+            val underBase = if (base.isNotEmpty() && path.startsWith("$base/")) {
+                path.removePrefix("$base/")
+            } else null
+            underBase?.substringAfter('/', "")?.takeIf { it.isNotEmpty() }?.replace('\\', '/')
         } else null
     }
     LaunchedEffect(teamSession.remoteEpoch) {
