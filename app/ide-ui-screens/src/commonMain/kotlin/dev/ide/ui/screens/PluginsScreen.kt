@@ -829,11 +829,12 @@ private fun PluginDetail(
                             style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant,
                         )
                     }
+                    val backendText = LocalBackendText.current
                     if (dependents.isNotEmpty()) {
                         Text(
                             stringResource(
                                 Res.string.plugins_detail_off_dependents,
-                                dependents.joinToString(", ") { LocalBackendText.current.tr(it.name) },
+                                dependents.joinToString(", ") { backendText.tr(it.name) },
                             ),
                             style = MaterialTheme.typography.bodyMedium, color = c.error,
                         )
@@ -842,7 +843,7 @@ private fun PluginDetail(
                         Text(
                             stringResource(
                                 Res.string.plugins_detail_off_optional,
-                                optionalUsers.joinToString(", ") { LocalBackendText.current.tr(it.name) },
+                                optionalUsers.joinToString(", ") { backendText.tr(it.name) },
                             ),
                             style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant,
                         )

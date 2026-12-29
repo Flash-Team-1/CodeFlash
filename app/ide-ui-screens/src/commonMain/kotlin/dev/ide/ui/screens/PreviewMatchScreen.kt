@@ -435,7 +435,7 @@ private fun PreviewMatchLobby(
             Button(
                 onClick = {
                     if (!signedIn) onSignIn() else act({ backend.challenges.previewMatchEnqueue(difficulty) }) { o ->
-                        if (o.match != null) onRace(o.match) else onSearching()
+                        val m = o.match; if (m != null) onRace(m) else onSearching()
                     }
                 },
                 enabled = !busy,

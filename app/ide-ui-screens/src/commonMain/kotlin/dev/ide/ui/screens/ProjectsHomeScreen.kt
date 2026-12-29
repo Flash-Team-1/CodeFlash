@@ -320,6 +320,7 @@ fun ProjectsHomeScreen(
             onOpenAccount = { sheet = HomeSheet.Account },
             onJoinDiscord = onJoinDiscord,
             onGetPlugins = onGetPlugins,
+            onShareWithTeam = onShareWithTeam,
         )
     } else
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.TopCenter) {
@@ -1394,6 +1395,7 @@ private fun WideProjectsHome(
     onOpenAccount: () -> Unit,
     onJoinDiscord: (() -> Unit)?,
     onGetPlugins: (() -> Unit)? = null,
+    onShareWithTeam: ((ProjectInfo) -> Unit)? = null,
 ) {
     val c = MaterialTheme.colorScheme
     var query by rememberSaveable { mutableStateOf("") }

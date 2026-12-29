@@ -30,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
 import dev.ide.ui.IdeUiState
@@ -150,9 +151,7 @@ internal fun LocalHistorySheet(state: IdeUiState, file: OpenFile, onDismiss: () 
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     androidx.compose.foundation.layout.Box(
                                         Modifier.size(28.dp)
-                                            .androidx.compose.ui.draw.clip(
-                                                androidx.compose.foundation.shape.CircleShape,
-                                            )
+                                            .clip(androidx.compose.foundation.shape.CircleShape)
                                             .background(MaterialTheme.colorScheme.primaryContainer),
                                         contentAlignment = Alignment.Center,
                                     ) {
