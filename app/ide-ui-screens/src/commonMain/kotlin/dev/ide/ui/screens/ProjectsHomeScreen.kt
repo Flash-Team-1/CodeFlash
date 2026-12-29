@@ -29,6 +29,7 @@ import dev.ide.ui.generated.resources.home_sort
 import dev.ide.ui.generated.resources.home_sort_recent
 import dev.ide.ui.generated.resources.home_sort_name
 import dev.ide.ui.generated.resources.home_clear_search
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -113,6 +114,7 @@ import dev.ide.ui.generated.resources.home_legacy_recovery
 import dev.ide.ui.generated.resources.home_open_in_files
 import dev.ide.ui.generated.resources.home_settings_tools
 import dev.ide.ui.generated.resources.home_share
+import dev.ide.ui.generated.resources.home_team_work
 import dev.ide.ui.generated.resources.team_share_project
 import dev.ide.ui.generated.resources.home_sponsor
 import dev.ide.ui.generated.resources.home_star_github
@@ -157,6 +159,7 @@ import dev.ide.ui.theme.CaShapes
 import dev.ide.ui.theme.Symbol
 import dev.ide.ui.theme.cardShape
 import dev.ide.ui.theme.tileShape
+import dev.ide.ui.theme.TonalPair
 import dev.ide.ui.theme.tonalPair
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -280,6 +283,12 @@ fun ProjectsHomeScreen(
     var sheet by remember { mutableStateOf<HomeSheet?>(null) }
     val now = remember(projects) { nowMillis() }
     val ordered = remember(projects) { projects.sortedByDescending { it.lastOpened } }
+    // A shared team project opened from its team is materialized as its own folder, so it used to sit in
+    // this list — most recently opened, therefore first — indistinguishable from the user's own project
+    // of the same name. Team copies always list below the normal projects, in their own labelled group;
+    // recency still orders each group.
+    val normalProjects = remember(ordered) { ordered.filterNot { it.teamWork } }
+    val teamProjects = remember(ordered) { ordered.filter { it.teamWork } }
     // Rendered icons by project root. Held for the screen rather than per card: a card is recomposed every
     // time it scrolls back into view, and resolving an icon means parsing a manifest and a drawable.
     val icons = remember { ProjectIconCache() }
@@ -410,25 +419,45 @@ fun ProjectsHomeScreen(
                     UpdateRow(u, onOpen = { onOpenUpdate(u) })
                 }
             } else if (segment == HomeSegment.Projects && ordered.isNotEmpty()) {
-                itemsIndexedKeyed(ordered, key = { _, p -> p.rootPath }) { i, project ->
-                    LocalProjectCard(
+                itemsIndexedKeyed(normalProjects, key = { _, p -> p.rootPath }) { i, project ->
+                    HomeProjectCard(
                         project = project,
                         index = i,
                         now = now,
                         icon = projectIconImage(project, icons, loadIcon, loadIconImage),
                         onOpen = { onOpen(project) },
-                        onSecondary = onExportProject?.let { export -> { export(project) } }
-                            ?: onDeleteProject?.let { del -> { del(project) } },
-                        secondaryIsDelete = onExportProject == null && onDeleteProject != null,
-                        // Only when export took the visible slot; otherwise delete IS the secondary button.
-                        onDelete = if (onExportProject != null && onDeleteProject != null) {
-                            { pendingDelete = project }
-                        } else {
-                            null
-                        },
+                        onExportProject = onExportProject,
+                        onDeleteProject = onDeleteProject,
+                        onRequestDelete = { pendingDelete = project },
                         onRename = onRenameProject?.let { { pendingRename = project } },
                         onShareWithTeam = onShareWithTeam?.let { share -> { share(project) } },
                     )
+                }
+                if (teamProjects.isNotEmpty()) {
+                    item("team-work-header") {
+                        TeamWorkHeader(
+                            count = teamProjects.size,
+                            modifier = Modifier.padding(horizontal = 20.dp).padding(top = 22.dp, bottom = 2.dp),
+                        )
+                    }
+                    itemsIndexedKeyed(teamProjects, key = { _, p -> p.rootPath }) { i, project ->
+                        HomeProjectCard(
+                            project = project,
+                            // Continue the shape rotation from the normal list rather than restarting it.
+                            index = normalProjects.size + i,
+                            now = now,
+                            icon = projectIconImage(
+                                project, icons, loadIcon, loadIconImage,
+                                fallback = project.teamIconFallback(normalProjects),
+                            ),
+                            onOpen = { onOpen(project) },
+                            onExportProject = onExportProject,
+                            onDeleteProject = onDeleteProject,
+                            onRequestDelete = { pendingDelete = project },
+                            onRename = onRenameProject?.let { { pendingRename = project } },
+                            onShareWithTeam = onShareWithTeam?.let { share -> { share(project) } },
+                        )
+                    }
                 }
             } else {
                 if (projectsLoaded) item("empty") { EmptyList() }
@@ -720,24 +749,39 @@ internal class ProjectIconCache {
  * same answer the card needs: draw the glyph tile. The work is off the main thread because resolving one
  * means reading a manifest and parsing a drawable, and this runs for every row in the list.
  */
+/**
+ * The normal project whose launcher icon a team copy borrows, or null.
+ *
+ * Sharing carries a project's text files, so a raster launcher icon (a `.webp` under `mipmap-*`) never
+ * reaches the team copy and its card fell back to the generic glyph — the clearest sign, next to the
+ * original's real icon, that the duplicate was the odd one out. When the user's own project of the same
+ * name is on this device, its icon is the team project's icon; a teammate's project with no local
+ * original keeps the glyph tile, now in the theme's primary container with the Team Work label under it.
+ */
+private fun ProjectInfo.teamIconFallback(normalProjects: List<ProjectInfo>): ProjectInfo? =
+    if (!teamWork) null
+    else normalProjects.firstOrNull { it.name.equals(name, ignoreCase = true) }
+
 @Composable
 private fun projectIconImage(
     project: ProjectInfo,
     cache: ProjectIconCache,
     loadIcon: (suspend (ProjectInfo) -> UiProjectIcon?)?,
     loadImage: (suspend (String) -> ByteArray?)?,
+    /** Asked for an icon only when [project] has none of its own; see [teamIconFallback]. */
+    fallback: ProjectInfo? = null,
 ): ImageBitmap? {
     if (loadIcon == null) return null
     // Keyed on the cache's generation as well as the project: a refresh empties the cache, and this is what
     // makes a card that never left the screen ask for its icon again instead of sitting blank.
-    LaunchedEffect(project.rootPath, cache.generation, loadIcon) {
+    LaunchedEffect(project.rootPath, fallback?.rootPath, cache.generation, loadIcon) {
         if (cache.isResolved(project.rootPath)) return@LaunchedEffect
         // Recorded even when it is null, so a project with no icon is asked about once rather than on
         // every scroll.
         cache.put(
             project.rootPath,
             runCatching {
-                val resolved = loadIcon(project) ?: return@runCatching null
+                val resolved = loadIcon(project) ?: fallback?.let { loadIcon(it) } ?: return@runCatching null
                 withContext(Dispatchers.Default) {
                     ProjectIconRaster.toImage(resolved, TILE_ICON_PIXELS) { path -> loadImage?.invoke(path) }
                 }
@@ -749,6 +793,92 @@ private fun projectIconImage(
 
 /** Comfortably above a 46 dp tile on a 3x screen, and cheap to render at. */
 private const val TILE_ICON_PIXELS = 192
+
+/**
+ * One card in the phone list, normal or team: the export/delete/rename/share wiring in one place, so the
+ * two groups can never drift apart in what their cards offer. Tapping either opens the project as before.
+ */
+@Composable
+private fun HomeProjectCard(
+    project: ProjectInfo,
+    index: Int,
+    now: Long,
+    icon: ImageBitmap?,
+    onOpen: () -> Unit,
+    onExportProject: ((ProjectInfo) -> Unit)?,
+    onDeleteProject: ((ProjectInfo) -> Unit)?,
+    onRequestDelete: () -> Unit,
+    onRename: (() -> Unit)?,
+    onShareWithTeam: (() -> Unit)?,
+) {
+    LocalProjectCard(
+        project = project,
+        index = index,
+        now = now,
+        icon = icon,
+        onOpen = onOpen,
+        onSecondary = onExportProject?.let { export -> { export(project) } }
+            ?: onDeleteProject?.let { del -> { del(project) } },
+        secondaryIsDelete = onExportProject == null && onDeleteProject != null,
+        // Only when export took the visible slot; otherwise delete IS the secondary button.
+        onDelete = if (onExportProject != null && onDeleteProject != null) onRequestDelete else null,
+        onRename = onRename,
+        onShareWithTeam = onShareWithTeam,
+    )
+}
+
+/**
+ * The heading over the team group, below the normal projects: a primary-container disc, the group name in
+ * the selected theme's primary, its count, and a hairline to the edge. Every colour is a live
+ * [MaterialTheme] role, so the heading follows the accent chosen in Settings and the light/dark mode.
+ */
+@Composable
+private fun TeamWorkHeader(count: Int, modifier: Modifier = Modifier) {
+    val c = MaterialTheme.colorScheme
+    Row(
+        modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(
+            Modifier.size(30.dp).clip(CircleShape).background(c.primaryContainer),
+            contentAlignment = Alignment.Center,
+        ) {
+            Symbol(CaSymbols.person, contentDescription = null, size = 17.dp, tint = c.onPrimaryContainer)
+        }
+        Eyebrow(stringResource(Res.string.home_team_work), color = c.primary)
+        Text(
+            count.toString(),
+            style = MaterialTheme.typography.labelMedium,
+            color = c.onSurfaceVariant,
+        )
+        Box(Modifier.weight(1f).height(1.dp).background(c.outlineVariant.copy(alpha = 0.6f)))
+    }
+}
+
+/**
+ * "Team Work" under a team project's name, in the selected theme's primary colour — the label that tells
+ * the team copy from the user's own project of the same name at a glance, in either mode.
+ */
+@Composable
+private fun TeamWorkLabel(modifier: Modifier = Modifier) {
+    val c = MaterialTheme.colorScheme
+    Row(
+        modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Symbol(CaSymbols.person, contentDescription = null, size = 14.dp, tint = c.primary)
+        Text(
+            stringResource(Res.string.home_team_work),
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = c.primary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
 
 /**
  * One local project.
@@ -778,7 +908,14 @@ private fun LocalProjectCard(
 ) {
     var menuOpen by remember(project.rootPath) { mutableStateOf(false) }
     val c = MaterialTheme.colorScheme
-    val pair = tonalPair(index)
+    // A team copy takes the theme's primary container for its tile (and a primary hairline round the
+    // card) instead of the rotating tonal pair: same card, same size, but never mistaken for the
+    // original sitting above it — even when it borrows that original's launcher icon.
+    val pair = if (project.teamWork) {
+        TonalPair(c.primaryContainer, c.onPrimaryContainer)
+    } else {
+        tonalPair(index)
+    }
     val glyph = symbolForProject(project)
     val interaction = remember { MutableInteractionSource() }
     Surface(
@@ -786,6 +923,7 @@ private fun LocalProjectCard(
         shape = cardShape(index),
         color = c.surfaceContainerLow,
         contentColor = c.onSurface,
+        border = if (project.teamWork) BorderStroke(1.dp, c.primary.copy(alpha = 0.45f)) else null,
         interactionSource = interaction,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 10.dp)
             .pressScale(interaction),
@@ -831,6 +969,9 @@ private fun LocalProjectCard(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 1.dp),
                 )
+                if (project.teamWork) {
+                    TeamWorkLabel(Modifier.padding(top = 5.dp))
+                }
             }
             // Everything that is not "open this project" lives behind one control. Tapping the row opens.
             if (onDelete != null || onSecondary != null || onRename != null || onShareWithTeam != null) {
@@ -1044,6 +1185,9 @@ private fun ResumeCard(project: ProjectInfo, now: Long, onOpen: () -> Unit) {
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(top = 6.dp),
             )
+            if (project.teamWork) {
+                TeamWorkLabel(Modifier.padding(top = 6.dp))
+            }
             // Inverted against the card: the container's on-colour becomes the button's background. It is
             // the only fully saturated element here, so it reads as the single next action.
             Surface(
@@ -1417,6 +1561,12 @@ private fun WideProjectsHome(
             .filter { q.isEmpty() || it.name.contains(q, ignoreCase = true) || it.rootPath.contains(q, ignoreCase = true) }
             .let { list -> if (sort == ProjectSort.Name) list.sortedBy { it.name.lowercase() } else list }
     }
+    // Team copies below the normal projects here too, whatever the search or sort: the sort orders each
+    // group, it does not interleave them. The icon fallback reads the unfiltered list, so searching the
+    // original away does not take the team copy's icon with it.
+    val shownNormal = remember(shown) { shown.filterNot { it.teamWork } }
+    val shownTeam = remember(shown) { shown.filter { it.teamWork } }
+    val normalProjects = remember(projects) { projects.filterNot { it.teamWork } }
     val sidebarShown = LocalHomeSidebarShown.current
     BoxWithConstraints(Modifier.fillMaxSize().background(c.background)) {
         HalloweenBackdrop()
@@ -1512,7 +1662,7 @@ private fun WideProjectsHome(
                     }
                 }
             }
-            itemsIndexedKeyed(shown, key = { _, p -> p.rootPath }) { i, project ->
+            itemsIndexedKeyed(shownNormal, key = { _, p -> p.rootPath }) { i, project ->
                 DenseProjectRow(
                     project = project,
                     index = i,
@@ -1525,6 +1675,31 @@ private fun WideProjectsHome(
                     onDelete = onRequestDelete?.let { request -> { request(project) } },
                     onRename = onRequestRename?.let { request -> { request(project) } },
                 )
+            }
+            if (shownTeam.isNotEmpty()) {
+                item("team-work-header") {
+                    TeamWorkHeader(
+                        count = shownTeam.size,
+                        modifier = Modifier.padding(top = 18.dp, bottom = 6.dp),
+                    )
+                }
+                itemsIndexedKeyed(shownTeam, key = { _, p -> p.rootPath }) { i, project ->
+                    DenseProjectRow(
+                        project = project,
+                        index = shownNormal.size + i,
+                        now = now,
+                        icon = projectIconImage(
+                            project, icons, loadIcon, loadIconImage,
+                            fallback = project.teamIconFallback(normalProjects),
+                        ),
+                        showKind = showKind,
+                        onOpen = { onOpen(project) },
+                        onShare = onExportProject?.let { export -> { export(project) } },
+                        onShareWithTeam = onShareWithTeam?.let { share -> { share(project) } },
+                        onDelete = onRequestDelete?.let { request -> { request(project) } },
+                        onRename = onRequestRename?.let { request -> { request(project) } },
+                    )
+                }
             }
             item("ad") { AdSlot(AdPlacement.PROJECTS, Modifier.padding(top = 16.dp)) }
         } }
@@ -1624,20 +1799,40 @@ private fun DenseProjectRow(
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     var menuOpen by remember(project.rootPath) { mutableStateOf(false) }
+    // As on the phone card: a team copy's tile is the theme's primary container, with a primary hairline
+    // round the row, so it reads as team work before its label is even read.
+    val pair = if (project.teamWork) {
+        TonalPair(c.primaryContainer, c.onPrimaryContainer)
+    } else {
+        tonalPair(index)
+    }
     Row(
         Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(12.dp))
-            .background(if (hovered || menuOpen) c.surfaceContainerHigh else Color.Transparent)
+            .background(
+                when {
+                    hovered || menuOpen -> c.surfaceContainerHigh
+                    project.teamWork -> c.primaryContainer.copy(alpha = 0.35f)
+                    else -> Color.Transparent
+                },
+            )
+            .then(
+                if (project.teamWork) {
+                    Modifier.border(1.dp, c.primary.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                } else {
+                    Modifier
+                },
+            )
             .clickable(interaction, indication = null, onClick = onOpen)
             .padding(start = 12.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         if (icon != null) {
-            Box(Modifier.size(34.dp).clip(tileShape(index)).background(tonalPair(index).container)) {
+            Box(Modifier.size(34.dp).clip(tileShape(index)).background(pair.container)) {
                 Image(icon, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             }
         } else {
-            TonalTile(symbolForProject(project), tonalPair(index), tileShape(index), size = 34.dp)
+            TonalTile(symbolForProject(project), pair, tileShape(index), size = 34.dp)
         }
         Column(Modifier.weight(1f)) {
             Text(
@@ -1648,15 +1843,21 @@ private fun DenseProjectRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            // Shortened from the front, so the project's own folder at the end of the path always shows
-            // (TextOverflow.StartEllipsis is not honoured on every target, so the cut is done here).
-            Text(
-                shortenPath(project.rootPath, maxSegments = 4),
-                style = MaterialTheme.typography.bodySmall,
-                color = c.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            if (project.teamWork) {
+                // The team copy's path ends in its `team-<id>` folder, which says nothing the label does
+                // not say better; "Team Work" in the theme's primary takes that line instead.
+                TeamWorkLabel(Modifier.padding(top = 2.dp))
+            } else {
+                // Shortened from the front, so the project's own folder at the end of the path always shows
+                // (TextOverflow.StartEllipsis is not honoured on every target, so the cut is done here).
+                Text(
+                    shortenPath(project.rootPath, maxSegments = 4),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = c.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
         if (showKind) {
             Text(
