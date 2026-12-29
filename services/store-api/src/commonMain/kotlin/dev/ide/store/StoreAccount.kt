@@ -163,9 +163,9 @@ object StoreLink {
 
     /** The item id in [url], or null if it names the store itself (or is not a store link at all). */
     fun itemId(url: String?): String? {
-        if (!isStoreLink(url)) return null
+        if (url == null || !isStoreLink(url)) return null
         val prefix = listOf(PREFIX, "${StoreAuth.BETA_SCHEME}://$HOST", "${StoreAuth.LEGACY_SCHEME}://$HOST")
-            .first { url!!.startsWith(it, ignoreCase = true) }
+            .first { url.startsWith(it, ignoreCase = true) }
         return url.substring(prefix.length)
             .substringBefore('?')
             .substringBefore('#')
