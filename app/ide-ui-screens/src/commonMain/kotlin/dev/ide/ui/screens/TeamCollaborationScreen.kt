@@ -130,6 +130,8 @@ import dev.ide.ui.generated.resources.team_role_owner
 import dev.ide.ui.generated.resources.team_role_viewer
 import dev.ide.ui.generated.resources.team_save
 import dev.ide.ui.generated.resources.team_share_current
+import dev.ide.ui.generated.resources.team_shared
+import dev.ide.ui.generated.resources.team_sharing
 import dev.ide.ui.generated.resources.team_stats
 import dev.ide.ui.generated.resources.team_stats_line
 import dev.ide.ui.generated.resources.team_suspend
@@ -502,12 +504,25 @@ private fun TeamDetail(
         }
         if (canEdit) {
             item(key = "share") {
+                var sharing by remember { mutableStateOf(false) }
+                val sharedText = stringResource(Res.string.team_shared)
                 TeamPill(
-                    label = stringResource(Res.string.team_share_current),
+                    label = stringResource(
+                        if (sharing) Res.string.team_sharing else Res.string.team_share_current,
+                    ),
                     glyph = CaSymbols.share,
                     fill = MaterialTheme.colorScheme.secondary,
                     content = MaterialTheme.colorScheme.onSecondary,
-                    onClick = { act { backend.team.shareCurrentProject(team.id) } },
+                    onClick = {
+                        if (!sharing) {
+                            sharing = true
+                            act {
+                                val error = backend.team.shareCurrentProject(team.id)
+                                sharing = false
+                                error ?: sharedText
+                            }
+                        }
+                    },
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
