@@ -3751,6 +3751,8 @@ We never collect your code, file or project names, what you type, or anything th
     <string name="team_projects">Shared projects</string>
     <string name="team_open_project">Open</string>
     <string name="team_share_current">Share current project</string>
+    <string name="team_sharing">Sharing project…</string>
+    <string name="team_shared">Project shared with the team</string>
     <string name="team_activity">Activity</string>
     <string name="team_comments">Comments</string>
     <string name="team_add_comment">Add comment</string>
