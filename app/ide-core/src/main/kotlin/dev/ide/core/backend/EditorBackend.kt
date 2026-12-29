@@ -181,7 +181,7 @@ internal class EditorBackend(private val ctx: BackendContext) : EditorService {
         range: dev.ide.lang.dom.TextRange? = null,
     ) {
         val services = ctx.servicesOrNull ?: return
-        val file = Paths.get(path)
+        val file = services.mappedProjectPath(Paths.get(path))
         val support = runCatching { services.languageServerFor(file) }.getOrNull()
         if (dev.ide.platform.log.PerfTrace.enabled) {
             log.info("lsp-perf prefetch pass=${pass.name.lowercase()} file=.${file.fileName.toString().substringAfterLast('.', "")} " +
@@ -409,7 +409,7 @@ internal class EditorBackend(private val ctx: BackendContext) : EditorService {
     override suspend fun localHistory(path: String): List<UiHistoryVersion> = withContext(Dispatchers.IO) {
         // snapshots() flushes a still-debouncing edit first, so the version just typed is listed now.
         // A read failure is surfaced (ERROR dialog), not dressed up as "Nothing saved yet".
-        runCatching { ctx.services.localHistory.snapshots(Paths.get(path)) }
+        runCatching { ctx.services.localHistory.snapshots(ctx.services.mappedProjectPath(Paths.get(path))) }
             .onFailure { log.error("Couldn't read local history for ${path.substringAfterLast('/')}: ${it.message}", it) }
             .getOrDefault(emptyList())
             .map {
@@ -437,14 +437,16 @@ internal class EditorBackend(private val ctx: BackendContext) : EditorService {
     }
 
     override suspend fun localHistoryText(path: String, id: Long): String? = withContext(Dispatchers.IO) {
-        runCatching { ctx.services.localHistory.text(Paths.get(path), id) }.getOrNull()
+        runCatching { ctx.services.localHistory.text(ctx.services.mappedProjectPath(Paths.get(path)), id) }.getOrNull()
     }
 
     override fun saveFile(path: String, text: String) {
         try {
             ctx.services.save(Paths.get(path), text)
         } catch (e: IOException) {
-            log.error("Couldn't save ${path.substringAfterLast('/')}: ${e.javaClass.simpleName}", e)
+            // Clean, actionable message — never the raw exception name/paths in the dialog. The tab
+            // stays dirty, so pressing Save again is the retry.
+            log.error("Couldn't save ${path.substringAfterLast('/')}. Your text is still in the editor — check storage and press Save again.", e)
             throw e
         }
     }
