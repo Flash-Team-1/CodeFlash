@@ -113,8 +113,7 @@ internal fun LocalHistorySheet(state: IdeUiState, file: OpenFile, onDismiss: () 
             teamVersions.none { t ->
                 (t.mine || (v.authorLabel != null && t.authorLabel == v.authorLabel)) &&
                     t.sizeChars.toLong() == v.sizeChars &&
-                    t.createdAtMs != null &&
-                    kotlin.math.abs(t.createdAtMs - v.timeMs) <= 180_000
+                    t.createdAtMs?.let { kotlin.math.abs(it - v.timeMs) <= 180_000 } == true
             }
         }
         val entries = mutableListOf<HistoryEntry>()
