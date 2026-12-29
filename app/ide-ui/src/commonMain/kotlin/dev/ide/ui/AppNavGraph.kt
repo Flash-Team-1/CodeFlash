@@ -1485,13 +1485,26 @@ private fun TeamSharePickerDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 error?.let { androidx.compose.material3.Text(it) }
+                var sharing by remember { mutableStateOf(false) }
+                if (sharing) {
+                    androidx.compose.material3.Text(
+                        org.jetbrains.compose.resources.stringResource(
+                            dev.ide.ui.generated.resources.Res.string.team_sharing,
+                        ),
+                    )
+                }
                 teams.forEach { team ->
-                    androidx.compose.material3.TextButton(onClick = {
-                        scope.launch {
-                            val failure = backend.team.shareProjectAt(project.rootPath, project.name, team.id)
-                            if (failure == null) onShared() else error = failure
-                        }
-                    }) { androidx.compose.material3.Text(team.name) }
+                    androidx.compose.material3.TextButton(
+                        enabled = !sharing,
+                        onClick = {
+                            sharing = true
+                            scope.launch {
+                                val failure = backend.team.shareProjectAt(project.rootPath, project.name, team.id)
+                                sharing = false
+                                if (failure == null) onShared() else error = failure
+                            }
+                        },
+                    ) { androidx.compose.material3.Text(team.name) }
                 }
             }
         },
