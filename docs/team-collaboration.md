@@ -91,3 +91,40 @@ stack; a missed realtime event can therefore never lose an edit.
   protection, transfer, counts-only stats, flag-off rejection + data
   preservation, non-admin flag rejection, usernames audience, audit log.
 - `scripts/check-i18n-parity.py`: EN/AR/JA parity (72 new `team_*` keys).
+
+## Advanced team chat (029)
+
+Migration `029_team_chat_advanced.sql`, applied live to the CodeFlash
+Supabase project and verified with a rolled-back multi-account simulation
+(`scripts/team_chat_advanced_db_assertions.sql`, also wired into
+`local-db.yml`):
+
+- **Attachments**: private Storage bucket `team-chat-attachments`
+  (25 MiB/file), objects at `{teamId}/{messageId}/{filename}`. Storage RLS
+  parses team/message from the path: active members read, only the message
+  author uploads/replaces, author or Owner/Admin deletes. No public URL —
+  signed URLs or authed download. Metadata
+  (`team_discussion_attachments`, max 10/message) is registered by RPC only
+  after the object exists, with the object's real size. Flow: post the
+  message, then `uploadDiscussionAttachment` (body is still required by
+  `team_discussion_post`).
+- **Read receipts**: `team_discussion_read_receipts` returns every active
+  member's `last_read_at` (kicked/suspended excluded); a member read a
+  message when `lastReadAt >= message.createdAt`.
+- **Edit history**: every real edit records the previous body in
+  `team_discussion_message_edits`; `team_discussion_edit_history` and the
+  table RLS allow the author or Owner/Admin only.
+- **Search**: `team_discussion_search` — member-only, deleted excluded,
+  filters text (case-insensitive substring, wildcards escaped), author,
+  pinned-only, has-code (``` fence), optional project scope (null = all
+  scopes), newest first, list-shaped results plus `attachmentCount`.
+
+Every RPC re-checks the flag + live role (`team_require_role`); Storage RLS
+uses the `team_rls_visible` backstop (edition cannot be known there), same
+split as 025. Client surface: `TeamAttachment` / `TeamReadReceipt` /
+`TeamMessageEdit` and the `discussionAttachments` /
+`uploadDiscussionAttachment` / `deleteDiscussionAttachment` /
+`discussionAttachmentSignedUrl` / `downloadDiscussionAttachment` /
+`discussionReadReceipts` / `discussionEditHistory` / `searchDiscussion`
+methods on `TeamCollaborationService`, mirrored as `UiTeam*` on
+`TeamService`/`TeamBackend`.
