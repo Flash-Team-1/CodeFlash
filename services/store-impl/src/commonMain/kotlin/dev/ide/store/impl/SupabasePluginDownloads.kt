@@ -62,6 +62,8 @@ class SupabasePluginDownloads(
                 iconUrl = JsonReader.str(row, "icon_url")?.takeIf { it.startsWith("https://") },
                 capabilities = JsonReader.strings(row, "capabilities"),
                 languages = JsonReader.str(row, "languages").orEmpty(),
+                // Optional column: absent on rows published before it existed, read when present.
+                changelog = (JsonReader.str(row, "changelog") ?: JsonReader.str(row, "whats_new")).orEmpty(),
             )
         }
 

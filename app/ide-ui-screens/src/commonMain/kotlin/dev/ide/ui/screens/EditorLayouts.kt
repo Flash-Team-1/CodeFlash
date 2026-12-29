@@ -315,7 +315,7 @@ internal fun buildLeftPanels(
 private fun dispatchSymbolAction(state: IdeUiState, action: String) {
     val s = state.active?.session ?: return
     when (action) {
-        CustomizationActions.TAB -> if (s.acceptCompletionIfShowing?.invoke() != true && !s.tabOut()) s.indent()
+        CustomizationActions.TAB -> if (s.acceptCompletionIfShowing?.invoke() != true && !s.tabToNextArgument() && !s.tabOut()) s.indent()
         CustomizationActions.COMMENT -> s.toggleComment()
         CustomizationActions.MOVE_LINE_UP -> s.moveLines(-1)
         CustomizationActions.MOVE_LINE_DOWN -> s.moveLines(1)
@@ -373,6 +373,7 @@ private fun FilesPanelContent(
         onMove = { onFileOp(FileOpRequest(it, FileOpKind.Move)) },
         onCopy = { onFileOp(FileOpRequest(it, FileOpKind.Copy)) },
         onDelete = { onFileOp(FileOpRequest(it, FileOpKind.Delete)) },
+        onConvertJavaToKotlin = { node -> node.filePath?.let { state.convertJavaToKotlin(it) } },
         canReveal = fileActions.canReveal,
         onReveal = { node -> node.fileOpPath()?.let { fileActions.reveal(it) } },
         contextMenuFor = { node ->

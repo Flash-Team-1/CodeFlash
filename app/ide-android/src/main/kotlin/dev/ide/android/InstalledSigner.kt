@@ -23,4 +23,18 @@ internal object InstalledSigner {
         } ?: return null
         MessageDigest.getInstance("SHA-256").digest(cert.toByteArray()).joinToString("") { "%02x".format(it) }
     }.getOrNull()
+
+    /** SHA-256 (hex) of the signing certificate of the APK file at [apkPath], or null when unreadable. */
+    fun apkSha256(context: Context, apkPath: String): String? = runCatching {
+        val pm = context.packageManager
+        val cert = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val info = pm.getPackageArchiveInfo(apkPath, PackageManager.GET_SIGNING_CERTIFICATES)
+            info?.signingInfo?.let { if (it.hasMultipleSigners()) it.apkContentsSigners else it.signingCertificateHistory }
+                ?.lastOrNull()
+        } else {
+            @Suppress("DEPRECATION")
+            pm.getPackageArchiveInfo(apkPath, PackageManager.GET_SIGNATURES)?.signatures?.firstOrNull()
+        } ?: return null
+        MessageDigest.getInstance("SHA-256").digest(cert.toByteArray()).joinToString("") { "%02x".format(it) }
+    }.getOrNull()
 }

@@ -52,6 +52,7 @@ object JavaPsiAnalysisSupport {
         extensions.register(QUICK_FIX_PROVIDER_EP, NewApiFixProvider(), plugin)
         extensions.register(QUICK_FIX_PROVIDER_EP, PermissionCheckFixProvider(), plugin)
         extensions.register(ACTION_PROVIDER_EP, ImplementMembersActionProvider(), plugin)
+        extensions.register(ACTION_PROVIDER_EP, JavaUnwrapActionProvider(), plugin)
     }
 }
 

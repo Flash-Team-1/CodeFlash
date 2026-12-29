@@ -41,13 +41,30 @@ class OpenAiProvider(
     override val id: String = "openai"
     override val displayName: String = "OpenAI"
     override val credentials: ProviderCredentials = ProviderCredentials(keyPlaceholder = "sk-...", keyUrl = "https://platform.openai.com/api-keys")
+    // The current family first. GPT-5 / GPT-5 mini were shut down on 2026-12-11 (OpenAI names
+    // gpt-6.2-sol / gpt-6.1-terra as their replacements), so they are no longer offered; the
+    // still-served GPT-5.x models stay selectable, and listModels() adds whatever the account
+    // actually offers on top of this static list.
     override val models: List<LlmModelInfo> = listOf(
-        LlmModelInfo("gpt-5", "GPT-5"),
-        LlmModelInfo("gpt-5-mini", "GPT-5 mini"),
-        LlmModelInfo("gpt-4.1", "GPT-4.1"),
-        LlmModelInfo("gpt-4o", "GPT-4o"),
+        LlmModelInfo("gpt-6.2-sol", "GPT-6.2 Sol"),
+        LlmModelInfo("gpt-6.1-terra", "GPT-6.1 Terra"),
+        LlmModelInfo("gpt-6-luna", "GPT-6 Luna"),
+        LlmModelInfo("gpt-5.6-sol", "GPT-5.6 Sol"),
+        LlmModelInfo("gpt-5.6-terra", "GPT-5.6 Terra"),
+        LlmModelInfo("gpt-5.6-luna", "GPT-5.6 Luna"),
+        LlmModelInfo("gpt-5.5", "GPT-5.5"),
+        LlmModelInfo("gpt-5.4", "GPT-5.4"),
+        LlmModelInfo("gpt-5.4-mini", "GPT-5.4 mini"),
+        LlmModelInfo("gpt-5.2", "GPT-5.2"),
     )
-    override val defaultModel: String = "gpt-5"
+    override val defaultModel: String = "gpt-6.2-sol"
+
+    /** The newest current-family model the account offers, so a retired static default never
+     *  fails the first request; a model the user picked themselves is never overridden. */
+    override fun preferredModel(available: List<LlmModelInfo>): String? {
+        val offered = available.mapTo(HashSet()) { it.id }
+        return models.firstOrNull { it.id in offered }?.id
+    }
 
     override fun client(config: ProviderConfig): LlmClient {
         // One key per client, i.e. per conversation. OpenAI routes same-key requests to the same cache, which

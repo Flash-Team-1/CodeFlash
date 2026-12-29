@@ -64,6 +64,17 @@ class ApkInstallerImpl(context: Context) : ApkInstaller {
             if (!requestInstallPermission(log)) return@withContext false
         }
 
+        // A copy of this app signed with a different key is already installed: Android refuses to
+        // update over it (INSTALL_FAILED_UPDATE_INCOMPATIBLE), and the refusal it reports names
+        // neither the cause nor the way out. Say both up front and offer the uninstall instead of
+        // sending the user into a doomed install confirmation.
+        val installedSigner = InstalledSigner.sha256(context, packageName)
+        val apkSigner = InstalledSigner.apkSha256(context, apk.toString())
+        if (installedSigner != null && apkSigner != null && installedSigner != apkSigner) {
+            explainSigningMismatch(packageName, log)
+            return@withContext false
+        }
+
         val installer = pm.packageInstaller
         // An install the user never answered (the confirmation dismissed with Back or Home, or never shown)
         // stays an active session, and the OS allows an app only so many: once they pile up, every later
@@ -217,7 +228,13 @@ class ApkInstallerImpl(context: Context) : ApkInstaller {
                     else -> {
                         val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
                         pendingExtras.remove(packageName)
-                        log("Install ${if (status == PackageInstaller.STATUS_FAILURE_ABORTED) "cancelled" else "failed"}${if (msg != null) ": $msg" else ""}.")
+                        if (isSigningMismatch(status, msg)) {
+                            // The pre-check could not see the installed signer (package visibility),
+                            // so the OS refusal is the first word of it: explain and offer the same way out.
+                            explainSigningMismatch(packageName, log)
+                        } else {
+                            log("Install ${if (status == PackageInstaller.STATUS_FAILURE_ABORTED) "cancelled" else "failed"}${if (msg != null) ": $msg" else ""}.")
+                        }
                         dropReceiver(sessionId)
                     }
                 }
@@ -225,6 +242,29 @@ class ApkInstallerImpl(context: Context) : ApkInstaller {
         }
         receivers[sessionId] = receiver
         ContextCompat.registerReceiver(context, receiver, IntentFilter(action), ContextCompat.RECEIVER_NOT_EXPORTED)
+    }
+
+    /** Whether an install refusal is the signing-key mismatch, by status or by the OS's own wording. */
+    private fun isSigningMismatch(status: Int, message: String?): Boolean =
+        status == PackageInstaller.STATUS_FAILURE_CONFLICT ||
+            (message != null && ("INSTALL_FAILED_UPDATE_INCOMPATIBLE" in message ||
+                "signatures do not match" in message || "signature" in message.lowercase()))
+
+    /**
+     * The signing-mismatch refusal, explained, with the only way past it offered: Android will not
+     * update an app over a copy signed with another key, so the installed copy has to be uninstalled
+     * first (its data goes with it). The system uninstall confirmation is opened for the user — they
+     * can still back out — and Run installs the new build once it is gone.
+     */
+    private fun explainSigningMismatch(packageName: String, log: (String) -> Unit) {
+        log(context.getString(R.string.install_signing_mismatch, packageName))
+        log(context.getString(R.string.install_signing_mismatch_uninstall))
+        val uninstall = Intent(Intent.ACTION_DELETE, Uri.parse("package:$packageName"))
+        if (!PackageLaunchBridge.forwardInstallConfirm(uninstall)) {
+            FullScreenAdGate.runWhenClear {
+                runCatching { context.startActivity(uninstall.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            }
+        }
     }
 
     private companion object {

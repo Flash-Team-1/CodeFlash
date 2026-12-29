@@ -56,7 +56,9 @@ private val COMPOSE_LAYOUTS = listOf("Row", "Column", "Box")
 // ---------------------------------------------------------------------------------------------------
 
 /**
- * Wrap the selection (or the statement at the caret) in `if`, `try/catch`, `run` or `let`. The wrapped
+ * Wrap the selection (or the statement at the caret) in `if`, `if/else`, `try/catch`, `try/finally`,
+ * `for`, `while`, `run` or a Compose layout. The `for`/`while` templates start from a condition that
+ * runs the body at most once / not at all, so an unedited template cannot loop forever. The wrapped
  * text keeps its relative indentation and gains one level, and the caret lands where the user has to type:
  * the `if` condition, or the `catch` body.
  */
@@ -115,6 +117,38 @@ class KotlinSurroundActionProvider : ActionProvider {
                     append(inner).append(reindented).append('\n')
                     append(indent).append("} catch (e: Exception) {\n")
                     append(inner).append("throw e\n")
+                    append(indent).append('}')
+                }
+            },
+            wrap("Surround with 'if/else'") {
+                buildString {
+                    append("if (true) {\n")
+                    append(inner).append(reindented).append('\n')
+                    append(indent).append("} else {\n")
+                    append(inner).append("// TODO\n")
+                    append(indent).append('}')
+                }
+            },
+            wrap("Surround with 'try/finally'") {
+                buildString {
+                    append("try {\n")
+                    append(inner).append(reindented).append('\n')
+                    append(indent).append("} finally {\n")
+                    append(inner).append("// TODO\n")
+                    append(indent).append('}')
+                }
+            },
+            wrap("Surround with 'for'") {
+                buildString {
+                    append("for (i in 0..0) {\n")
+                    append(inner).append(reindented).append('\n')
+                    append(indent).append('}')
+                }
+            },
+            wrap("Surround with 'while'") {
+                buildString {
+                    append("while (false) {\n")
+                    append(inner).append(reindented).append('\n')
                     append(indent).append('}')
                 }
             },

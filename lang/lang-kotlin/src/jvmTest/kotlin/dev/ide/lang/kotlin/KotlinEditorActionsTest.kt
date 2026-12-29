@@ -15,7 +15,10 @@ import dev.ide.lang.kotlin.analysis.KotlinExtractFunctionActionProvider
 import dev.ide.lang.kotlin.analysis.KotlinGenerateEqualsActionProvider
 import dev.ide.lang.kotlin.analysis.KotlinGenerateToStringActionProvider
 import dev.ide.lang.kotlin.analysis.KotlinFunctionBodyActionProvider
+import dev.ide.lang.kotlin.analysis.KotlinChangeSignatureActionProvider
+import dev.ide.lang.kotlin.analysis.KotlinInlineActionProvider
 import dev.ide.lang.kotlin.analysis.KotlinIntroduceVariableActionProvider
+import dev.ide.lang.kotlin.analysis.KotlinUnwrapActionProvider
 import dev.ide.lang.kotlin.analysis.KotlinSurroundActionProvider
 import dev.ide.model.Module
 import dev.ide.vfs.VirtualFile
@@ -78,7 +81,11 @@ class KotlinEditorActionsTest {
     fun surroundOffersEachWrapper() {
         val titles = titles("package demo\nfun f() {\n    println(\"hi\")|\n}\n", KotlinSurroundActionProvider())
         assertEquals(
-            listOf("Surround with 'if'", "Surround with 'try/catch'", "Surround with 'run'"),
+            listOf(
+                "Surround with 'if'", "Surround with 'try/catch'", "Surround with 'if/else'",
+                "Surround with 'try/finally'", "Surround with 'for'", "Surround with 'while'",
+                "Surround with 'run'",
+            ),
             titles,
         )
     }
@@ -426,6 +433,122 @@ class KotlinEditorActionsTest {
                 .isEmpty(),
         )
     }
+
+    // ---- inline / change signature / unwrap -------------------------------------------------------
+
+    @Test
+    fun inlineVariableReplacesItsUseAndDropsTheDeclaration() {
+        val result = apply(
+            "package demo\nfun f() {\n    val total| = 1 + 2\n    println(total)\n}\n",
+            KotlinInlineActionProvider(),
+            "Inline variable",
+        )
+        assertEquals("package demo\nfun f() {\n    println((1 + 2))\n}\n", result)
+    }
+
+    @Test
+    fun inlineFunctionSubstitutesArgumentsAndDropsAPrivateDeclaration() {
+        val result = apply(
+            "package demo\nprivate fun double|(x: Int) = x * 2\nfun f() {\n    println(double(21))\n}\n",
+            KotlinInlineActionProvider(),
+            "Inline function",
+        )
+        assertEquals("package demo\nfun f() {\n    println(((21) * 2))\n}\n", result)
+    }
+
+    @Test
+    fun changeSignatureAddsADefaultedParameter() {
+        val result = apply(
+            "package demo\nfun greet|(name: String) { println(name) }\nfun f() { greet(\"a\") }\n",
+            KotlinChangeSignatureActionProvider(),
+            "Change signature: add parameter with default",
+        )
+        assertTrue("fun greet(name: String, newParam: Any? = null)" in result, result)
+        assertTrue("greet(\"a\")" in result, "call sites are untouched: $result")
+    }
+
+    @Test
+    fun changeSignatureRemovesAnUnusedParameterAndItsArgument() {
+        val result = apply(
+            "package demo\nprivate fun greet(name: String, unused|: Int) { println(name) }\n" +
+                "fun f() { greet(\"a\", 3) }\n",
+            KotlinChangeSignatureActionProvider(),
+            "Change signature: remove parameter",
+        )
+        assertEquals(
+            "package demo\nprivate fun greet(name: String) { println(name) }\nfun f() { greet(\"a\") }\n",
+            result,
+        )
+    }
+
+    @Test
+    fun changeSignatureMovesAParameterAndItsArgument() {
+        val result = apply(
+            "package demo\nprivate fun pair(first: Int, second|: Int) { println(first + second) }\n" +
+                "fun f() { pair(1, 2) }\n",
+            KotlinChangeSignatureActionProvider(),
+            "Change signature: move parameter left",
+        )
+        assertEquals(
+            "package demo\nprivate fun pair(second: Int, first: Int) { println(first + second) }\n" +
+                "fun f() { pair(2, 1) }\n",
+            result,
+        )
+    }
+
+    @Test
+    fun unwrapIfKeepsTheThenBranchDedentedAndRemoveDropsItAll() {
+        val src = "package demo\nfun f() {\n    if (true) {\n        println|(\"a\")\n    } else {\n" +
+            "        println(\"b\")\n    }\n}\n"
+        assertEquals(
+            "package demo\nfun f() {\n    println(\"a\")\n}\n",
+            apply(src, KotlinUnwrapActionProvider(), "Unwrap 'if'"),
+        )
+        assertEquals(
+            "package demo\nfun f() {\n    println(\"b\")\n}\n",
+            apply(src, KotlinUnwrapActionProvider(), "Unwrap 'else'"),
+        )
+        assertEquals(
+            "package demo\nfun f() {\n}\n",
+            apply(src, KotlinUnwrapActionProvider(), "Remove 'if'"),
+        )
+    }
+
+    @Test
+    fun unwrapLoopTryAndLambdaKeepTheirBodies() {
+        assertEquals(
+            "package demo\nfun f() {\n    println(\"a\")\n}\n",
+            apply(
+                "package demo\nfun f() {\n    for (i in 0..2) {\n        println|(\"a\")\n    }\n}\n",
+                KotlinUnwrapActionProvider(), "Unwrap 'for'",
+            ),
+        )
+        assertEquals(
+            "package demo\nfun f() {\n    println(\"a\")\n}\n",
+            apply(
+                "package demo\nfun f() {\n    try {\n        println|(\"a\")\n    } catch (e: Exception) {\n" +
+                    "        println(\"b\")\n    }\n}\n",
+                KotlinUnwrapActionProvider(), "Unwrap 'try'",
+            ),
+        )
+        assertEquals(
+            "package demo\nfun f() {\n    println(\"a\")\n}\n",
+            apply(
+                "package demo\nfun f() {\n    run {\n        println|(\"a\")\n    }\n}\n",
+                KotlinUnwrapActionProvider(), "Unwrap lambda",
+            ),
+        )
+    }
+
+    @Test
+    fun surroundWithIfElseFinallyAndLoops() {
+        val src = "package demo\nfun f() {\n    println(\"hi\")|\n}\n"
+        assertTrue("} else {" in apply(src, KotlinSurroundActionProvider(), "Surround with 'if/else'"))
+        assertTrue("} finally {" in apply(src, KotlinSurroundActionProvider(), "Surround with 'try/finally'"))
+        assertTrue("for (i in 0..0) {" in apply(src, KotlinSurroundActionProvider(), "Surround with 'for'"))
+        assertTrue("while (false) {" in apply(src, KotlinSurroundActionProvider(), "Surround with 'while'"))
+    }
+
 
     // ---- harness ----------------------------------------------------------------------------------
 

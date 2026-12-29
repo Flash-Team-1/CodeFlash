@@ -142,6 +142,39 @@ class CodeActionsTest {
     }
 
     @Test
+    fun unwrapAndRemoveJavaIfLoopAndTry() = demo { ide, main ->
+        fun applyTitle(text: String, caretIn: String, title: String): String {
+            val at = text.indexOf(caretIn)
+            val actions = ide.editorActions(main, text, at, at)
+            val idx = actions.indexOfFirst { it.title == title }
+            assertTrue(idx >= 0, "expected $title, got ${actions.map { it.title }}")
+            return applyEdits(text, ide.run { applyEditorAction(main, text, at, at, idx).editsFor(main) })
+        }
+        val ifText = "package com.example.app;\nclass Main {\n    void f() {\n" +
+            "        if (true) {\n            System.out.println(\"a\");\n        } else {\n" +
+            "            System.out.println(\"b\");\n        }\n    }\n}\n"
+        val unwrapped = applyTitle(ifText, "\"a\"", "Unwrap 'if'")
+        assertTrue("        System.out.println(\"a\");" in unwrapped && "if (" !in unwrapped, unwrapped)
+        val removed = applyTitle(ifText, "\"a\"", "Remove 'if'")
+        assertTrue("println" !in removed, removed)
+        val loopText = ifText.replace(
+            "if (true) {\n            System.out.println(\"a\");\n        } else {\n" +
+                "            System.out.println(\"b\");\n        }",
+            "for (int i = 0; i < 2; i++) {\n            System.out.println(\"a\");\n        }",
+        )
+        assertTrue("for (" !in applyTitle(loopText, "\"a\"", "Unwrap 'for'"))
+        val tryText = loopText.replace(
+            "for (int i = 0; i < 2; i++) {",
+            "try {",
+        ).replace(
+            "        }\n    }\n}",
+            "        } catch (Exception e) {\n            System.out.println(\"b\");\n        }\n    }\n}",
+        )
+        val tryUnwrapped = applyTitle(tryText, "\"a\"", "Unwrap 'try'")
+        assertTrue("try {" !in tryUnwrapped && "println(\"a\")" in tryUnwrapped, tryUnwrapped)
+    }
+
+    @Test
     fun removeUnusedImportDeletesTheLine() = demo { ide, main ->
         val text = Files.readString(main).replace(
             "import com.example.util.Formatter;",

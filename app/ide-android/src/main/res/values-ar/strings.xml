@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">CodeFlash</string>
+    <string name="install_signing_mismatch">رُفض التثبيت: التطبيق %1$s مثبَّت بالفعل وموقَّع بمفتاح مختلف عن مفتاح هذا البناء. لا يحدّث أندرويد أي تطبيق فوق نسخة موقَّعة بمفتاح آخر، لذلك لا يمكن تثبيت هذا البناء فوق النسخة الحالية.</string>
+    <string name="install_signing_mismatch_uninstall">أزل النسخة المثبَّتة أولًا (وتُحذف بياناتها معها)، ثم اضغط «تشغيل» مجددًا لتثبيت هذا البناء. تُفتح الآن شاشة تأكيد إزالة التثبيت، وما زال بإمكانك إلغاؤها.</string>
+</resources>

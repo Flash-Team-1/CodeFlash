@@ -343,6 +343,7 @@ We never collect your code, file or project names, what you type, or anything th
     <string name="filetree_export">Export…</string>
     <string name="filetree_reveal_in_file_manager">Reveal in file manager</string>
     <string name="filetree_rename">Rename</string>
+    <string name="filetree_convert_to_kotlin">Convert to Kotlin</string>
     <string name="filetree_move">Move</string>
     <string name="filetree_copy">Copy</string>
     <string name="filetree_delete">Delete</string>
@@ -1688,6 +1689,7 @@ We never collect your code, file or project names, what you type, or anything th
         <item quantity="other">%1$d items failed: %2$s</item>
     </plurals>
     <string name="fileop_notice_undone">Undone</string>
+    <string name="fileop_notice_converted">Converted to %1$s</string>
 
     <!-- dialogs: ErrorDialog -->
     <string name="errdlg_unexpected">An unexpected error occurred. The app has kept running.</string>
@@ -1857,6 +1859,16 @@ We never collect your code, file or project names, what you type, or anything th
     <string name="plugins_detail_enabled_hint">Takes effect when CodeFlash restarts.</string>
     <string name="plugins_detail_builtin">Ships inside CodeFlash.</string>
     <string name="plugins_detail_adds">What it adds</string>
+    <string name="plugins_detail_does">What it does</string>
+    <string name="plugins_detail_off_title">If you turn it off</string>
+    <string name="plugins_detail_off_essential">This plugin is part of the IDE itself and cannot be turned off: CodeFlash cannot run without it.</string>
+    <string name="plugins_detail_off_lose">You lose what it adds: %1$s. Everything else keeps working, and turning it back on restores it.</string>
+    <string name="plugins_detail_off_generic">Nothing else depends on it: turning it off only removes what this plugin itself adds, and turning it back on restores it.</string>
+    <string name="plugins_detail_off_dependents">%1$s needs this plugin and will not load while it is off.</string>
+    <string name="plugins_detail_off_optional">%1$s works with this plugin; what it does with it becomes unavailable while it is off.</string>
+    <string name="plugins_get_updates_title">Updates available</string>
+    <string name="plugins_get_whats_new">What's new in %2$s (you have %1$s)</string>
+    <string name="plugins_get_whats_new_none">The catalog does not say what changed in this version; the release notes page has the details.</string>
     <string name="plugins_detail_adds_none">It declares nothing it adds.</string>
     <string name="plugins_detail_details">Details</string>
     <string name="plugins_detail_id">ID</string>

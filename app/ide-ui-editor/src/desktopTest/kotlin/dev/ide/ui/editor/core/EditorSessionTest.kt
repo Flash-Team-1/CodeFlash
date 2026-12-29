@@ -188,6 +188,37 @@ class EditorSessionTest {
         assertTrue(!s.tabOut(), "a closer already in the file is not a typing scope")
     }
 
+    // ---- Tab on a completed argument: next argument, then past the closing paren ----
+
+    @Test
+    fun tabOnACompletedArgumentSelectsTheNextThenLeavesTheCall() {
+        val s = session("foo(alpha, beta, gamma)", 9, CodeLanguage.Kotlin) // caret after `alpha`
+        assertTrue(s.tabToNextArgument())
+        assertEquals(TextRange(11, 15), s.selection, "the next argument is selected")
+        assertTrue(s.tabToNextArgument())
+        assertEquals(TextRange(17, 22), s.selection)
+        assertTrue(s.tabToNextArgument())
+        assertEquals("foo(alpha, beta, gamma)‸", s.withCaret(), "after the last argument, Tab leaves the call")
+        assertTrue(!s.tabToNextArgument())
+    }
+
+    @Test
+    fun tabMidArgumentOrInAControlParenDoesNotJump() {
+        assertTrue(!session("foo(alpha, beta)", 7, CodeLanguage.Kotlin).tabToNextArgument(), "mid-argument Tab indents")
+        assertTrue(!session("if (ready) go()", 9, CodeLanguage.Kotlin).tabToNextArgument(), "a control paren is not a call")
+        assertTrue(!session("val x = (alpha + beta)", 14, CodeLanguage.Kotlin).tabToNextArgument(), "a grouping paren is not a call")
+        assertTrue(!session("foo()", 4, CodeLanguage.Kotlin).tabToNextArgument(), "no argument is completed yet")
+    }
+
+    @Test
+    fun tabNextArgumentIgnoresCommasInStringsAndNestedCalls() {
+        val s = session("foo(\"a,b\", bar(1, 2), baz)", 9, CodeLanguage.Kotlin) // caret after the string
+        assertTrue(s.tabToNextArgument())
+        assertEquals(TextRange(11, 20), s.selection, "the nested call is one argument")
+        assertTrue(s.tabToNextArgument())
+        assertEquals(TextRange(22, 25), s.selection)
+    }
+
     @Test
     fun deletingTheCloserForgetsThePair() {
         val s = typed("f", "(a")

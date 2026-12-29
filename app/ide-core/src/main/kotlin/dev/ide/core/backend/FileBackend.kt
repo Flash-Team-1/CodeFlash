@@ -11,7 +11,9 @@ import dev.ide.ui.backend.NodeKind
 import dev.ide.ui.backend.PackageSegment
 import dev.ide.ui.backend.TreeNode
 import dev.ide.ui.backend.TreeViewMode
+import dev.ide.core.convert.JavaToKotlin
 import dev.ide.ui.backend.UiConflictChoice
+import dev.ide.ui.backend.UiConvertResult
 import dev.ide.ui.backend.UiDeleteResult
 import dev.ide.ui.backend.UiDirEntry
 import dev.ide.ui.backend.UiTransferItem
@@ -694,6 +696,31 @@ internal class FileBackend(private val ctx: BackendContext) : FileService {
             target.toString()
         }
     }.getOrNull()
+
+    override fun convertJavaToKotlin(path: String): UiConvertResult {
+        val source = Paths.get(path)
+        if (!source.fileName.toString().endsWith(".java", ignoreCase = true)) {
+            return UiConvertResult(false, "Only a .java file can be converted to Kotlin.")
+        }
+        if (!Files.isRegularFile(source)) return UiConvertResult(false, "That file no longer exists.")
+        val target = source.resolveSibling(source.fileName.toString().dropLast(5) + ".kt")
+        if (Files.exists(target)) {
+            return UiConvertResult(false, "${target.fileName} already exists; delete or rename it first.")
+        }
+        val converted = runCatching {
+            JavaToKotlin.convert(Files.readString(source))
+        }.getOrElse { return UiConvertResult(false, "Conversion failed: ${it.message}") }
+        return runCatching {
+            Files.writeString(target, converted.text)
+            Files.delete(source)
+            ctx.services.events.fileCreated(target)
+            ctx.bumpFileSystemEpoch()
+            UiConvertResult(true, newPath = target.toString(), warnings = converted.warnings)
+        }.getOrElse {
+            runCatching { Files.deleteIfExists(target) }
+            UiConvertResult(false, "Conversion failed: ${it.message}")
+        }
+    }
 
     override fun deletePath(path: String): Boolean {
         val ok = ctx.services.deletePath(Paths.get(path))

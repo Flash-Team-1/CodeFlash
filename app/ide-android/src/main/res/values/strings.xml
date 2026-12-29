@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">CodeFlash</string>
+    <string name="install_signing_mismatch">Install refused: %1$s is already installed, signed with a different key than this build. Android never updates an app over a copy signed with another key, so this build cannot be installed over it.</string>
+    <string name="install_signing_mismatch_uninstall">Uninstall the installed copy first (its data is removed with it), then Run again to install this build. The uninstall confirmation is opening now; you can still cancel it.</string>
 </resources>

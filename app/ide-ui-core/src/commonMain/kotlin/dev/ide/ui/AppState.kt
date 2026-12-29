@@ -1913,7 +1913,7 @@ class IdeUiState(
     var pendingTransfer by mutableStateOf<PendingTransfer?>(null)
 
     /** What a finished file operation reports in the tree's snackbar. */
-    enum class FileOpKind { Moved, Copied, Deleted, Undone }
+    enum class FileOpKind { Moved, Copied, Deleted, Undone, Converted }
 
     /**
      * The snackbar's report of the last file operation: [count] items [kind] (into [target], a folder's name, for a
@@ -1943,6 +1943,31 @@ class IdeUiState(
     }
 
     fun dismissFileOpNotice() { fileOpNotice = null }
+
+    /**
+     * Convert one Java file to Kotlin in place: the backend writes `Foo.kt`, removes `Foo.java`,
+     * and reports what needs review; the converted file opens and the warnings ride the tree
+     * snackbar so nothing the converter could not do faithfully passes silently.
+     */
+    fun convertJavaToKotlin(path: String) {
+        scope.launch {
+            val result = withContext(ioDispatcher) { backend.files.convertJavaToKotlin(path) }
+            loadTree()
+            if (result.success && result.newPath != null) {
+                val name = result.newPath.substringAfterLast('/').substringAfterLast('\\')
+                open(result.newPath, name)
+                notify(
+                    FileOpKind.Converted, 1, name, emptyMap(), emptyList(),
+                    message = result.warnings.joinToString("\n"),
+                )
+            } else {
+                notify(
+                    FileOpKind.Converted, 0, null,
+                    mapOf(path to result.message.ifBlank { "Conversion failed." }), emptyList(),
+                )
+            }
+        }
+    }
 
     /** Put [paths] on the file clipboard, to be moved by the next paste. */
     fun cutToClipboard(paths: List<String>) { if (paths.isNotEmpty()) fileClipboard = FileClipboard(paths, cut = true) }

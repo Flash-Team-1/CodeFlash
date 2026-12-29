@@ -899,6 +899,148 @@ class EditorSession(
         return true
     }
 
+    /**
+     * Tab on a completed call argument: move to the next argument (selecting it, so typing replaces
+     * it and another Tab moves on again), or past the closing paren after the last one. "Completed"
+     * is the caret at an argument's end — the next thing is the comma or the `)` — or a whole
+     * argument selected, which is where the previous Tab landed. Mid-argument, Tab still indents,
+     * and a grouping or control-flow paren (`if (x|)`, `(a + b|)`) is not a call, so it never jumps.
+     * Returns false when there is nowhere to jump to (the caller indents / steps out of a pair).
+     */
+    fun tabToNextArgument(): Boolean {
+        val text = doc.chars
+        val sel = selection
+        val open = enclosingCallParen(text, sel.min) ?: return false
+        val (close, commas) = callParenShape(text, open) ?: return false
+        if (sel.max > close) return false
+        // Argument spans, trimmed: [open+1, comma) … (lastComma, close).
+        val bounds = listOf(open) + commas + listOf(close)
+        val args = (0 until bounds.size - 1).map { i ->
+            var s = bounds[i] + 1
+            var e = bounds[i + 1]
+            while (s < e && text[s].isWhitespace()) s++
+            while (e > s && text[e - 1].isWhitespace()) e--
+            s to e
+        }
+        val index = args.indexOfFirst { (s, e) ->
+            if (sel.collapsed) sel.start in s..e && sel.start == e else sel.min == s && sel.max == e
+        }
+        if (index < 0) return false
+        // An empty argument list is not a completed argument.
+        if (args.size == 1 && args[0].first == args[0].second) return false
+        if (index == args.lastIndex) {
+            updateSelectionAndComposing(TextRange(close + 1), null)
+        } else {
+            val (s, e) = args[index + 1]
+            updateSelectionAndComposing(TextRange(s, e), null)
+        }
+        return true
+    }
+
+    /** The `(` of the call the caret at [offset] is inside, or null: the nearest unmatched opener
+     *  whose callee is a name / `)` / `]` / `>` (not a keyword or a grouping paren). */
+    private fun enclosingCallParen(text: CharSequence, offset: Int): Int? {
+        var depth = 0
+        var i = offset - 1
+        while (i >= 0) {
+            i = skipLiteralBackwards(text, i)
+            if (i < 0) return null
+            when (text[i]) {
+                ')', ']', '}' -> depth++
+                '(', '[', '{' -> {
+                    if (depth == 0) {
+                        if (text[i] != '(') return null
+                        return i.takeIf { isCallParen(text, it) }
+                    }
+                    depth--
+                }
+            }
+            i--
+        }
+        return null
+    }
+
+    private fun isCallParen(text: CharSequence, open: Int): Boolean {
+        var i = open - 1
+        while (i >= 0 && (text[i] == ' ' || text[i] == '\t')) i--
+        if (i < 0) return false
+        if (text[i] == ')' || text[i] == ']' || text[i] == '>') return true
+        if (!text[i].isLetterOrDigit() && text[i] != '_' && text[i] != '$') return false
+        var s = i
+        while (s >= 0 && (text[s].isLetterOrDigit() || text[s] == '_' || text[s] == '$')) s--
+        val word = text.subSequence(s + 1, i + 1).toString()
+        return word !in setOf("if", "while", "for", "when", "catch", "switch", "return", "synchronized")
+    }
+
+    /** The matching `)` of the call paren at [open] and its top-level comma offsets, or null when
+     *  the paren never closes. Strings, chars and comments do not count as brackets or commas. */
+    private fun callParenShape(text: CharSequence, open: Int): Pair<Int, List<Int>>? {
+        val commas = ArrayList<Int>()
+        var depth = 0
+        var i = open
+        while (i < text.length) {
+            val skipped = skipLiteralForwards(text, i)
+            if (skipped != i) { i = skipped; continue }
+            when (text[i]) {
+                '(', '[', '{' -> depth++
+                ')', ']', '}' -> {
+                    depth--
+                    if (depth == 0) return if (text[i] == ')') i to commas else null
+                    if (depth < 0) return null
+                }
+                ',' -> if (depth == 1) commas += i
+            }
+            i++
+        }
+        return null
+    }
+
+    /** Past a string/char/comment starting at [i], or [i] itself when none starts there. */
+    private fun skipLiteralForwards(text: CharSequence, i: Int): Int {
+        val c = text[i]
+        if (c == '"' || c == '\'') {
+            // A Kotlin raw string opens and closes with three quotes.
+            if (c == '"' && text.startsWith("\"\"\"", i)) {
+                val end = text.indexOf("\"\"\"", i + 3)
+                return if (end < 0) text.length else end + 3
+            }
+            var j = i + 1
+            while (j < text.length && text[j] != c && text[j] != '\n') {
+                if (text[j] == '\\') j++
+                j++
+            }
+            return minOf(j + 1, text.length)
+        }
+        if (c == '/' && i + 1 < text.length && text[i + 1] == '/') {
+            var j = i + 2
+            while (j < text.length && text[j] != '\n') j++
+            return j
+        }
+        if (c == '/' && i + 1 < text.length && text[i + 1] == '*') {
+            val end = text.indexOf("*/", i + 2)
+            return if (end < 0) text.length else end + 2
+        }
+        return i
+    }
+
+    /** The index just before a string/char/comment ending at or before [i] when [i] is inside one
+     *  on its line, else [i]. Only the same line is scanned: a bracket in a string on an earlier
+     *  line cannot enclose this caret, and a multi-line raw string is left to the forward shape. */
+    private fun skipLiteralBackwards(text: CharSequence, i: Int): Int {
+        var lineStart = i
+        while (lineStart > 0 && text[lineStart - 1] != '\n') lineStart--
+        var j = lineStart
+        var result = i
+        while (j <= i) {
+            val skipped = skipLiteralForwards(text, j)
+            if (skipped != j) {
+                if (j <= i && i < skipped) result = j - 1
+                j = skipped
+            } else j++
+        }
+        return result
+    }
+
     /** Keep [typedPairs] on their brackets across [edit]; a pair whose opener or closer it touched is dropped. */
     /** [range] moved by [edit]: an end before the edit stays, one after it moves by the delta, one inside the
      *  replaced text lands at the end of the insertion. */

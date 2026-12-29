@@ -99,6 +99,16 @@ import dev.ide.ui.generated.resources.plugins_change_uninstalled
 import dev.ide.ui.generated.resources.plugins_change_updated
 import dev.ide.ui.generated.resources.plugins_changes_more
 import dev.ide.ui.generated.resources.plugins_detail_adds
+import dev.ide.ui.generated.resources.plugins_detail_does
+import dev.ide.ui.generated.resources.plugins_detail_off_dependents
+import dev.ide.ui.generated.resources.plugins_detail_off_essential
+import dev.ide.ui.generated.resources.plugins_detail_off_generic
+import dev.ide.ui.generated.resources.plugins_detail_off_lose
+import dev.ide.ui.generated.resources.plugins_detail_off_optional
+import dev.ide.ui.generated.resources.plugins_detail_off_title
+import dev.ide.ui.generated.resources.plugins_get_updates_title
+import dev.ide.ui.generated.resources.plugins_get_whats_new
+import dev.ide.ui.generated.resources.plugins_get_whats_new_none
 import dev.ide.ui.generated.resources.plugins_detail_adds_none
 import dev.ide.ui.generated.resources.plugins_detail_api
 import dev.ide.ui.generated.resources.plugins_detail_app_info
@@ -237,11 +247,13 @@ fun PluginsScreen(
     var getFocus by remember { mutableStateOf(focusPlugin) }
     // What the published plugins are called, for naming a plugin another one uses by more than its id. Fetched
     // only when some plugin here uses one this device does not have.
-    val wantsNames = plugins.any { it.missingRequired.isNotEmpty() || it.missingOptional.isNotEmpty() }
     var published by remember { mutableStateOf<List<UiPluginDownload>>(emptyList()) }
-    LaunchedEffect(wantsNames) {
-        if (wantsNames) published = runCatching { backend.settings.pluginDownloads().plugins }.getOrDefault(emptyList())
+    // Fetched once when the screen opens: it names the plugins another one uses, and its update
+    // count badges the Get tab. The once-a-day check at app start keeps the cached catalog fresh.
+    LaunchedEffect(Unit) {
+        published = runCatching { backend.settings.pluginDownloads().plugins }.getOrDefault(emptyList())
     }
+    val pluginUpdateCount = published.count { it.updateAvailable }
     val getPlugin: (String) -> Unit = { id -> getFocus = id; detailId = null; tab = PluginsTab.Get; query = "" }
 
     val refresh: suspend () -> Unit = {
@@ -314,13 +326,14 @@ fun PluginsScreen(
                             onOpenAppInfo = detail.app?.let { { backend.settings.openPluginAppInfo(detail.id) } },
                             published = published,
                             onGet = getPlugin,
+                            all = plugins,
                         )
                     }
                 }
                 return@Column
             }
             Box(Modifier.entranceReveal(order = 1)) {
-                PluginTabs(tab, installed.size, builtIn.size) { tab = it; query = ""; getFocus = null }
+                PluginTabs(tab, installed.size, builtIn.size, pluginUpdateCount) { tab = it; query = ""; getFocus = null }
             }
             // Keyed by tab: switching tabs composes the new tab's list afresh, so it staggers in again.
             key(tab) {
@@ -488,7 +501,7 @@ private fun UiPluginInfo.matches(query: String): Boolean {
 }
 
 @Composable
-private fun PluginTabs(selected: PluginsTab, installedCount: Int, builtInCount: Int, onSelect: (PluginsTab) -> Unit) {
+private fun PluginTabs(selected: PluginsTab, installedCount: Int, builtInCount: Int, updateCount: Int = 0, onSelect: (PluginsTab) -> Unit) {
     PrimaryTabRow(
         selectedTabIndex = PluginsTab.entries.indexOf(selected),
         containerColor = MaterialTheme.colorScheme.surface,
@@ -506,7 +519,7 @@ private fun PluginTabs(selected: PluginsTab, installedCount: Int, builtInCount: 
                     TabLabel(
                         stringResource(t.label),
                         when (t) {
-                            PluginsTab.Get -> null
+                            PluginsTab.Get -> updateCount.takeIf { it > 0 }
                             PluginsTab.Installed -> installedCount
                             PluginsTab.BuiltIn -> builtInCount
                         },
@@ -716,6 +729,8 @@ private fun PluginDetail(
     onOpenAppInfo: (() -> Unit)?,
     published: List<UiPluginDownload> = emptyList(),
     onGet: (String) -> Unit = {},
+    /** Every plugin on this device, so the page can name the ones that need this one. */
+    all: List<UiPluginInfo> = emptyList(),
 ) {
     val c = MaterialTheme.colorScheme
     Column(
@@ -737,7 +752,9 @@ private fun PluginDetail(
             }
         }
         if (p.description.isNotBlank()) {
-            Text(LocalBackendText.current.tr(p.description), style = MaterialTheme.typography.bodyMedium, color = c.onSurface)
+            Section(title = stringResource(Res.string.plugins_detail_does)) {
+                Text(LocalBackendText.current.tr(p.description), style = MaterialTheme.typography.bodyMedium, color = c.onSurface)
+            }
         }
 
         p.error?.let { error ->
@@ -781,6 +798,55 @@ private fun PluginDetail(
                         }
                     }
                     CaSwitch(p.enabled, onToggle)
+                }
+            }
+        }
+
+        // What turning it off costs, stated before the switch is ever touched: an essential plugin
+        // cannot go off at all, a needed one takes its dependents with it, and the rest lose exactly
+        // the capability groups the section below lists.
+        Section(title = stringResource(Res.string.plugins_detail_off_title)) {
+            val dependents = all.filter { p.id in it.dependsOn }
+            val optionalUsers = all.filter { p.id in it.optionalDependsOn }
+            val groups = groupCapabilities(p.capabilities)
+            when {
+                p.essential -> Text(
+                    stringResource(Res.string.plugins_detail_off_essential),
+                    style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant,
+                )
+                else -> {
+                    if (groups.isNotEmpty()) {
+                        Text(
+                            stringResource(
+                                Res.string.plugins_detail_off_lose,
+                                groups.map { (group, _) -> stringResource(group.label) }.joinToString("  ·  "),
+                            ),
+                            style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant,
+                        )
+                    } else {
+                        Text(
+                            stringResource(Res.string.plugins_detail_off_generic),
+                            style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant,
+                        )
+                    }
+                    if (dependents.isNotEmpty()) {
+                        Text(
+                            stringResource(
+                                Res.string.plugins_detail_off_dependents,
+                                dependents.joinToString(", ") { LocalBackendText.current.tr(it.name) },
+                            ),
+                            style = MaterialTheme.typography.bodyMedium, color = c.error,
+                        )
+                    }
+                    if (optionalUsers.isNotEmpty()) {
+                        Text(
+                            stringResource(
+                                Res.string.plugins_detail_off_optional,
+                                optionalUsers.joinToString(", ") { LocalBackendText.current.tr(it.name) },
+                            ),
+                            style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant,
+                        )
+                    }
                 }
             }
         }
@@ -961,11 +1027,24 @@ private fun GetPlugins(backend: IdeBackend, onOpenUrl: ((String) -> Unit)?, focu
                         TextButton({ result = null; attempt++ }) { Text(stringResource(Res.string.plugins_get_retry)) }
                     }
                 }
-                // The list arrives after a fetch, so it staggers in when it lands rather than with the screen.
-                // The plugin another one's page asked for leads, outlined, so it is the first thing seen.
-                val shown = r.plugins.sortedByDescending { it.id == focus }
-                shown.forEachIndexed { i, d ->
-                    key(d.id) { Box(Modifier.entranceReveal(order = 1 + i)) { DownloadCard(d, onOpenUrl, focused = d.id == focus) } }
+                // Updates lead, under their own heading: they are what the daily check found, and each
+                // card says what changed. The plugin another one's page asked for leads its group,
+                // outlined, so it is the first thing seen there.
+                val updates = r.plugins.filter { it.updateAvailable }.sortedByDescending { it.id == focus }
+                val rest = r.plugins.filterNot { it.updateAvailable }.sortedByDescending { it.id == focus }
+                if (updates.isNotEmpty()) {
+                    Text(
+                        stringResource(Res.string.plugins_get_updates_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    updates.forEachIndexed { i, d ->
+                        key(d.id) { Box(Modifier.entranceReveal(order = 1 + i)) { DownloadCard(d, onOpenUrl, focused = d.id == focus) } }
+                    }
+                }
+                rest.forEachIndexed { i, d ->
+                    key(d.id) { Box(Modifier.entranceReveal(order = 1 + updates.size + i)) { DownloadCard(d, onOpenUrl, focused = d.id == focus) } }
                 }
             }
         }
@@ -1027,6 +1106,21 @@ private fun DownloadCard(d: UiPluginDownload, onOpenUrl: ((String) -> Unit)?, fo
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Symbol(CaSymbols.update, contentDescription = null, size = 18.dp, tint = Ide.colors.warning)
                     Text(stringResource(Res.string.plugins_get_needs_host, it), style = MaterialTheme.typography.bodySmall, color = Ide.colors.warning)
+                }
+            }
+            if (d.updateAvailable) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        stringResource(Res.string.plugins_get_whats_new, d.installedVersion.orEmpty(), d.version),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = c.onSurface,
+                    )
+                    Text(
+                        d.changelog.ifBlank { stringResource(Res.string.plugins_get_whats_new_none) },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = c.onSurfaceVariant,
+                    )
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

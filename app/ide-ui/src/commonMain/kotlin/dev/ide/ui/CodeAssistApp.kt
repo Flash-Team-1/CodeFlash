@@ -147,6 +147,8 @@ fun CodeAssistApp(
     var updateVisible by remember { mutableStateOf(false) }
     var updateSnoozes by remember { mutableStateOf(0) }
     LaunchedEffect(Unit) {
+        // Once a day, whether or not the Plugins screen is ever opened.
+        app.checkPluginUpdatesDaily()
         RemoteFeatures.replace(backend.store.myFeatures())
         runCatching { backend.store.pullAnnouncements() }
         val latest = backend.store.latestUpdate(fileActions.appVersionCode)

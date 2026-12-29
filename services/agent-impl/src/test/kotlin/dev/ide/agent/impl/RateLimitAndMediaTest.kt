@@ -78,6 +78,18 @@ class RateLimitAndMediaTest {
         )
     }
 
+    @Test
+    fun openAiDefaultIsTheCurrentFamilyAndPreferredPicksWhatTheAccountOffers() {
+        val provider = OpenAiProvider(CapturingTransport())
+        assertEquals("gpt-6.2-sol", provider.defaultModel)
+        assertTrue(provider.models.none { it.id == "gpt-5" || it.id == "gpt-5-mini" }, "shut-down models are not offered")
+        assertEquals(
+            "gpt-6.1-terra",
+            provider.preferredModel(listOf(LlmModelInfo("gpt-5.6-luna", "x"), LlmModelInfo("gpt-6.1-terra", "x"))),
+        )
+        assertNull(provider.preferredModel(listOf(LlmModelInfo("someone-elses-model", "x"))))
+    }
+
     private fun geminiBody(request: LlmRequest): String {
         val transport = CapturingTransport()
         runBlocking { GeminiProvider(transport).client(ProviderConfig("k")).chat(request).toList() }

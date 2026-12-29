@@ -185,5 +185,9 @@ object KotlinAnalysisSupport {
         extensions.register(ACTION_PROVIDER_EP, KotlinExtractFunctionActionProvider(), plugin)
         extensions.register(ACTION_PROVIDER_EP, KotlinGenerateEqualsActionProvider(), plugin)
         extensions.register(ACTION_PROVIDER_EP, KotlinGenerateToStringActionProvider(), plugin)
+        // Refactorings (see KotlinRefactorActions): inline, change signature, unwrap/remove.
+        extensions.register(ACTION_PROVIDER_EP, KotlinInlineActionProvider(), plugin)
+        extensions.register(ACTION_PROVIDER_EP, KotlinChangeSignatureActionProvider(), plugin)
+        extensions.register(ACTION_PROVIDER_EP, KotlinUnwrapActionProvider(), plugin)
     }
 }

@@ -189,6 +189,30 @@ class CodeAssistAppState(
     /** Where the manual check stands, shown under the Settings row. */
     var updateCheckState: UpdateCheckState by mutableStateOf(UpdateCheckState.Idle)
 
+    /**
+     * Plugin updates the once-a-day check found, newest catalog against what this device has. The
+     * Plugins screen's Get tab leads with them and says what changed; this is the check that keeps
+     * that list fresh without the user opening the screen first.
+     */
+    var pluginUpdates: List<dev.ide.ui.backend.UiPluginDownload> by mutableStateOf(emptyList())
+        private set
+
+    /**
+     * Check the plugin catalog for updates at most once a day. The fetch also refreshes the cached
+     * catalog the Get tab reads offline. A failed check still stamps the day, so a device without a
+     * connection does not retry on every launch; opening Get plugins always fetches afresh.
+     */
+    fun checkPluginUpdatesDaily() {
+        val now = dev.ide.ui.platform.nowMillis()
+        val last = backend.settings.preference(PLUGIN_UPDATE_CHECK_PREF)?.toLongOrNull() ?: 0L
+        if (now - last < PLUGIN_UPDATE_CHECK_INTERVAL_MS) return
+        scope.launch {
+            val downloads = runCatching { backend.settings.pluginDownloads() }.getOrNull()
+            backend.settings.setPreference(PLUGIN_UPDATE_CHECK_PREF, now.toString())
+            if (downloads != null) pluginUpdates = downloads.plugins.filter { it.updateAvailable }
+        }
+    }
+
     fun checkForUpdates() {
         if (updateCheckState == UpdateCheckState.Checking) return
         updateCheckState = UpdateCheckState.Checking
@@ -1746,3 +1770,9 @@ data class PluginGate(val rootPath: String, val check: dev.ide.ui.backend.UiProj
 
 /** Where a manual update check stands. */
 enum class UpdateCheckState { Idle, Checking, UpToDate }
+
+/** When the plugin catalog was last checked for updates (epoch millis), so it happens once a day. */
+private const val PLUGIN_UPDATE_CHECK_PREF = "plugins.updateCheck.lastAt"
+
+/** A day between plugin update checks. */
+private const val PLUGIN_UPDATE_CHECK_INTERVAL_MS = 24L * 60 * 60 * 1000

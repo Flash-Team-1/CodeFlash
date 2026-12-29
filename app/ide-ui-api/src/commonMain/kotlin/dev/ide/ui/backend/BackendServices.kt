@@ -50,6 +50,14 @@ interface FileService {
     /** Create `[parentPath]/[name]` (intermediate dirs included). Bumps [fileSystemEpoch]. */
     fun createDirectory(parentPath: String, name: String): String? = null
 
+    /**
+     * Convert the Java file at [path] to Kotlin beside it (`Foo.java` -> `Foo.kt`) and remove the
+     * Java original, reporting what needs a human look in [UiConvertResult.warnings]. Refused when
+     * the `.kt` file already exists, so nothing is ever overwritten.
+     */
+    fun convertJavaToKotlin(path: String): UiConvertResult =
+        UiConvertResult(false, "Converting Java to Kotlin is not available here.")
+
     /** Delete a file or directory/package (recursively). Bumps [fileSystemEpoch]. */
     fun deletePath(path: String): Boolean = false
 
@@ -2154,6 +2162,8 @@ data class UiPluginDownload(
     val updateAvailable: Boolean = false,
     /** The oldest CodeFlash it loads in, when this one is older; null when this IDE is new enough. */
     val needsHost: String? = null,
+    /** What changed in [version], from the catalog; empty when the catalog states none. */
+    val changelog: String = "",
 )
 
 /** What happened to a plugin that the IDE running now has not taken up. */

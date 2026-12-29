@@ -5995,6 +5995,7 @@ internal fun w339(o: RemoteOut, v: dev.ide.ui.backend.UiPluginDownload) {
     o.opt(v.installedVersion) { n770 -> o.string(n770) }
     o.bool(v.updateAvailable)
     o.opt(v.needsHost) { n771 -> o.string(n771) }
+    o.string(v.changelog)
 }
 internal fun r339(i: RemoteIn): dev.ide.ui.backend.UiPluginDownload = dev.ide.ui.backend.UiPluginDownload(
     id = i.str(),
@@ -6011,6 +6012,7 @@ internal fun r339(i: RemoteIn): dev.ide.ui.backend.UiPluginDownload = dev.ide.ui
     installedVersion = i.opt { i.str() },
     updateAvailable = i.bool(),
     needsHost = i.opt { i.str() },
+    changelog = i.str(),
 )
 
 internal fun w340(o: RemoteOut, v: dev.ide.ui.backend.UiPluginLeftover) {

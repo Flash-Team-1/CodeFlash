@@ -210,6 +210,8 @@ fun FileNavigator(
     onMove: (TreeNode) -> Unit = {},
     onCopy: (TreeNode) -> Unit = {},
     onDelete: (TreeNode) -> Unit = {},
+    /** Convert a `.java` file to Kotlin (offered only on Java files). */
+    onConvertJavaToKotlin: (TreeNode) -> Unit = {},
     canReveal: Boolean = false,
     onReveal: (TreeNode) -> Unit = {},
     /** Plugin-contributed context-menu items for a tree node (the `fileContext` place). Resolved when a row's
@@ -250,7 +252,8 @@ fun FileNavigator(
         contextMenuFor,
         onContextAction,
         canExport,
-        onExport
+        onExport,
+        onConvertJavaToKotlin
     )
     val rootDir = root.dirPath
     val selection = LocalTreeStateSeed.current?.selection ?: remember { TreeSelection() }
@@ -651,6 +654,7 @@ private class FileRowActions(
     val onContextAction: (String, TreeNode) -> Unit = { _, _ -> },
     val canExport: Boolean = false,
     val onExport: (TreeNode) -> Unit = {},
+    val onConvertJavaToKotlin: (TreeNode) -> Unit = {},
 )
 
 /** The label shown in the scope dropdown for a view mode. */
@@ -1249,6 +1253,11 @@ private fun RowMenuItems(
     }
     val organizeItems: @Composable () -> Unit = {
         FileActionItem(CaIcons.docText, stringResource(Res.string.filetree_rename)) { close(); ctx.onRename(node) }
+        if (node.kind == NodeKind.File && node.name.endsWith(".java", ignoreCase = true)) {
+            FileActionItem(CaIcons.docText, stringResource(Res.string.filetree_convert_to_kotlin)) {
+                close(); ctx.onConvertJavaToKotlin(node)
+            }
+        }
         if (fileOps != null) {
             FileActionItem(CaIcons.arrowRight, stringResource(Res.string.filetree_move_to)) { close(); fileOps.onMoveTo(listOf(node)) }
             FileActionItem(CaIcons.copy, stringResource(Res.string.filetree_copy_to)) { close(); fileOps.onCopyTo(listOf(node)) }

@@ -29,7 +29,7 @@ class OpenRouterProvider(private val transport: LlmTransport) : LlmProvider {
     override val models: List<LlmModelInfo> = listOf(
         LlmModelInfo("anthropic/claude-opus-5", "Claude Opus 5"),
         LlmModelInfo("anthropic/claude-sonnet-5", "Claude Sonnet 5"),
-        LlmModelInfo("openai/gpt-5", "GPT-5"),
+        LlmModelInfo("openai/gpt-6.2-sol", "GPT-6.2 Sol"),
         LlmModelInfo("google/gemini-2.5-flash", "Gemini 2.5 Flash"),
     )
     override val defaultModel: String = "anthropic/claude-opus-5"

@@ -27,6 +27,12 @@ data class PluginDownload(
     val capabilities: List<String> = emptyList(),
     /** A short label for what it is for ("C/C++", "Dart · Flutter"). */
     val languages: String = "",
+    /**
+     * What changed in [version], as the catalog's `changelog` column states it, shown beside an
+     * available update. Empty when the catalog row carries none (the column is optional server-side;
+     * the page then says only which versions the update moves between).
+     */
+    val changelog: String = "",
 )
 
 /**

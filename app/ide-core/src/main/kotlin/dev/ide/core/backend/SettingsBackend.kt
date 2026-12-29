@@ -228,6 +228,7 @@ internal class SettingsBackend(private val ctx: BackendContext) : SettingsServic
                     installedVersion = have,
                     updateAvailable = have != null && dev.ide.plugin.PluginVersions.compare(have, d.version) < 0,
                     needsHost = d.minHostVersion?.takeUnless { dev.ide.plugin.PluginVersions.satisfies(host, it) },
+                    changelog = d.changelog,
                 )
             }
             dev.ide.ui.backend.UiPluginDownloads(plugins, unavailable = if (plugins.isEmpty()) problem else null, cached = cached)

@@ -1908,6 +1908,18 @@ data class UiInheritorTarget(val fqn: String, val kind: String)
 /** The renameable symbol under the caret: its current [oldName] and a human [kind] label (e.g. "method"). */
 data class UiRenameTarget(val oldName: String, val kind: String)
 
+/**
+ * The outcome of converting one Java file to Kotlin: the new `.kt` path on success, and the
+ * converter's [warnings] — the constructs it could not convert faithfully and left for review.
+ * [message] is the backend's reason on failure (for example the `.kt` file already exists).
+ */
+data class UiConvertResult(
+    val success: Boolean,
+    val message: String = "",
+    val newPath: String? = null,
+    val warnings: List<String> = emptyList(),
+)
+
 /** Outcome of a project-wide rename. [newPath] is set when the edited file was itself renamed (reopen it). */
 data class UiRenameResult(
     val success: Boolean,

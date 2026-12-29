@@ -172,6 +172,8 @@ object GradleProjectExport {
         val compose: Boolean,
         val parcelize: Boolean,
         val serialization: Boolean,
+        /** The module's C/C++ side, when it has one: exported as an Android Studio Native C++ project. */
+        val native: NativeModule?,
     ) {
         val isRoot: Boolean get() = path == ":"
         val buildFile: String get() = if (isRoot) "build.gradle.kts" else "$relDir/build.gradle.kts"
@@ -231,6 +233,7 @@ object GradleProjectExport {
             parcelize = kotlin && (features?.parcelize == true || declared.any { it.startsWith("org.jetbrains.kotlin:kotlin-parcelize") }),
             serialization = kotlin &&
                 (features?.serialization == true || declared.any { it.startsWith("org.jetbrains.kotlinx:kotlinx-serialization") }),
+            native = detectNative(data, dir, android, notes),
         )
     }
 
@@ -312,6 +315,105 @@ object GradleProjectExport {
                 stream.anyMatch { Files.isRegularFile(it) && it.fileName.toString().endsWith(".kt") }
             }
         }
+
+
+    /**
+     * A module's C/C++ side as the export needs it: the library it builds, its sources (relative to the
+     * module directory), and the ABIs, language standard and system libraries the NDK facet named.
+     * [existingCmake] is a `CMakeLists.txt` the project already had, which is kept rather than replaced.
+     */
+    private class NativeModule(
+        val libraryName: String,
+        val sources: List<String>,
+        val abis: List<String>,
+        val cppStandard: String?,
+        val libraries: List<String>,
+        val existingCmake: Boolean,
+    )
+
+    /**
+     * The C/C++ side of a module, read off disk and the generic `[ndk]` facet table an NDK plugin keeps
+     * in `module.toml` (`libraryName`, and defensively `abis`/`abiFilters`, `cppStandard`/`standard`,
+     * `libraries`/`libs`, each a list or a comma-separated string). Sources on disk are the ground truth:
+     * a module with C/C++ files exports as a Native C++ project even when no facet claimed it, and a
+     * facet with no sources exports nothing but a note.
+     */
+    private fun detectNative(
+        data: ModuleData,
+        dir: Path,
+        android: AndroidFacet?,
+        notes: MutableList<String>,
+    ): NativeModule? {
+        val facet = data.facets.firstOrNull { it.tomlTable == "ndk" }?.values.orEmpty()
+        val sources = nativeSources(dir)
+        if (sources.isEmpty()) {
+            if (facet.isNotEmpty()) {
+                notes += "Module '${data.name}' has NDK settings but no C/C++ sources, so no native " +
+                    "build was exported for it."
+            }
+            return null
+        }
+        if (android == null) {
+            notes += "Module '${data.name}' has C/C++ sources but is not an Android module, so they " +
+                "travel in the archive without a native build: Gradle's JVM native support is a " +
+                "different model, and inventing one would not build what CodeFlash builds."
+            return null
+        }
+        val existingCmake = Files.isRegularFile(dir.resolve("CMakeLists.txt"))
+        val libraryName = (facet["libraryName"] as? String)?.takeIf { it.isNotBlank() }
+            ?: sanitize(data.name).lowercase().ifEmpty { "native-lib" }
+        val abis = facetList(facet, "abis", "abiFilters")
+        val standard = listOf("cppStandard", "standard", "cppFlags")
+            .firstNotNullOfOrNull { (facet[it] as? String)?.takeIf { v -> v.isNotBlank() } }
+            ?.let { raw -> Regex("(\\d{2})").find(raw)?.groupValues?.get(1) }
+        val libraries = facetList(facet, "libraries", "libs", "linkLibraries")
+        notes += if (existingCmake) {
+            "Module '${data.name}' already had a CMakeLists.txt, so the export kept it and wired " +
+                "`externalNativeBuild` to it" +
+                (if (abis.isNotEmpty()) " with the ABIs its NDK settings named (${abis.joinToString(", ")})." else ".")
+        } else {
+            "Module '${data.name}' was exported as a Native C++ project: a generated CMakeLists.txt " +
+                "builds lib$libraryName.so from ${sources.size} source file(s)" +
+                (if (abis.isNotEmpty()) " for ${abis.joinToString(", ")}" else " for every ABI") +
+                (standard?.let { ", as C++$it" } ?: "") +
+                ". Android Studio needs the NDK and CMake installed to build it."
+        }
+        return NativeModule(libraryName, sources, abis, standard, libraries, existingCmake)
+    }
+
+    /** A facet value that may be a list or a comma/space-separated string, under any of [keys]. */
+    private fun facetList(facet: Map<String, Any?>, vararg keys: String): List<String> {
+        for (key in keys) {
+            when (val value = facet[key]) {
+                is List<*> -> value.mapNotNull { it?.toString()?.takeIf(String::isNotBlank) }
+                    .takeIf { it.isNotEmpty() }?.let { return it }
+                is String -> value.split(',', ' ').map(String::trim).filter(String::isNotEmpty)
+                    .takeIf { it.isNotEmpty() }?.let { return it }
+                else -> Unit
+            }
+        }
+        return emptyList()
+    }
+
+    /** The module's compilable C/C++ sources, relative to [dir], skipping build output. */
+    private fun nativeSources(dir: Path): List<String> {
+        if (!Files.isDirectory(dir)) return emptyList()
+        val skip = setOf("build", ".cxx", ".gradle", ".git", ".idea")
+        val found = ArrayList<String>()
+        Files.walk(dir).use { stream ->
+            stream.filter { Files.isRegularFile(it) }.forEach { file ->
+                val rel = dir.relativize(file)
+                if (rel.any { it.toString() in skip }) return@forEach
+                val name = file.fileName.toString()
+                if (name.substringAfterLast('.', "").lowercase() in NATIVE_EXTENSIONS) {
+                    found += rel.toString().replace(File.separatorChar, '/')
+                }
+            }
+        }
+        return found.sorted()
+    }
+
+    private val NATIVE_EXTENSIONS = setOf("c", "cc", "cpp", "cxx", "c++")
 
     // ---------------------------------------------------------------------------------------------
     // Rendering
@@ -649,6 +751,18 @@ object GradleProjectExport {
                 }
                 placeholders(facet.manifestPlaceholders)
                 buildConfigFields(facet.buildConfigFields)
+                module.native?.let { native ->
+                    if (native.abis.isNotEmpty()) {
+                        block("ndk") {
+                            line("abiFilters += listOf(${native.abis.joinToString(", ") { "\"" + escape(it) + "\"" }})")
+                        }
+                    }
+                    native.cppStandard?.let { standard ->
+                        block("externalNativeBuild") {
+                            block("cmake") { line("cppFlags(\"-std=c++$standard\")") }
+                        }
+                    }
+                }
             }
             buildTypesBlock(this, module, facet, notes)
             flavorsBlock(this, facet)
@@ -659,6 +773,17 @@ object GradleProjectExport {
                 if (facet.coreLibraryDesugaringEnabled) line("isCoreLibraryDesugaringEnabled = true")
             }
             buildFeaturesBlock(this, module, facet)
+            module.native?.let {
+                line()
+                // The Native C++ wiring Android Studio generates: CMake builds the module's C/C++
+                // into the APK/AAB, for the ABIs defaultConfig names.
+                block("externalNativeBuild") {
+                    block("cmake") {
+                        line("path = file(\"CMakeLists.txt\")")
+                        line("version = \"3.22.1\"")
+                    }
+                }
+            }
             packagingBlock(this, facet)
             manifestAndSources(this, module, facet)
             if (module.publishes) {
@@ -1000,11 +1125,17 @@ object GradleProjectExport {
     // The supporting files
     // ---------------------------------------------------------------------------------------------
 
-    /** Files a module needs beyond its build script: the R8 rules its build types name. */
+    /**
+     * Files a module needs beyond its build script: the R8 rules its build types name, and the
+     * `CMakeLists.txt` of a Native C++ module that did not already have one.
+     */
     private fun extraModuleFiles(module: Exported): Map<String, String> {
         val facet = module.android ?: return emptyMap()
         val dir = module.relDir
         val files = LinkedHashMap<String, String>()
+        module.native?.takeIf { !it.existingCmake }?.let { native ->
+            files[prefixed(dir, "CMakeLists.txt")] = cmakeLists(module, native)
+        }
         for (type in facet.buildTypes) {
             if (type.proguardRules.isEmpty()) continue
             val text = buildString {
@@ -1023,6 +1154,32 @@ object GradleProjectExport {
             }
         }
         return files
+    }
+
+
+    /** The generated CMake build: one shared library from the module's own sources, as Android Studio writes it. */
+    private fun cmakeLists(module: Exported, native: NativeModule): String = buildString {
+        appendLine("# Generated by CodeFlash from the C/C++ sources of module '${module.data.name}'.")
+        appendLine("# Android Studio builds this through externalNativeBuild in build.gradle.kts.")
+        appendLine("cmake_minimum_required(VERSION 3.22.1)")
+        appendLine()
+        appendLine("project(\"${native.libraryName}\")")
+        native.cppStandard?.let { standard ->
+            appendLine()
+            appendLine("set(CMAKE_CXX_STANDARD $standard)")
+            appendLine("set(CMAKE_CXX_STANDARD_REQUIRED ON)")
+        }
+        appendLine()
+        appendLine("add_library(${native.libraryName} SHARED")
+        for (source in native.sources) appendLine("        $source")
+        appendLine("        )")
+        appendLine()
+        appendLine("find_library(log-lib log)")
+        appendLine()
+        val libraries = (listOf("android", "\${log-lib}") + native.libraries).distinct()
+        appendLine("target_link_libraries(${native.libraryName}")
+        for (library in libraries) appendLine("        $library")
+        appendLine("        )")
     }
 
     private fun prefixed(dir: String, rel: String): String = if (dir.isEmpty()) rel else "$dir/$rel"

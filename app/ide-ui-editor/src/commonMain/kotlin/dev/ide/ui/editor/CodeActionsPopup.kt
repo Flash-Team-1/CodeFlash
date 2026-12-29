@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.Popup
+import dev.ide.ui.LocalBackendText
 import dev.ide.ui.theme.Ide
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -213,7 +214,7 @@ private fun ActionRow(action: UiAction, compact: CompactImport?, selected: Boole
                 )
             } else {
                 Text(
-                    action.title,
+                    LocalBackendText.current.tr(action.title),
                     style = Ide.type.code,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,

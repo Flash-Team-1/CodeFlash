@@ -24,6 +24,16 @@ class SupabasePluginDownloadsTest {
     }
 
     @Test
+    fun aRowsChangelogIsReadWhenTheCatalogCarriesOne() {
+        val withNotes = """[{"id":"a","name":"A","version":"2.0","download_url":"https://example.com/a.apk",
+            "changelog":"Faster builds and a fixed crash."}]"""
+        assertEquals("Faster builds and a fixed crash.", service.parse(withNotes).single().changelog)
+        // Rows published before the column existed carry none, and parse exactly as before.
+        val without = """[{"id":"a","name":"A","version":"2.0","download_url":"https://example.com/a.apk"}]"""
+        assertEquals("", service.parse(without).single().changelog)
+    }
+
+    @Test
     fun aRowWithoutAnHttpsDownloadIsDropped() {
         // The page opens the link in a browser; anything but https is not something to offer.
         val body = """[{"id":"a","name":"A","version":"1.0","download_url":"http://example.com/a.apk"},

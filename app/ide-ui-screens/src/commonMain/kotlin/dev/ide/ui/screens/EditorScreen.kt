@@ -1,5 +1,6 @@
 package dev.ide.ui.screens
 
+import dev.ide.ui.LocalBackendText
 import dev.ide.ui.components.NewFromTemplateDialog
 import dev.ide.ui.ext.NewFileTemplateRegistry
 import androidx.compose.foundation.layout.Box
@@ -408,10 +409,16 @@ private fun fileOpNoticeText(n: IdeUiState.FileOpNotice): String? {
             pluralStringResource(Res.plurals.fileop_notice_copied, n.count, n.count, n.target.orEmpty())
         n.kind == IdeUiState.FileOpKind.Copied -> pluralStringResource(Res.plurals.fileop_notice_duplicated, n.count, n.count)
         n.kind == IdeUiState.FileOpKind.Deleted -> pluralStringResource(Res.plurals.fileop_notice_deleted, n.count, n.count)
+        n.kind == IdeUiState.FileOpKind.Converted -> stringResource(Res.string.fileop_notice_converted, n.target.orEmpty())
         else -> stringResource(Res.string.fileop_notice_undone)
     }
+    // Backend-authored reasons and warnings arrive in English and are translated line by line,
+    // the same way code-action titles are; a line carrying a name simply stays as written.
+    val backendText = LocalBackendText.current
     val failed = n.failures.takeIf { it.isNotEmpty() }?.let {
-        pluralStringResource(Res.plurals.fileop_notice_failed, it.size, it.size, it.values.first())
+        pluralStringResource(Res.plurals.fileop_notice_failed, it.size, it.size, backendText.tr(it.values.first()))
     }
-    return listOfNotNull(what, failed, n.message.takeIf { it.isNotBlank() }).joinToString(" · ").ifEmpty { null }
+    val message = n.message.takeIf { it.isNotBlank() }
+        ?.lineSequence()?.joinToString("\n") { backendText.tr(it) }
+    return listOfNotNull(what, failed, message).joinToString(" · ").ifEmpty { null }
 }

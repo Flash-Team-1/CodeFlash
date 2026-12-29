@@ -22,6 +22,7 @@ import dev.ide.model.PlatformDependency
 import dev.ide.model.Coordinate
 import dev.ide.model.SourceSetTemplate
 import dev.ide.model.FacetCodecRegistry
+import dev.ide.model.FacetData
 import dev.ide.model.ModuleTypeRegistry
 import dev.ide.model.impl.ProjectModel
 import dev.ide.platform.PluginId
@@ -188,12 +189,74 @@ class GradleExportTest {
         }
     }
 
+
+    /** An Android app with C/C++ sources and an `[ndk]` facet: a Native C++ project in Android Studio terms. */
+    private fun writeNativeCppProject(dir: Path, platform: PlatformCore) {
+        val types = ModuleTypeRegistry(platform.extensions)
+        types.register(TestType("android-app"), PluginId("android-support"))
+        val store = ProjectModel.open(dir, platform, FacetCodecRegistry().register(AndroidFacetCodec))
+        store.workspace.beginModification().apply {
+            addProject("Engine", BuildSystemId.NATIVE, store.vfs.root()); commit()
+        }
+        store.workspace.projects.single().beginModification().apply {
+            addModule("app", types.resolve("android-app")).apply {
+                languageLevel = LanguageLevel.JAVA_17
+                addSourceSet(androidSourceSet("main"))
+                putFacet(AndroidFacet(namespace = "com.example.engine", compileSdk = 34, minSdk = 24))
+                putFacetData(
+                    FacetData(
+                        "ndk",
+                        mapOf(
+                            "libraryName" to "engine",
+                            "abis" to listOf("arm64-v8a", "x86_64"),
+                            "cppStandard" to "c++17",
+                            "libraries" to listOf("GLESv3"),
+                        ),
+                    ),
+                )
+            }
+            commit()
+        }
+        store.save()
+        dir.writeSource("app/src/main/AndroidManifest.xml", "<manifest/>")
+        dir.writeSource("app/src/main/java/com/example/engine/Main.kt", "package com.example.engine\n\nclass Main")
+        dir.writeSource("app/src/main/cpp/engine.cpp", "#include <jni.h>\nextern \"C\" int answer() { return 42; }")
+        dir.writeSource("app/src/main/cpp/util.c", "int util(void) { return 1; }")
+    }
+
+    @Test
+    fun aCppModuleExportsAsANativeCppProject() {
+        testEnv("gradle-export-native-cpp") { env ->
+            writeNativeCppProject(env.dir, env.platform)
+            val rendered = GradleProjectExport.render(env.dir)
+            val app = assertNotNull(rendered.files["app/build.gradle.kts"])
+            val cmake = assertNotNull(rendered.files["app/CMakeLists.txt"], rendered.files.keys.toString())
+
+            // The wiring Android Studio's Native C++ template generates, with the facet's own ABIs
+            // and standard rather than defaults.
+            assertContains(app, "externalNativeBuild")
+            assertContains(app, """path = file("CMakeLists.txt")""")
+            assertContains(app, """abiFilters += listOf("arm64-v8a", "x86_64")""")
+            assertContains(app, """cppFlags("-std=c++17")""")
+
+            assertContains(cmake, "cmake_minimum_required(VERSION 3.22.1)")
+            assertContains(cmake, "add_library(engine SHARED")
+            assertContains(cmake, "src/main/cpp/engine.cpp")
+            assertContains(cmake, "src/main/cpp/util.c")
+            assertContains(cmake, "set(CMAKE_CXX_STANDARD 17)")
+            assertContains(cmake, "target_link_libraries(engine")
+            assertContains(cmake, "GLESv3")
+            assertTrue(rendered.notes.any { "Native C++" in it && "libengine.so" in it }, rendered.notes.toString())
+        }
+    }
+
     @Test
     fun anOrdinaryProjectExportsNoNativesScaffolding() {
         testEnv("gradle-export-no-natives") { env ->
             writeProject(env.dir, env.platform)
             val app = assertNotNull(GradleProjectExport.render(env.dir).files["app/build.gradle.kts"])
             assertFalse("natives" in app, "a project with no native libraries gets none of it:\n$app")
+            assertFalse("externalNativeBuild" in app, "and no Native C++ wiring:\n$app")
         }
     }
 
