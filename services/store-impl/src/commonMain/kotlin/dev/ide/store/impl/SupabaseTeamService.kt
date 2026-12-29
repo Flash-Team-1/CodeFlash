@@ -281,6 +281,15 @@ class SupabaseTeamService(
         )
     }
 
+    override fun uploadFiles(
+        projectId: String, files: List<TeamFileSnapshot>,
+    ): StoreResult<Int> = map(
+        rpc("team_upload_files", mapOf(
+            "p_project" to projectId,
+            "p_files" to files.map { mapOf("path" to it.path, "content" to it.content) },
+        )),
+    ) { j -> JsonReader.int(j, "uploaded", files.size) }
+
     override fun projects(teamId: String): StoreResult<List<TeamProjectSummary>> =
         map(rpc("team_projects_list", mapOf("p_team" to teamId))) { j ->
             JsonReader.arr(j).map { e ->
