@@ -381,6 +381,52 @@ class IdeUiState(
         launch { reanalyzeWhenInspectionsReturn() }
         launch { reanalyzeOnRequest() }
         launch { syncBookmarks() }
+        launch { recordLocalHistoryEdits() }
+    }
+
+    /**
+     * Local history is automatic: every settled buffer edit is reported to the backend, which keeps an
+     * attributed version (debounced again there) whether or not the tab is ever saved. This is the hook
+     * that was missing — history used to be written only by an explicit save, so typing a comment into a
+     * file and opening Local History showed "Nothing saved yet". Per tab: a version is reported once
+     * typing pauses for ~1.2 s, and never later than ~10 s into a continuous burst. A tab that goes clean
+     * (saved, or reloaded from disk/a teammate) reports nothing: the save records its own version, and a
+     * remote version is attributed through team history, not to this user.
+     */
+    private suspend fun recordLocalHistoryEdits() {
+        val jobs = mutableMapOf<String, kotlinx.coroutines.Job>()
+        val firstDirtyAt = mutableMapOf<String, Long>()
+        val lastRevision = mutableMapOf<String, Int>()
+        coroutineScope {
+            snapshotFlow {
+                openFiles.filter { !it.readOnly && it.modified }
+                    .map { it.path to it.session.textRevision }
+            }.distinctUntilChanged().collect { dirty ->
+                val dirtyPaths = dirty.mapTo(HashSet()) { it.first }
+                for (path in jobs.keys - dirtyPaths) {
+                    jobs.remove(path)?.cancel()
+                    firstDirtyAt.remove(path)
+                    lastRevision.remove(path)
+                }
+                for ((path, revision) in dirty) {
+                    if (lastRevision[path] == revision) continue
+                    lastRevision[path] = revision
+                    val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
+                    val first = firstDirtyAt.getOrPut(path) { now }
+                    jobs[path]?.cancel()
+                    val wait = minOf(1_200L, (10_000L - (now - first)).coerceAtLeast(0L))
+                    jobs[path] = launch {
+                        delay(wait.milliseconds)
+                        val file = openFiles.firstOrNull { it.path == path } ?: return@launch
+                        if (!file.modified || file.readOnly) return@launch
+                        firstDirtyAt.remove(path)
+                        runCatching {
+                            backend.editor.recordLocalHistoryEdit(file.path, file.savedText, file.text)
+                        }
+                    }
+                }
+            }
+        }
     }
 
     // ---- bookmarks ----
@@ -1021,7 +1067,7 @@ class IdeUiState(
     /** Editor inlay hints (inferred types, parameter names); also quick-toggled from the editor top bar. */
     var inlayHintsEnabled by mutableStateOf(true)
     /** Usage counts faded at the end of declaration lines (Settings → Editor). */
-    var usageCountsEnabled by mutableStateOf(true)
+    var usageCountsEnabled by mutableStateOf(false)
     /** Faint separator line above each method/function (Settings → Editor). */
     var methodSeparatorsEnabled by mutableStateOf(false)
     /** Editor text zoom (pinch / Ctrl-+ / Ctrl--), 1.0 = the theme's default code size. Shared across tabs. */
@@ -1057,7 +1103,7 @@ class IdeUiState(
     var horizontalScrollbarEnabled by mutableStateOf(true)
     /** The line-number gutter scrolls sideways with the code instead of staying pinned at the left edge. */
     var scrollGutterEnabled by mutableStateOf(false)
-    /** How the editor draws its caret, as a `CaretStyle` id ("line", "block", "underline", "candle"). */
+    /** How the editor draws its caret, as a `CaretStyle` id ("line", "block", "underline"). */
     var caretStyle by mutableStateOf("line")
     /** Free (two-axis) touch scrolling: a single drag pans both axes at once (off = orientation-locked). */
     var twoAxisScrollEnabled by mutableStateOf(true)
@@ -1526,23 +1572,31 @@ class IdeUiState(
         backend.editor.onFileClosed(file.path)
     }
 
-    /** Persist [file]'s buffer to disk, rebase its saved baseline, and clear the dirty flag. No-op if clean.
+    /** Persist [file]'s buffer to disk, rebase its saved baseline, and clear the dirty flag. Runs even
+     *  when clean (manual save; see inside), so the backend records/retries its history version.
      *  When "Reformat on save" (Settings ▸ Code Style) is on, the buffer is reformatted first — for EVERY save
      *  path (toolbar button, Cmd/Ctrl-S, autosave), not just the editor's key handler, so it works on-device
      *  too and for every language with a formatter (Kotlin included). The write runs off the main thread: a
      *  save stats, sniffs and writes the file, then tells the engine, which can wait on a Kotlin analysis. */
     fun save(file: OpenFile) {
-        if (file.readOnly || !file.modified) return
+        if (file.readOnly) return
+        // A MANUAL save always reaches the backend, even when the tab reads clean. Team sync / a build
+        // flush / an external write can put the buffer text on disk and clear `modified` first (see
+        // syncTabsFromDisk), and the old `!modified` early return then made Save a silent no-op: the
+        // file was saved, but no local-history version was ever recorded — "I saved manually and it
+        // still wasn't recorded". The backend dedups an unchanged save, so this never spams history;
+        // it only guarantees the entry exists (and retries one whose write failed before).
         val format = runCatching { backend.settings.settings().formatOnSave }.getOrDefault(false)
         scope.launch {
             if (format) reformatBuffer(file)
-            writeInBackground(file)
+            writeInBackground(file, force = true)
         }
     }
 
-    /** [writeToDisk] with the disk work on [ioDispatcher]. */
-    private suspend fun writeInBackground(file: OpenFile) {
-        if (file.readOnly || !file.modified) return
+    /** [writeToDisk] with the disk work on [ioDispatcher]. [force] is the manual-save path: write (and
+     *  record history) even when the tab is clean; save-all/close keep skipping clean tabs. */
+    private suspend fun writeInBackground(file: OpenFile, force: Boolean = false) {
+        if (file.readOnly || (!force && !file.modified)) return
         val text = file.text
         val revision = file.session.textRevision
         // Failure leaves the tab dirty, for the reasons given in writeToDisk. One write at a time: two saves of
