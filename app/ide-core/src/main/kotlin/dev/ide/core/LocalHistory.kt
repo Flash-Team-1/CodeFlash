@@ -103,7 +103,10 @@ class LocalHistory(private val root: Path, private val projectRoot: Path) {
         }
         val abs = canonical(file)
         val dir = dirFor(abs) ?: run {
-            surfaceError(null, file.name, IOException("$abs is outside the project root ${canonical(projectRoot)}"))
+            // Outside this project (an external file, or a sibling root the path mapper did not
+            // claim): history simply does not cover it. Never an ERROR dialog — that raw
+            // IOException popup on every save was the reported bug.
+            log.warn("Local history skipped for ${file.name}: outside the project root")
             return false
         }
         val now = System.currentTimeMillis()
@@ -148,8 +151,12 @@ class LocalHistory(private val root: Path, private val projectRoot: Path) {
             return false
         }
         val abs = canonical(file)
-        val dir = dirFor(abs)
-            ?: throw IOException("Local history: $abs is outside the project root ${canonical(projectRoot)}")
+        val dir = dirFor(abs) ?: run {
+            // Outside this project: not covered by its history, and NOT a save failure. Throwing
+            // here turned a successful write into the raw IOException dialog and a dirty tab.
+            log.warn("Local history skipped for ${file.name}: outside the project root")
+            return false
+        }
         pending.remove(abs)?.let { synchronized(it) { it.future?.cancel(false) } }
         // Drain debounced writes queued before this save so dedup compares against the true latest version
         // and ids stay in time order; the save's own write then happens on this thread, not the writer's.
