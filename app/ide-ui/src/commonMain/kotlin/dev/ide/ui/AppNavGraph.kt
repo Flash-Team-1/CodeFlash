@@ -43,6 +43,7 @@ import dev.ide.ui.screens.countdown.CountdownHomeCard
 import dev.ide.ui.theme.LocalSeason
 import dev.ide.ui.theme.Season
 import dev.ide.ui.backend.FileActions
+import dev.ide.ui.backend.IdeBackend
 import dev.ide.ui.backend.ProjectInfo
 import dev.ide.ui.backend.VcsService
 import dev.ide.ui.backend.UiStoreItem
@@ -970,15 +971,6 @@ private fun HomeRoute(app: CodeAssistAppState, state: IdeUiState, fileActions: F
             )
         },
     )
-    shareTeamProject?.let { project ->
-        TeamSharePickerDialog(
-            backend = backend,
-            project = project,
-            onDismiss = { shareTeamProject = null },
-            onShared = { shareTeamProject = null; app.openTeam() },
-            scope = shareScope,
-        )
-    }
     if (notificationsVisible) {
         NotificationsSheet(
             backend = app.backend,
@@ -1139,6 +1131,15 @@ private fun ProjectPickerRoute(
         loadIcon = { backend.projects.projectIcon(it.rootPath) },
         loadIconImage = { backend.projects.imageBytes(it) },
     )
+    shareTeamProject?.let { project ->
+        TeamSharePickerDialog(
+            backend = backend,
+            project = project,
+            onDismiss = { shareTeamProject = null },
+            onShared = { shareTeamProject = null; app.openTeam() },
+            scope = shareScope,
+        )
+    }
     if (notificationsVisible) {
         NotificationsSheet(
             backend = backend,

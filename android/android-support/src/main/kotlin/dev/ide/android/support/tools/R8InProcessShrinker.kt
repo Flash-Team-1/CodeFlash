@@ -8,7 +8,6 @@ import com.android.tools.r8.L8Command
 import com.android.tools.r8.OutputMode
 import com.android.tools.r8.R8
 import com.android.tools.r8.R8Command
-import com.android.tools.r8.StringConsumer
 import com.android.tools.r8.origin.Origin
 import java.nio.file.Files
 import java.util.concurrent.Executors
@@ -68,8 +67,10 @@ class R8InProcessShrinker : Shrinker {
             }
             request.desugaredLibrary?.let { dl ->
                 builder.addDesugaredLibraryConfiguration(Files.readAllBytes(dl.configJson).decodeToString())
-                dl.keepRulesOutput.parent?.let(Files::createDirectories)
-                builder.setDesugaredLibraryKeepRuleConsumer(StringConsumer.FileConsumer(dl.keepRulesOutput))
+                // R8 9.5 removed setDesugaredLibraryKeepRuleConsumer: it applies the desugared-library
+                // keep rules itself and emits none for L8. Drop any stale file so L8 keeps the whole
+                // desugar runtime (correct, only larger) instead of shrinking by outdated rules.
+                Files.deleteIfExists(dl.keepRulesOutput)
             }
             request.resources?.let { rs ->
                 builder.setAndroidResourceProvider(ZipResourceProvider(rs.inputAp))
