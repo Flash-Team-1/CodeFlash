@@ -1551,6 +1551,7 @@
     <string name="vcs_msg_issue_title_required">أدخل عنوانًا للمشكلة</string>
     <string name="run_tab_debug">تصحيح الأخطاء</string>
     <string name="debug_continue">متابعة</string>
+    <string name="debug_next_run">تصحيح التشغيل التالي</string>
     <string name="debug_step_over">تخطي</string>
     <string name="debug_step_into">دخول</string>
     <string name="debug_step_out">خروج</string>
