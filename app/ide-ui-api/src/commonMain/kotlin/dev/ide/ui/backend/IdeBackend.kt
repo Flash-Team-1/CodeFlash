@@ -2088,14 +2088,18 @@ data class UiSemanticToken(
     val modifiers: Set<UiHighlightModifier> = emptySet(),
 )
 
-/** One saved version of a file in local history: [id] is its time (epoch millis). */
+/** One version of a file in local history: [id] is its time (epoch millis). */
 data class UiHistoryVersion(
     val id: Long,
     val timeMs: Long,
     val sizeChars: Long,
-    /** Team co-editing author, when this version came from a teammate. Null = local/unknown. */
+    /** Who made this version, when known. Null = kept before attribution existed, or signed out. */
     val authorLabel: String? = null,
     val authorAvatarUrl: String? = null,
+    /** The author's team role wire name (`owner`/`admin`/`editor`/`viewer`), when made in a team session. */
+    val authorRole: String? = null,
+    /** Project-relative path of the file this version belongs to, when recorded. */
+    val relPath: String? = null,
 )
 
 /** One name that refers to the symbol under the caret: `[startOffset, endOffset)`, and whether it is assigned
