@@ -228,6 +228,53 @@ data class TeamDiscussionMessage(
     val createdAt: String? = null,
     val mine: Boolean = false,
     val reactions: List<TeamReaction> = emptyList(),
+    /** Filled by the caller from [TeamCollaborationService.discussionAttachments]. */
+    val attachments: List<TeamAttachment> = emptyList(),
+)
+
+/**
+ * One file attached to a discussion message (029_team_chat_advanced.sql).
+ * The bytes live in the private `team-chat-attachments` bucket at
+ * [storagePath] = {teamId}/{messageId}/{fileName}; there is no public URL —
+ * read via a signed URL or [TeamCollaborationService.downloadDiscussionAttachment].
+ */
+data class TeamAttachment(
+    val id: String,
+    val messageId: String,
+    val teamId: String,
+    val uploader: String,
+    val storagePath: String,
+    val fileName: String,
+    val contentType: String = "application/octet-stream",
+    val sizeBytes: Long = 0,
+    val createdAt: String? = null,
+)
+
+/**
+ * One active member's read marker. They have read a message when
+ * [lastReadAt] >= the message's createdAt (ISO timestamps compare
+ * lexicographically); null = never marked read. Kicked/suspended members
+ * are excluded server-side.
+ */
+data class TeamReadReceipt(
+    val userId: String,
+    val handle: String? = null,
+    val displayName: String? = null,
+    val avatarUrl: String? = null,
+    val role: TeamRole = TeamRole.VIEWER,
+    val label: String? = null,
+    val verified: Boolean = false,
+    val lastReadAt: String? = null,
+    val mine: Boolean = false,
+)
+
+/** One previous body of an edited message; author/admin-readable only. */
+data class TeamMessageEdit(
+    val id: Long,
+    val messageId: String,
+    val editor: String,
+    val previousBody: String,
+    val editedAt: String? = null,
 )
 
 /** A discussion page plus my read state: [lastReadAt] drives the unread separator. */
@@ -387,6 +434,62 @@ interface TeamCollaborationService {
         StoreResult.Unavailable("Team collaboration is not available in this build")
     /** Owner/admin only; empty/null [label] clears it. */
     fun setMemberLabel(teamId: String, userId: String, label: String?): StoreResult<Unit> =
+        StoreResult.Unavailable("Team collaboration is not available in this build")
+
+    // ---- advanced chat: attachments, receipts, edit history, search ----
+
+    /**
+     * Attachments of one message, or the team's latest when [messageId] is
+     * null; newest first either way (group by messageId to render).
+     */
+    fun discussionAttachments(
+        teamId: String, messageId: String? = null, limit: Int = 500,
+    ): StoreResult<List<TeamAttachment>> =
+        StoreResult.Unavailable("Team collaboration is not available in this build")
+
+    /**
+     * Upload [bytes] to the private bucket under the caller's own message
+     * and register the metadata. The message must already exist (post it
+     * first); only its author may attach. Caps: 25 MiB, 10 per message.
+     */
+    fun uploadDiscussionAttachment(
+        teamId: String, messageId: String, fileName: String,
+        contentType: String, bytes: ByteArray,
+    ): StoreResult<TeamAttachment> =
+        StoreResult.Unavailable("Team collaboration is not available in this build")
+
+    /** Delete the object + metadata. Author or owner/admin (server re-checks). */
+    fun deleteDiscussionAttachment(attachment: TeamAttachment): StoreResult<Unit> =
+        StoreResult.Unavailable("Team collaboration is not available in this build")
+
+    /** Short-lived signed URL for rendering/downloading in a viewer. */
+    fun discussionAttachmentSignedUrl(
+        storagePath: String, expiresSeconds: Int = 3600,
+    ): StoreResult<String> =
+        StoreResult.Unavailable("Team collaboration is not available in this build")
+
+    /** Download the attachment bytes with the account's own session. */
+    fun downloadDiscussionAttachment(storagePath: String): StoreResult<ByteArray> =
+        StoreResult.Unavailable("Team collaboration is not available in this build")
+
+    /** Every active member's read marker (who read up to when). */
+    fun discussionReadReceipts(teamId: String): StoreResult<List<TeamReadReceipt>> =
+        StoreResult.Unavailable("Team collaboration is not available in this build")
+
+    /** Previous bodies, oldest first. Author or owner/admin only. */
+    fun discussionEditHistory(messageId: String): StoreResult<List<TeamMessageEdit>> =
+        StoreResult.Unavailable("Team collaboration is not available in this build")
+
+    /**
+     * Filtered search, newest first, deleted excluded. [projectId] null
+     * searches every scope (team channel + projects); set, only that
+     * project's channel. [query] is a case-insensitive substring.
+     */
+    fun searchDiscussion(
+        teamId: String, query: String? = null, authorId: String? = null,
+        pinnedOnly: Boolean = false, hasCode: Boolean = false,
+        projectId: String? = null, limit: Int = 50,
+    ): StoreResult<List<TeamDiscussionMessage>> =
         StoreResult.Unavailable("Team collaboration is not available in this build")
 
     companion object {
