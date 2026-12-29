@@ -87,6 +87,21 @@ import dev.ide.ui.backend.UiManagedPublisher
 import dev.ide.ui.backend.UiPublisherPage
 import dev.ide.ui.backend.UiRenewalRequest
 import dev.ide.ui.generated.resources.Res
+import dev.ide.ui.generated.resources.team_stats_line
+import dev.ide.ui.generated.resources.team_stats
+import dev.ide.ui.generated.resources.team_flag_audit
+import dev.ide.ui.generated.resources.team_flag_save
+import dev.ide.ui.generated.resources.team_flag_rollout
+import dev.ide.ui.generated.resources.team_flag_usernames
+import dev.ide.ui.generated.resources.team_flag_audience_usernames
+import dev.ide.ui.generated.resources.team_flag_audience_verified
+import dev.ide.ui.generated.resources.team_flag_audience_all
+import dev.ide.ui.generated.resources.team_flag_audience_beta
+import dev.ide.ui.generated.resources.team_flag_audience
+import dev.ide.ui.generated.resources.team_flag_enabled
+import dev.ide.ui.generated.resources.team_flag_note
+import dev.ide.ui.generated.resources.team_flag_title
+import dev.ide.ui.generated.resources.team_title
 import dev.ide.ui.generated.resources.learn_hidden_label
 import dev.ide.ui.generated.resources.learn_hide
 import dev.ide.ui.generated.resources.learn_keep
@@ -347,6 +362,12 @@ fun ModerationScreen(
                         },
                     )
 
+                    ModerationTab.Team -> TeamFlagSection(
+                        backend = backend,
+                        enabled = !working,
+                        decide = { action -> decide(action = action) },
+                    )
+
                     ModerationTab.Updates -> ReleasesList(
                         releases = releases,
                         enabled = !working,
@@ -425,7 +446,7 @@ private data class Decided(val approved: Boolean, val title: String, val version
 private fun decidedText(d: Decided): String =
     stringResource(if (d.approved) Res.string.mod_done_approved else Res.string.mod_done_rejected, d.title, d.version)
 
-private enum class ModerationTab { Queue, Reports, Learn, History, Verify, Requests, Payments, Features, Updates, Plugins, Users, Items, Announcements, Log }
+private enum class ModerationTab { Queue, Reports, Learn, History, Verify, Requests, Payments, Features, Team, Updates, Plugins, Users, Items, Announcements, Log }
 
 /**
  * The three figures a moderator opens this screen for: how much is waiting, how long the oldest has waited,
@@ -489,6 +510,7 @@ private fun ModerationTabs(
                 ModerationTab.Requests -> stringResource(Res.string.moderation_tab_requests)
                 ModerationTab.Payments -> stringResource(Res.string.moderation_tab_payments)
                 ModerationTab.Features -> stringResource(Res.string.moderation_tab_features)
+                ModerationTab.Team -> stringResource(Res.string.team_title)
                 ModerationTab.Updates -> stringResource(Res.string.moderation_tab_updates)
                 ModerationTab.Plugins -> stringResource(Res.string.moderation_tab_plugins)
                 ModerationTab.Users -> stringResource(Res.string.ctl_tab_users)
@@ -2356,4 +2378,141 @@ private fun ReleaseDialog(
             TextButton(onClick = onDismiss) { Text(stringResource(Res.string.rollout_cancel)) }
         },
     )
+}
+
+/**
+ * Team-collaboration flag control (admin/moderator only — this whole screen
+ * is, and the RPC re-checks store_is_admin). Toggle, audience
+ * (beta/all/verified/usernames), username list, rollout percent, audit log
+ * and counts-only stats. Saving is effective immediately: clients refresh
+ * the flag by realtime/poll, entry points hide, and every team RPC reads the
+ * new row. Turning it off preserves all team data.
+ */
+@Composable
+private fun TeamFlagSection(backend: IdeBackend, enabled: Boolean, decide: (suspend () -> String?) -> Unit) {
+    val c = MaterialTheme.colorScheme
+    var epoch by remember { mutableStateOf(0) }
+    var flag by remember { mutableStateOf<dev.ide.ui.backend.UiTeamFlagAdmin?>(null) }
+    var audit by remember { mutableStateOf<List<dev.ide.ui.backend.UiTeamFlagAudit>>(emptyList()) }
+    var stats by remember { mutableStateOf<dev.ide.ui.backend.UiTeamStats?>(null) }
+    var on by remember { mutableStateOf(false) }
+    var audience by remember { mutableStateOf("beta") }
+    var usernames by remember { mutableStateOf("") }
+    var rollout by remember { mutableStateOf("100") }
+
+    LaunchedEffect(epoch) {
+        flag = backend.team.adminFlag().value
+        audit = backend.team.adminFlagAudit().value.orEmpty()
+        stats = backend.team.stats(null).value
+        flag?.let {
+            on = it.enabled
+            audience = it.audience
+            usernames = it.usernames.joinToString(", ")
+            rollout = it.rolloutPercent.toString()
+        }
+    }
+
+    LazyColumn(
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        item(key = "flag") {
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = c.surfaceContainerLow,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        stringResource(Res.string.team_flag_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        stringResource(Res.string.team_flag_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = c.onSurfaceVariant,
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        PillChip(
+                            label = stringResource(Res.string.team_flag_enabled),
+                            selected = on,
+                            onClick = { on = !on },
+                        )
+                    }
+                    Text(stringResource(Res.string.team_flag_audience), style = MaterialTheme.typography.bodyMedium)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        listOf(
+                            "beta" to Res.string.team_flag_audience_beta,
+                            "all" to Res.string.team_flag_audience_all,
+                            "verified" to Res.string.team_flag_audience_verified,
+                            "usernames" to Res.string.team_flag_audience_usernames,
+                        ).forEach { (value, label) ->
+                            PillChip(
+                                label = stringResource(label),
+                                selected = audience == value,
+                                onClick = { audience = value },
+                            )
+                        }
+                    }
+                    if (audience == "usernames") {
+                        OutlinedTextField(
+                            value = usernames,
+                            onValueChange = { usernames = it },
+                            label = { Text(stringResource(Res.string.team_flag_usernames)) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    OutlinedTextField(
+                        value = rollout,
+                        onValueChange = { rollout = it.filter { ch -> ch.isDigit() }.take(3) },
+                        label = { Text(stringResource(Res.string.team_flag_rollout)) },
+                        singleLine = true,
+                    )
+                    Button(
+                        enabled = enabled && rollout.toIntOrNull()?.let { it in 0..100 } == true,
+                        onClick = {
+                            val names = usernames.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+                            val percent = rollout.toIntOrNull() ?: 100
+                            decide {
+                                val error = backend.team.adminSetFlag(on, audience, names, percent)
+                                epoch++
+                                error
+                            }
+                        },
+                    ) { Text(stringResource(Res.string.team_flag_save)) }
+                    stats?.let { s ->
+                        Text(stringResource(Res.string.team_stats), style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            stringResource(
+                                Res.string.team_stats_line,
+                                s.members, s.projects, s.files, s.ops, s.openComments,
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = c.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+        item(key = "audit-title") {
+            Text(
+                stringResource(Res.string.team_flag_audit),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+        items(audit, key = { it.id }) { entry ->
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = c.surfaceContainerLow,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(Modifier.padding(16.dp)) {
+                    Text(entry.createdAt, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+                    Text(entry.summary, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+    }
 }

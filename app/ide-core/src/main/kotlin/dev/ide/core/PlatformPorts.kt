@@ -79,6 +79,11 @@ val BUILD_ATTESTOR = ServiceKey<BuildAttestor>("platform.buildAttestor")
  *  every surface is hidden. Absent (desktop / tests) is the same as not being a moderator. */
 val STORE_MODERATION_SERVICE = ServiceKey<dev.ide.store.StoreModerationService>("platform.storeModeration")
 
+/** Team collaboration. Registered by the launcher with the build's edition (stable/beta); whether the
+ *  feature is reachable is the server flag's answer, re-checked on every RPC. Absent = no team surfaces. */
+val TEAM_COLLABORATION_SERVICE =
+    ServiceKey<dev.ide.store.TeamCollaborationService>("platform.teamCollaboration")
+
 /** Daily coding challenges. Registered by the launcher, which is the only place that knows both the
  *  Supabase config and where the judge is deployed. Absent (desktop / tests) resolves to a service that
  *  reports challenges unavailable, and the tab explains itself rather than failing. */

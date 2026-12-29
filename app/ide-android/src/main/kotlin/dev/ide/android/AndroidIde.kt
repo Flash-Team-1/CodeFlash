@@ -192,6 +192,7 @@ object AndroidIde {
             manager.applicationContainer.registerServiceIfAbsent(dev.ide.core.CHALLENGE_REMINDER_HOST) { ChallengeReminders }
             ChallengeReminders.flushEvents(appContext, analytics)
         }
+        System.setProperty("codeflash.edition", BuildConfig.EDITION)
         val supabaseAccounts = buildStoreAccounts(appContext)
         val storeAccounts: dev.ide.store.StoreAccountService =
             supabaseAccounts ?: dev.ide.store.StoreAccountService.Unsupported
@@ -208,6 +209,12 @@ object AndroidIde {
         // database's answer and not the build's: the service is here, and `store_admins` decides.
         manager.applicationContainer.registerServiceIfAbsent(STORE_MODERATION_SERVICE) {
             buildStoreModeration(supabaseAccounts)
+        }
+        // Team collaboration: present in BOTH editions; the server flag decides
+        // reachability (default beta on, stable off). The edition is reported
+        // to the server with every call; audience/roles are server-enforced.
+        manager.applicationContainer.registerServiceIfAbsent(dev.ide.core.TEAM_COLLABORATION_SERVICE) {
+            buildTeamCollaboration(supabaseAccounts)
         }
         // Daily challenges. Reads go to the same Supabase project; submissions go to the judge, which is a
         // different service and can be absent without taking the tab down with it.
@@ -888,7 +895,7 @@ object AndroidIde {
             url = url,
             apiKey = key,
             // The deep link the manifest's intent-filter receives.
-            redirectUrl = dev.ide.store.StoreAuth.MOBILE_REDIRECT,
+            redirectUrl = dev.ide.store.StoreAuth.redirectForEdition(BuildConfig.EDITION),
             // Without a store the refresh token lives in memory, so every launch presents a signed-out
             // store and asks the user to sign in with GitHub again. The default is in-memory precisely so
             // that a host has to CHOOSE where a credential goes; this is that choice.
@@ -968,6 +975,18 @@ object AndroidIde {
             BuildConfig.SUPABASE_URL,
             BuildConfig.SUPABASE_KEY,
             accounts,
+        )
+    }
+
+    private fun buildTeamCollaboration(
+        accounts: dev.ide.store.impl.SupabaseAccountService?,
+    ): dev.ide.store.TeamCollaborationService {
+        if (accounts == null) return dev.ide.store.TeamCollaborationService.Unsupported
+        return dev.ide.store.impl.SupabaseTeamService(
+            BuildConfig.SUPABASE_URL,
+            BuildConfig.SUPABASE_KEY,
+            accounts,
+            editionName = BuildConfig.EDITION,
         )
     }
 

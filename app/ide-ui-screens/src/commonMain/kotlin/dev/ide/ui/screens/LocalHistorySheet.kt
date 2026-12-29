@@ -43,6 +43,7 @@ import dev.ide.ui.generated.resources.history_empty
 import dev.ide.ui.generated.resources.history_restore
 import dev.ide.ui.generated.resources.history_same
 import dev.ide.ui.generated.resources.history_title
+import dev.ide.ui.generated.resources.team_history_author
 import dev.ide.ui.icons.CaSymbols
 import dev.ide.ui.theme.Symbol
 import androidx.compose.foundation.layout.Arrangement as RowArrangement
@@ -55,6 +56,7 @@ import dev.ide.ui.generated.resources.notif_just_now
 import dev.ide.ui.generated.resources.notif_minutes
 import dev.ide.ui.theme.Ide
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Clock
@@ -72,6 +74,22 @@ internal fun LocalHistorySheet(state: IdeUiState, file: OpenFile, onDismiss: () 
     var picked by remember(file.path) { mutableStateOf<UiHistoryVersion?>(null) }
     var pickedText by remember(file.path) { mutableStateOf<String?>(null) }
     LaunchedEffect(file.path) { versions = state.backend.editor.localHistory(file.path) }
+    // Team co-editing history: who authored each shared version, with
+    // compare (the same diff below) and restore as a new edit op.
+    var teamVersions by remember(file.path) {
+        mutableStateOf<List<dev.ide.ui.backend.UiTeamHistoryEntry>>(emptyList())
+    }
+    var pickedTeam by remember(file.path) {
+        mutableStateOf<dev.ide.ui.backend.UiTeamHistoryEntry?>(null)
+    }
+    LaunchedEffect(file.path) {
+        if (state.backend.team.session.value.active) {
+            teamVersions = state.backend.team.history(file.path).value.orEmpty()
+        }
+    }
+    LaunchedEffect(pickedTeam) {
+        pickedText = pickedTeam?.let { state.backend.team.historyText(it.id).value }
+    }
     LaunchedEffect(picked) { pickedText = picked?.let { state.backend.editor.localHistoryText(file.path, it.id) } }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
@@ -84,7 +102,18 @@ internal fun LocalHistorySheet(state: IdeUiState, file: OpenFile, onDismiss: () 
                     Text(file.name, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 val p = picked
-                if (p != null) {
+                val pt = pickedTeam
+                if (pt != null) {
+                    TextButton(onClick = { pickedTeam = null; pickedText = null }) {
+                        Text(stringResource(Res.string.history_back))
+                    }
+                    TextButton(onClick = {
+                        kotlinx.coroutines.MainScope().launch {
+                            state.backend.team.historyRestore(pt.id)
+                        }
+                        onDismiss()
+                    }) { Text(stringResource(Res.string.history_restore)) }
+                } else if (p != null) {
                     TextButton(onClick = { picked = null }) { Text(stringResource(Res.string.history_back)) }
                     val text = pickedText
                     TextButton(
@@ -99,7 +128,10 @@ internal fun LocalHistorySheet(state: IdeUiState, file: OpenFile, onDismiss: () 
             }
             HorizontalDivider()
             val p = picked
-            if (p == null) {
+            if (pickedTeam != null) {
+                val old = pickedText
+                if (old != null) VersionDiff(old, file.session.doc.text)
+            } else if (p == null) {
                 val list = versions
                 when {
                     list == null -> {}
@@ -110,6 +142,49 @@ internal fun LocalHistorySheet(state: IdeUiState, file: OpenFile, onDismiss: () 
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     else -> LazyColumn(Modifier.heightIn(max = 520.dp)) {
+                        itemsKeyed(teamVersions, key = { "team-${it.id}" }) { v ->
+                            Column(
+                                Modifier.fillMaxWidth().clickable { pickedTeam = v }
+                                    .padding(horizontal = 24.dp, vertical = 12.dp),
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    androidx.compose.foundation.layout.Box(
+                                        Modifier.size(28.dp)
+                                            .androidx.compose.ui.draw.clip(
+                                                androidx.compose.foundation.shape.CircleShape,
+                                            )
+                                            .background(MaterialTheme.colorScheme.primaryContainer),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            v.authorLabel.removePrefix("@").take(1).uppercase(),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        )
+                                    }
+                                    Spacer(Modifier.size(10.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            stringResource(Res.string.team_history_author, v.authorLabel),
+                                            style = MaterialTheme.typography.bodyLarge,
+                                        )
+                                        v.createdAt?.let {
+                                            Text(
+                                                it,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        "${v.sizeChars} B",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        }
                         itemsKeyed(list, key = { it.id }) { v ->
                             Column(
                                 Modifier.fillMaxWidth().clickable { picked = v }

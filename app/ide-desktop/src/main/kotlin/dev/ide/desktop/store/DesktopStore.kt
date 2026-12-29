@@ -56,6 +56,11 @@ internal fun registerDesktopStore(manager: ProjectManager, sessionFile: Path): L
     services.registerServiceIfAbsent(STORE_REVIEW_SERVICE) { SupabaseReviewService(url, key, accounts) }
     // Registered for everyone: whether this account may moderate is `store_admins`' answer, not the build's.
     services.registerServiceIfAbsent(STORE_MODERATION_SERVICE) { SupabaseModerationService(url, key, accounts) }
+    // Team collaboration ships in the desktop build too; desktop reports the
+    // stable edition, so the server flag's beta audience excludes it by default.
+    services.registerServiceIfAbsent(dev.ide.core.TEAM_COLLABORATION_SERVICE) {
+        dev.ide.store.impl.SupabaseTeamService(url, key, accounts, editionName = "stable")
+    }
     services.registerServiceIfAbsent(DAILY_CHALLENGE_SERVICE) {
         SupabaseDailyService(url = url, apiKey = key, judgeUrl = StoreConfig.JUDGE_URL, accounts = accounts)
     }

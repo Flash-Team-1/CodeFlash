@@ -62,6 +62,9 @@ interface IdeBackend {
     /** Daily coding challenges. Unsupported when no challenge backend is configured. */
     val challenges: ChallengeService get() = ChallengeService.Unsupported
 
+    /** Team collaboration, gated by the server flag. Unsupported when no team transport is wired. */
+    val team: TeamService get() = TeamService.Unsupported
+
     /** The SDK manager (Android SDK + JDK sources/docs). */
     val sdk: SdkService
 
@@ -2086,6 +2089,9 @@ data class UiHistoryVersion(
     val id: Long,
     val timeMs: Long,
     val sizeChars: Long,
+    /** Team co-editing author, when this version came from a teammate. Null = local/unknown. */
+    val authorLabel: String? = null,
+    val authorAvatarUrl: String? = null,
 )
 
 /** One name that refers to the symbol under the caret: `[startOffset, endOffset)`, and whether it is assigned

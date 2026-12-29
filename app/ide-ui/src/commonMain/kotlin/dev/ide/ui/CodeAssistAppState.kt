@@ -1390,7 +1390,7 @@ class CodeAssistAppState(
     private fun navigatesAsStack(s: Screen): Boolean = when (s) {
         Screen.StoreItem, Screen.PublisherProfile, Screen.You,
         Screen.SubmitProject, Screen.PublishingGuide, Screen.Moderation,
-        Screen.PluginScreen, Screen.VerificationPayment,
+        Screen.PluginScreen, Screen.VerificationPayment, Screen.Team,
         Screen.LearnDiscussion, Screen.LearnThread, Screen.LearnAsk, Screen.LearnSolutions -> true
 
         else -> false
@@ -1544,6 +1544,25 @@ class CodeAssistAppState(
     fun openModeration() {
         pushEntry()
         screen = Screen.Moderation
+    }
+
+    /** Team collaboration. Entry points draw only while the server flag allows this account/edition. */
+    fun openTeam() {
+        pushEntry()
+        screen = Screen.Team
+    }
+
+    /** Invite token from a team deep link, consumed by the team screen. */
+    var pendingTeamInviteToken: String? = null
+        private set
+
+    fun openTeamInvite(token: String) {
+        pendingTeamInviteToken = token
+        openTeam()
+    }
+
+    fun consumeTeamInviteToken() {
+        pendingTeamInviteToken = null
     }
 
     /** The Vodafone Cash payment screen for buying verification. */

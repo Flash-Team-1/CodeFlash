@@ -76,6 +76,7 @@ import dev.ide.ui.backend.UiSubmissionStatus
 import dev.ide.ui.components.Eyebrow
 import dev.ide.ui.components.LinearProgressIndicator
 import dev.ide.ui.generated.resources.Res
+import dev.ide.ui.generated.resources.team_title
 import dev.ide.ui.generated.resources.learn_section_title
 import dev.ide.ui.generated.resources.you_delete_account_deleting
 import dev.ide.ui.generated.resources.you_listing_more
@@ -138,6 +139,8 @@ fun YouScreen(
      * backend, so a build that passed this unconditionally would gain a screen full of refusals.
      */
     onModerate: (() -> Unit)? = null,
+    /** Opens team collaboration. Drawn only while the server flag allows this account/edition. */
+    onTeam: (() -> Unit)? = null,
     /** Opens the Vodafone Cash payment screen for verification. Null hides the pay button. */
     onOpenPayment: (() -> Unit)? = null,
 ) {
@@ -219,6 +222,7 @@ fun YouScreen(
                     accountDeleteError = accountDeleteError,
                     onEdit = { editing = true },
                     onModerate = onModerate?.takeIf { current.isModerator },
+                    onTeam = onTeam,
                     onOpenPayment = onOpenPayment,
                     onWithdraw = { submission -> pendingWithdraw = submission },
                     onUpdate = onUpdateListing,
@@ -392,6 +396,7 @@ private fun YouPage(
     accountDeleteError: String?,
     onEdit: () -> Unit,
     onModerate: (() -> Unit)?,
+    onTeam: (() -> Unit)? = null,
     onOpenPayment: (() -> Unit)?,
     onWithdraw: (UiStoreSubmission) -> Unit,
     onUpdate: ((String) -> Unit)?,
@@ -407,6 +412,7 @@ private fun YouPage(
     learning: dev.ide.ui.backend.UiLearnAccount? = null,
     lessonsStarted: Int = 0,
 ) {
+    val teamFlag by backend.team.flag.collectAsState()
     val open = submissions.filter { it.status != UiSubmissionStatus.PUBLISHED }
     val iconBySlug = published.associate { it.slug to it.iconPath }
     // A newer version of a live app that is still being looked at: the app's card says so, so the grid
@@ -458,6 +464,14 @@ private fun YouPage(
             item("moderation") {
                 Spacer(Modifier.height(12.dp))
                 ModerationEntry(profile.moderationQueue, onModerate)
+            }
+        }
+        // Team collaboration entry: only while the server flag allows this
+        // account in this edition (flag off hides it; the server rejects too).
+        if (onTeam != null && teamFlag?.allowed == true) {
+            item("team") {
+                Spacer(Modifier.height(12.dp))
+                TeamEntry(onTeam)
             }
         }
         if (open.isNotEmpty()) {
@@ -958,6 +972,36 @@ private fun DaysRing(daysLeft: Int, total: Int, size: Dp, center: String? = null
  * this profile does to their own account. The count is the largest thing on it because whether anything
  * is waiting is the only reason to tap it.
  */
+@Composable
+@Composable
+private fun TeamEntry(onOpen: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    Surface(
+        onClick = onOpen,
+        shape = RoundedCornerShape(24.dp),
+        color = c.secondaryContainer,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+    ) {
+        Row(
+            Modifier.padding(start = 14.dp, end = 16.dp, top = 14.dp, bottom = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Box(
+                Modifier.size(44.dp).clip(CircleShape).background(c.onSecondaryContainer.copy(alpha = 0.13f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Symbol(CaSymbols.person, contentDescription = null, size = 22.dp, tint = c.onSecondaryContainer)
+            }
+            Text(
+                stringResource(Res.string.team_title),
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = c.onSecondaryContainer,
+            )
+        }
+    }
+}
+
 @Composable
 private fun ModerationEntry(waiting: Int, onOpen: () -> Unit) {
     val c = MaterialTheme.colorScheme

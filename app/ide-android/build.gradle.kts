@@ -681,8 +681,8 @@ android {
         minSdk = 26
         targetSdk = 36
         // versionCode must exceed the last published release (the previous-codebase app reached ~29).
-        versionCode = 178
-        versionName = "3.55.1"
+        versionCode = 179
+        versionName = "3.56.0"
         // connectedAndroidTest harness (the on-device Kotlin-compiler discovery spike).
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -740,6 +740,13 @@ android {
         val judgeUrl = (findProperty("JUDGE_URL") as String?) ?: System.getenv("JUDGE_URL")
             ?: "https://codeassist-judges.vercel.app"
         buildConfigField("String", "JUDGE_URL", "\"$judgeUrl\"")
+        // Edition identity. The flavor below overrides both; the defaults are the stable edition so a
+        // variant-less read (desktop version scraping, tooling) still sees a coherent value. EDITION is
+        // sent to the server with team-collaboration calls; it is client-reported (see
+        // supabase/migrations/025_team_collaboration.sql) — audience/role enforcement is server-side.
+        buildConfigField("String", "EDITION", "\"stable\"")
+        manifestPlaceholders["editionScheme"] = "codeassist"
+        manifestPlaceholders["editionLabel"] = "CodeFlash"
         // CodeFlash Free AI's primary proxy (a Cloudflare Worker); the Supabase `ai-proxy` function is its fallback.
         // Blank uses the Supabase function alone.
         val aiProxyUrl = (findProperty("AI_PROXY_URL") as String?) ?: System.getenv("AI_PROXY_URL") ?: DEFAULT_AI_PROXY_URL
@@ -838,6 +845,34 @@ android {
                 keyAlias = signingValue("keyAlias", "RELEASE_KEY_ALIAS", "RELEASE_KEY_ALIAS")
                 keyPassword = signingValue("keyPassword", "RELEASE_KEY_PASSWORD", "RELEASE_KEY_PASSWORD")
             }
+        }
+    }
+
+
+    // Editions: stable and beta install side by side (distinct applicationId => separate local data,
+    // providers and task affinity via ${applicationId} placeholders), share the same account/server, and
+    // differ in label, launcher badge, versionName suffix and deep-link scheme so an auth callback or a
+    // team invite link can never land in the wrong edition. The beta scheme (codeflash-beta://) must be
+    // added to Supabase additional_redirect_urls alongside codeassist://auth-callback before beta sign-in
+    // works end to end; until then beta OAuth redirects simply have nowhere to land.
+    flavorDimensions += "edition"
+    productFlavors {
+        create("stable") {
+            dimension = "edition"
+            applicationId = "org.flash.codeflash"
+            versionName = "3.56.0"
+            buildConfigField("String", "EDITION", "\"stable\"")
+            manifestPlaceholders["editionScheme"] = "codeassist"
+            manifestPlaceholders["editionLabel"] = "CodeFlash"
+        }
+        create("beta") {
+            dimension = "edition"
+            applicationId = "org.flash.codeflash.beta"
+            versionName = "3.56.0-beta"
+            buildConfigField("String", "EDITION", "\"beta\"")
+            manifestPlaceholders["editionScheme"] = "codeflash-beta"
+            manifestPlaceholders["editionLabel"] = "CodeFlash Beta"
+            // Badge variant of the launcher icon + "CodeFlash Beta" label live in src/beta/res.
         }
     }
 

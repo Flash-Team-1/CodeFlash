@@ -198,7 +198,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot-save -noaudio -no-boot-anim
           disable-animations: true
           script: >-
-            ./gradlew :ide-android:connectedDebugAndroidTest
+            ./gradlew :ide-android:connectedStableDebugAndroidTest
             -Pandroid.testInstrumentationRunnerArguments.class=dev.ide.android.parity.KotlinAnalysisArtParityTest
             --console=plain --stacktrace
 

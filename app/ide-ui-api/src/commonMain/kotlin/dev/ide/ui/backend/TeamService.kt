@@ -1,0 +1,275 @@
+package dev.ide.ui.backend
+
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+
+/**
+ * Team collaboration as the UI sees it: teams, invites, roles, shared
+ * projects, live co-editing presence, comments, history, activity and the
+ * moderation flag control.
+ *
+ * The feature ships in both editions (stable + beta); whether it is
+ * reachable is decided by the server flag ([flag], checked at start and
+ * refreshed by realtime/poll). Flag off hides every entry point — and the
+ * server rejects the calls anyway, so hiding is presentation, not
+ * protection. Roles are enforced server-side on every write: a viewer
+ * cannot edit even from a modified client, and kick/suspend land instantly.
+ *
+ * Co-editing itself (OT transform, offline queue, reconnect merge) lives in
+ * the backend session; the editor only reports local text/cursor and draws
+ * [UiTeamSessionState.presence] as colored remote cursors/selections.
+ */
+
+data class UiTeamOutcome<T>(val value: T? = null, val error: String? = null) {
+    val ok: Boolean get() = error == null
+    companion object {
+        fun <T> ok(value: T): UiTeamOutcome<T> = UiTeamOutcome(value = value)
+        fun <T> fail(error: String): UiTeamOutcome<T> = UiTeamOutcome(error = error)
+    }
+}
+
+data class UiTeamFlag(
+    val enabled: Boolean = false,
+    val allowed: Boolean = false,
+    val audience: String = "beta",
+    val edition: String = "stable",
+)
+
+data class UiTeamFlagAdmin(
+    val enabled: Boolean,
+    val audience: String,
+    val usernames: List<String>,
+    val rolloutPercent: Int,
+    val updatedAt: String? = null,
+)
+
+data class UiTeamFlagAudit(
+    val id: Long,
+    val actor: String?,
+    val summary: String,
+    val createdAt: String,
+)
+
+data class UiTeam(
+    val id: String,
+    val name: String,
+    val photoUrl: String?,
+    val ownerId: String,
+    /** owner | admin | editor | viewer */
+    val myRole: String,
+    val myStatus: String = "active",
+    val memberCount: Int = 0,
+    val projectCount: Int = 0,
+)
+
+data class UiTeamMember(
+    val userId: String,
+    val role: String,
+    val status: String = "active",
+    val color: String,
+    val handle: String? = null,
+    val displayName: String? = null,
+    val avatarUrl: String? = null,
+    val verified: Boolean = false,
+) {
+    val label: String get() = displayName ?: handle?.let { "@$it" } ?: userId.take(8)
+}
+
+data class UiTeamInvite(
+    val inviteId: String,
+    val teamId: String,
+    val teamName: String,
+    val teamPhotoUrl: String?,
+    val role: String,
+    val expiresAt: String?,
+)
+
+data class UiTeamProject(
+    val projectId: String,
+    val teamId: String,
+    val name: String,
+    val localRef: String?,
+    val fileCount: Int = 0,
+)
+
+data class UiTeamPresence(
+    val userId: String,
+    /** Project-relative path the teammate is in, or null. */
+    val path: String?,
+    val cursor: Int?,
+    val selectionStart: Int?,
+    val selectionEnd: Int?,
+    val color: String,
+    val label: String,
+    val avatarUrl: String? = null,
+    val role: String = "viewer",
+)
+
+data class UiTeamComment(
+    val commentId: String,
+    val path: String,
+    val line: Int,
+    val authorLabel: String,
+    val avatarUrl: String? = null,
+    val body: String,
+    val resolved: Boolean = false,
+    val createdAt: String? = null,
+)
+
+data class UiTeamHistoryEntry(
+    val id: Long,
+    val authorLabel: String,
+    val avatarUrl: String? = null,
+    val fileVersion: Long,
+    val sizeChars: Int,
+    val createdAt: String?,
+)
+
+data class UiTeamActivity(
+    val id: Long,
+    val actorLabel: String,
+    val avatarUrl: String? = null,
+    val kind: String,
+    val createdAt: String?,
+)
+
+data class UiTeamNotification(
+    val id: Long,
+    val kind: String,
+    val teamId: String?,
+    val teamName: String?,
+    val read: Boolean,
+    val createdAt: String?,
+)
+
+data class UiTeamStats(
+    val members: Int = 0,
+    val projects: Int = 0,
+    val files: Int = 0,
+    val ops: Int = 0,
+    val comments: Int = 0,
+    val openComments: Int = 0,
+    val teams: Int = 0,
+)
+
+/** Live co-editing session state the editor draws from. */
+data class UiTeamSessionState(
+    val active: Boolean = false,
+    val teamId: String? = null,
+    val projectId: String? = null,
+    val projectName: String? = null,
+    /** Local root the shared project is materialized in. */
+    val localRoot: String? = null,
+    val myRole: String? = null,
+    val presence: List<UiTeamPresence> = emptyList(),
+    val followingUserId: String? = null,
+    val connected: Boolean = false,
+    /** Local edits waiting for reconnect/acknowledgement. */
+    val pendingOffline: Boolean = false,
+    /** Bumped when a remote op changed a file on disk; the editor reloads. */
+    val remoteEpoch: Int = 0,
+    val lastRemotePath: String? = null,
+)
+
+interface TeamService {
+    /** Whether this build has a team transport at all. */
+    fun available(): Boolean = false
+
+    /** "beta" or "stable" — known client-side, decided server-side. */
+    fun edition(): String = "stable"
+
+    /** Latest flag answer; null until the first check lands. */
+    val flag: StateFlow<UiTeamFlag?> get() = MutableStateFlow(null)
+
+    /** Check the flag now (start-up + poll refresh). */
+    suspend fun refreshFlag(): UiTeamFlag? = null
+
+    val session: StateFlow<UiTeamSessionState> get() = MutableStateFlow(UiTeamSessionState())
+
+    suspend fun teams(): UiTeamOutcome<List<UiTeam>> = UiTeamOutcome.fail("Not available in this build")
+    suspend fun createTeam(name: String, photoUrl: String?): UiTeamOutcome<UiTeam> =
+        UiTeamOutcome.fail("Not available in this build")
+    suspend fun updateTeam(teamId: String, name: String, photoUrl: String?): String? =
+        "Not available in this build"
+    suspend fun members(teamId: String): UiTeamOutcome<List<UiTeamMember>> =
+        UiTeamOutcome.fail("Not available in this build")
+    suspend fun inviteByUsername(teamId: String, username: String, role: String): String? =
+        "Not available in this build"
+    /** Returns the shareable invite link (edition-scoped scheme), or an error outcome. */
+    suspend fun inviteLink(teamId: String, role: String, maxUses: Int, expiresHours: Int): UiTeamOutcome<String> =
+        UiTeamOutcome.fail("Not available in this build")
+    suspend fun invites(): UiTeamOutcome<List<UiTeamInvite>> =
+        UiTeamOutcome.fail("Not available in this build")
+    suspend fun respondInvite(inviteId: String, accept: Boolean): String? =
+        "Not available in this build"
+    suspend fun acceptInviteLink(token: String): String? = "Not available in this build"
+    suspend fun revokeInvite(inviteId: String): String? = "Not available in this build"
+
+    /** action: role | kick | suspend | unsuspend | transfer. */
+    suspend fun setMember(teamId: String, userId: String, action: String, role: String?): String? =
+        "Not available in this build"
+    suspend fun leaveTeam(teamId: String): String? = "Not available in this build"
+
+    suspend fun projects(teamId: String): UiTeamOutcome<List<UiTeamProject>> =
+        UiTeamOutcome.fail("Not available in this build")
+
+    /** Share the currently open project into [teamId] (editor+). Null = success. */
+    suspend fun shareCurrentProject(teamId: String): String? = "Not available in this build"
+
+    /** Share the project at [rootPath] into [teamId] from the project page. Null = success. */
+    suspend fun shareProjectAt(rootPath: String, name: String, teamId: String): String? =
+        "Not available in this build"
+
+    /**
+     * Open a shared project: materialize its files locally and start the
+     * co-editing session. Returns the local root to open, or an error.
+     */
+    suspend fun openProject(projectId: String): UiTeamOutcome<String> =
+        UiTeamOutcome.fail("Not available in this build")
+
+    /** Attach the session to the already-open local project (after sharing). */
+    suspend fun startSession(projectId: String) {}
+    fun stopSession() {}
+
+    /** Editor reports local text after an edit (debounced by the backend). */
+    fun onLocalEdit(path: String, text: String) {}
+
+    /** Editor reports caret/selection for presence + follow. */
+    fun onCursor(path: String, cursor: Int, selectionStart: Int, selectionEnd: Int) {}
+
+    fun follow(userId: String?) {}
+
+    suspend fun comments(path: String? = null): UiTeamOutcome<List<UiTeamComment>> =
+        UiTeamOutcome.fail("Not available in this build")
+    suspend fun addComment(path: String, line: Int, body: String): String? =
+        "Not available in this build"
+    suspend fun resolveComment(commentId: String, resolved: Boolean): String? =
+        "Not available in this build"
+
+    suspend fun history(path: String): UiTeamOutcome<List<UiTeamHistoryEntry>> =
+        UiTeamOutcome.fail("Not available in this build")
+    suspend fun historyText(historyId: Long): UiTeamOutcome<String> =
+        UiTeamOutcome.fail("Not available in this build")
+    suspend fun historyRestore(historyId: Long): String? = "Not available in this build"
+
+    suspend fun activity(teamId: String): UiTeamOutcome<List<UiTeamActivity>> =
+        UiTeamOutcome.fail("Not available in this build")
+    suspend fun notifications(): UiTeamOutcome<List<UiTeamNotification>> =
+        UiTeamOutcome.fail("Not available in this build")
+    suspend fun markNotificationsRead(ids: List<Long>) {}
+
+    // Moderation control (admin/moderator only; the server re-checks).
+    suspend fun adminFlag(): UiTeamOutcome<UiTeamFlagAdmin> =
+        UiTeamOutcome.fail("Not available in this build")
+    suspend fun adminSetFlag(
+        enabled: Boolean, audience: String, usernames: List<String>, rolloutPercent: Int,
+    ): String? = "Not available in this build"
+    suspend fun adminFlagAudit(): UiTeamOutcome<List<UiTeamFlagAudit>> =
+        UiTeamOutcome.fail("Not available in this build")
+    suspend fun stats(teamId: String?): UiTeamOutcome<UiTeamStats> =
+        UiTeamOutcome.fail("Not available in this build")
+
+    companion object {
+        val Unsupported: TeamService = object : TeamService {}
+    }
+}

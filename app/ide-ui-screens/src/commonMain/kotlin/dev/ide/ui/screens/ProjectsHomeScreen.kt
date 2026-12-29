@@ -112,6 +112,7 @@ import dev.ide.ui.generated.resources.home_legacy_recovery
 import dev.ide.ui.generated.resources.home_open_in_files
 import dev.ide.ui.generated.resources.home_settings_tools
 import dev.ide.ui.generated.resources.home_share
+import dev.ide.ui.generated.resources.team_share_project
 import dev.ide.ui.generated.resources.home_sponsor
 import dev.ide.ui.generated.resources.home_star_github
 import dev.ide.ui.generated.resources.join_the_community
@@ -216,6 +217,8 @@ fun ProjectsHomeScreen(
     onImportProject: (() -> Unit)? = null,
     onCloneRepository: (() -> Unit)? = null,
     onExportProject: ((ProjectInfo) -> Unit)? = null,
+    /** Share a project with a team. Null hides it (flag off / no team transport). */
+    onShareWithTeam: ((ProjectInfo) -> Unit)? = null,
     onBackup: (() -> Unit)? = null,
     onOpenHub: (() -> Unit)? = null,
     onSubmitSuggestions: (() -> Unit)? = null,
@@ -422,6 +425,7 @@ fun ProjectsHomeScreen(
                             null
                         },
                         onRename = onRenameProject?.let { { pendingRename = project } },
+                        onShareWithTeam = onShareWithTeam?.let { share -> { share(project) } },
                     )
                 }
             } else {
@@ -768,6 +772,7 @@ private fun LocalProjectCard(
      */
     onDelete: (() -> Unit)? = null,
     onRename: (() -> Unit)? = null,
+    onShareWithTeam: (() -> Unit)? = null,
 ) {
     var menuOpen by remember(project.rootPath) { mutableStateOf(false) }
     val c = MaterialTheme.colorScheme
@@ -826,7 +831,7 @@ private fun LocalProjectCard(
                 )
             }
             // Everything that is not "open this project" lives behind one control. Tapping the row opens.
-            if (onDelete != null || onSecondary != null || onRename != null) {
+            if (onDelete != null || onSecondary != null || onRename != null || onShareWithTeam != null) {
                 Box {
                     IconButtonCa(
                         CaIcons.ellipsis,
@@ -853,6 +858,12 @@ private fun LocalProjectCard(
                             DropdownMenuItem(
                                 text = { Text(stringResource(Res.string.home_rename)) },
                                 onClick = { menuOpen = false; onRename() },
+                            )
+                        }
+                        if (onShareWithTeam != null) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(Res.string.team_share_project)) },
+                                onClick = { menuOpen = false; onShareWithTeam() },
                             )
                         }
                         if (onDelete != null) {
@@ -1497,6 +1508,7 @@ private fun WideProjectsHome(
                     showKind = showKind,
                     onOpen = { onOpen(project) },
                     onShare = onExportProject?.let { export -> { export(project) } },
+                    onShareWithTeam = onShareWithTeam?.let { share -> { share(project) } },
                     onDelete = onRequestDelete?.let { request -> { request(project) } },
                     onRename = onRequestRename?.let { request -> { request(project) } },
                 )
@@ -1593,6 +1605,7 @@ private fun DenseProjectRow(
     onShare: (() -> Unit)?,
     onDelete: (() -> Unit)?,
     onRename: (() -> Unit)?,
+    onShareWithTeam: (() -> Unit)? = null,
 ) {
     val c = MaterialTheme.colorScheme
     val interaction = remember { MutableInteractionSource() }
@@ -1650,12 +1663,15 @@ private fun DenseProjectRow(
             textAlign = TextAlign.End,
             modifier = Modifier.width(110.dp),
         )
-        if (onShare != null || onDelete != null || onRename != null) {
+        if (onShare != null || onDelete != null || onRename != null || onShareWithTeam != null) {
             Box(Modifier.alpha(if (hovered || menuOpen || touchInput) 1f else 0f)) {
                 IconButtonCa(CaIcons.ellipsis, stringResource(Res.string.home_more_actions), { menuOpen = true }, iconSize = 18, boxSize = 36)
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                     if (onShare != null) {
                         DropdownMenuItem(text = { Text(stringResource(Res.string.home_share)) }, onClick = { menuOpen = false; onShare() })
+                    }
+                    if (onShareWithTeam != null) {
+                        DropdownMenuItem(text = { Text(stringResource(Res.string.team_share_project)) }, onClick = { menuOpen = false; onShareWithTeam() })
                     }
                     if (onRename != null) {
                         DropdownMenuItem(text = { Text(stringResource(Res.string.home_rename)) }, onClick = { menuOpen = false; onRename() })

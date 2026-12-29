@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   build-debug:
-    name: assembleDebug
+    name: assembleDebug (stable + beta)
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -43,14 +43,24 @@ jobs:
           mkdir -p ~/.gradle
           echo "kotlin.incremental=false" >> ~/.gradle/gradle.properties
 
-      - name: Build debug APK
-        run: ./gradlew :ide-android:assembleDebug --console=plain --stacktrace
+      # Both editions: stable (org.flash.codeflash) and beta (org.flash.codeflash.beta) install
+      # side by side; each gets its own labeled artifact.
+      - name: Build debug APKs (stable + beta)
+        run: ./gradlew :ide-android:assembleStableDebug :ide-android:assembleBetaDebug --console=plain --stacktrace
 
-      - name: Upload debug APK
+      - name: Upload stable debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: codeflash-debug-apk
-          path: app/ide-android/build/outputs/apk/debug/*.apk
+          name: codeflash-stable-debug-apk
+          path: app/ide-android/build/outputs/apk/stable/debug/*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload beta debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: codeflash-beta-debug-apk
+          path: app/ide-android/build/outputs/apk/beta/debug/*.apk
           if-no-files-found: error
           retention-days: 30
 
@@ -59,12 +69,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          apk=$(ls app/ide-android/build/outputs/apk/debug/*.apk | head -1)
-          cp "$apk" "CodeFlash-${{ github.event.release.tag_name }}.apk"
-          gh release upload "${{ github.event.release.tag_name }}" "CodeFlash-${{ github.event.release.tag_name }}.apk" --clobber
+          stable=$(ls app/ide-android/build/outputs/apk/stable/debug/*.apk | head -1)
+          beta=$(ls app/ide-android/build/outputs/apk/beta/debug/*.apk | head -1)
+          cp "$stable" "CodeFlash-${{ github.event.release.tag_name }}.apk"
+          cp "$beta" "CodeFlash-Beta-${{ github.event.release.tag_name }}.apk"
+          gh release upload "${{ github.event.release.tag_name }}" "CodeFlash-${{ github.event.release.tag_name }}.apk" "CodeFlash-Beta-${{ github.event.release.tag_name }}.apk" --clobber
 
   build-release:
-    name: assembleRelease
+    name: assembleRelease (stable + beta, unsigned)
     if: github.event_name != 'release'
     runs-on: ubuntu-latest
     timeout-minutes: 120
@@ -90,16 +102,25 @@ jobs:
           mkdir -p ~/.gradle
           echo "kotlin.incremental=false" >> ~/.gradle/gradle.properties
 
-      - name: Build release APK
+      - name: Build release APKs (stable + beta)
         # Full R8 minification of this app starves the hosted runner (lost
         # communication at both 3g and 10g heap). CI validates the release
         # compile/package path with R8 off; shipping builds keep R8 on.
-        run: ./gradlew :ide-android:assembleRelease --console=plain --stacktrace --max-workers=2 -Pcodeassist.r8=false -Dorg.gradle.jvmargs="-Xmx6g -Dfile.encoding=UTF-8"
+        # No keystore in CI, so both release APKs are unsigned.
+        run: ./gradlew :ide-android:assembleStableRelease :ide-android:assembleBetaRelease --console=plain --stacktrace --max-workers=2 -Pcodeassist.r8=false -Dorg.gradle.jvmargs="-Xmx6g -Dfile.encoding=UTF-8"
 
-      - name: Upload release APK
+      - name: Upload stable release APK (unsigned)
         uses: actions/upload-artifact@v4
         with:
-          name: codeflash-release-apk
-          path: app/ide-android/build/outputs/apk/release/*.apk
+          name: codeflash-stable-release-unsigned-apk
+          path: app/ide-android/build/outputs/apk/stable/release/*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload beta release APK (unsigned)
+        uses: actions/upload-artifact@v4
+        with:
+          name: codeflash-beta-release-unsigned-apk
+          path: app/ide-android/build/outputs/apk/beta/release/*.apk
           if-no-files-found: error
           retention-days: 30

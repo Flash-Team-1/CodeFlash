@@ -145,7 +145,7 @@
 
                 <data
                         android:host="auth-callback"
-                        android:scheme="codeassist" />
+                        android:scheme="${editionScheme}" />
             </intent-filter>
             <!-- A link into the Projects Store: `codeassist://store` for the store itself, and
                  `codeassist://store/{item id}` for one item's page. The moderation page uses it to jump
@@ -159,7 +159,7 @@
 
                 <data
                         android:host="store"
-                        android:scheme="codeassist" />
+                        android:scheme="${editionScheme}" />
             </intent-filter>
             <!-- `codeassist://agent`: the "Back to CodeFlash" button on the page the browser shows after
                  "Sign in with OpenRouter" (dev.ide.core.agent.OpenRouterSignIn.RETURN_LINK). It carries no data;
@@ -172,7 +172,18 @@
 
                 <data
                         android:host="agent"
-                        android:scheme="codeassist" />
+                        android:scheme="${editionScheme}" />
+            </intent-filter>
+            <!-- Team-collaboration invite link: ${editionScheme}://team/invite/{token}. Edition-scoped
+                 scheme, so a beta invite never opens the stable edition (and vice versa). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data
+                        android:host="team"
+                        android:scheme="${editionScheme}" />
             </intent-filter>
         </activity>
 

@@ -50,12 +50,15 @@ import dev.ide.ui.backend.AgentService
 import dev.ide.ui.components.BetaInfo
 import dev.ide.ui.components.CircularProgressIndicator
 import dev.ide.ui.generated.resources.Res
+import dev.ide.ui.generated.resources.team_cancel
+import dev.ide.ui.generated.resources.team_share_project
 import dev.ide.ui.generated.resources.settings_title
 import dev.ide.ui.ext.ScreenContext
 import dev.ide.ui.ext.ScreenRegistry
 import dev.ide.ui.navigation.ScreenHost
 import dev.ide.ui.theme.Motion
 import dev.ide.ui.screens.ModerationScreen
+import dev.ide.ui.screens.TeamCollaborationScreen
 import dev.ide.ui.screens.NotificationBell
 import dev.ide.ui.screens.NotificationsSheet
 import dev.ide.ui.screens.PublisherProfileScreen
@@ -500,11 +503,20 @@ private fun AppRoute(
             // Null in a build with no moderation transport; the screen additionally draws it only for
             // an account the profile says moderates.
             onModerate = if (backend.store.moderationAvailable()) ({ app.openModeration() }) else null,
+            onTeam = if (backend.team.available()) ({ app.openTeam() }) else null,
         )
 
         Screen.VerificationPayment -> PaymentScreen(
             backend = backend,
             onBack = app::navigateBack,
+        )
+
+        Screen.Team -> TeamCollaborationScreen(
+            backend = backend,
+            onBack = app::navigateBack,
+            onOpenProjectRoot = { path -> app.refreshProjects(); app.openInstalledProject(path) },
+            inviteToken = app.pendingTeamInviteToken,
+            onInviteTokenHandled = app::consumeTeamInviteToken,
         )
 
         Screen.Moderation -> ModerationScreen(
@@ -958,6 +970,15 @@ private fun HomeRoute(app: CodeAssistAppState, state: IdeUiState, fileActions: F
             )
         },
     )
+    shareTeamProject?.let { project ->
+        TeamSharePickerDialog(
+            backend = backend,
+            project = project,
+            onDismiss = { shareTeamProject = null },
+            onShared = { shareTeamProject = null; app.openTeam() },
+            scope = shareScope,
+        )
+    }
     if (notificationsVisible) {
         NotificationsSheet(
             backend = app.backend,
@@ -980,6 +1001,10 @@ private fun ProjectPickerRoute(
 ) {
     val backend = app.backend
     var notificationsVisible by remember { mutableStateOf(false) }
+    // Share-with-team from the project page: the project whose team picker is open.
+    var shareTeamProject by remember { mutableStateOf<ProjectInfo?>(null) }
+    val teamFlag by backend.team.flag.collectAsState()
+    val shareScope = rememberCoroutineScope()
     val halloween = remember(app) { SeasonalDressUp(app, SeasonalOutfit.Halloween) }
     val winter = remember(app) { SeasonalDressUp(app, SeasonalOutfit.Winter) }
     // At most one card. The season under way wins; failing that, a season that has ended and is still worn.
@@ -1083,6 +1108,10 @@ private fun ProjectPickerRoute(
         } else null,
         onExportProject = if (fileActions.canShare || fileActions.canExport || fileActions.canReveal) {
             app::startExport
+        } else null,
+        // Only while the server flag allows this account/edition.
+        onShareWithTeam = if (teamFlag?.allowed == true) {
+            { project: ProjectInfo -> shareTeamProject = project }
         } else null,
         onBackup = app::backupProjects,
         onOpenHub = { app.openHub(Screen.Projects) },
@@ -1409,3 +1438,55 @@ private fun LearnRoute(app: CodeAssistAppState, fileActions: FileActions) {
 
 /** Set once Home's "Use with Claude" announcement has been dismissed or followed, so it never shows again. */
 private const val CLAUDE_ANNOUNCED_KEY = "announce.useWithClaude"
+
+
+/** Pick a team to share [project] into, from the project page. */
+@Composable
+private fun TeamSharePickerDialog(
+    backend: IdeBackend,
+    project: ProjectInfo,
+    onDismiss: () -> Unit,
+    onShared: () -> Unit,
+    scope: kotlinx.coroutines.CoroutineScope,
+) {
+    var teams by remember { mutableStateOf<List<dev.ide.ui.backend.UiTeam>>(emptyList()) }
+    var error by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) {
+        val outcome = backend.team.teams()
+        teams = outcome.value.orEmpty()
+        error = outcome.error
+    }
+    dev.ide.ui.dialog.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            androidx.compose.material3.Text(
+                org.jetbrains.compose.resources.stringResource(
+                    dev.ide.ui.generated.resources.Res.string.team_share_project,
+                ),
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                error?.let { androidx.compose.material3.Text(it) }
+                teams.forEach { team ->
+                    androidx.compose.material3.TextButton(onClick = {
+                        scope.launch {
+                            val failure = backend.team.shareProjectAt(project.rootPath, project.name, team.id)
+                            if (failure == null) onShared() else error = failure
+                        }
+                    }) { androidx.compose.material3.Text(team.name) }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            androidx.compose.material3.TextButton(onClick = onDismiss) {
+                androidx.compose.material3.Text(
+                    org.jetbrains.compose.resources.stringResource(
+                        dev.ide.ui.generated.resources.Res.string.team_cancel,
+                    ),
+                )
+            }
+        },
+    )
+}

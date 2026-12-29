@@ -87,6 +87,7 @@ open class MainActivity : ComponentActivity() {
      * warm activity, or on the launch intent before anything is composed.
      */
     private val storeLink = mutableStateOf<String?>(null)
+    private val teamInviteToken = mutableStateOf<String?>(null)
 
     /** What a tapped tray notification is about, pending the composition that can open it. Held here for the
      *  same reason [storeLink] is. */
@@ -455,6 +456,8 @@ open class MainActivity : ComponentActivity() {
                         composePreviewHost = previewHost,
                         importPackagePath = importPackagePath,
                         openStoreItemId = storeLink.value,
+                        teamInviteToken = teamInviteToken.value,
+                        onTeamInviteHandled = { teamInviteToken.value = null },
                         onStoreItemIdHandled = { storeLink.value = null },
                         openNotificationTarget = notificationTarget.value,
                         onNotificationTargetHandled = { notificationTarget.value = null },
@@ -567,6 +570,7 @@ open class MainActivity : ComponentActivity() {
         setIntent(intent)
         if (takeAuthRedirect(intent)) return
         if (takeStoreLink(intent)) return
+        if (takeTeamInviteLink(intent)) return
         if (takeAgentReturn(intent)) return
         if (takeNotificationTap(intent)) return
         extractStream(intent)?.let { inbound.value = it }
@@ -589,6 +593,20 @@ open class MainActivity : ComponentActivity() {
         return true
     }
 
+    /**
+     * Claim [intent] if it is a team-collaboration invite link
+     * (`<edition-scheme>://team/invite/{token}`); the token is held for the composition, which opens
+     * the team screen where the invite can be accepted or declined. URI cleared like the others.
+     */
+    private fun takeTeamInviteLink(intent: Intent?): Boolean {
+        if (intent?.action != Intent.ACTION_VIEW) return false
+        val data = intent.data ?: return false
+        if (data.scheme != dev.ide.store.StoreAuth.schemeForEdition(BuildConfig.EDITION) || data.host != "team") return false
+        teamInviteToken.value = data.pathSegments.lastOrNull().orEmpty()
+        intent.data = null
+        return true
+    }
+
     /** Claim [intent] if a tray notification was tapped: its target is opened once the UI can act on it. */
     private fun takeNotificationTap(intent: Intent?): Boolean =
         NotificationTargets.take(intent) { target -> target?.let { notificationTarget.value = it } }
@@ -600,7 +618,7 @@ open class MainActivity : ComponentActivity() {
     private fun takeAgentReturn(intent: Intent?): Boolean {
         if (intent?.action != Intent.ACTION_VIEW) return false
         val data = intent.data ?: return false
-        if (data.scheme != "codeassist" || data.host != "agent") return false
+        if (data.scheme != dev.ide.store.StoreAuth.schemeForEdition(BuildConfig.EDITION) || data.host != "agent") return false
         intent.data = null
         return true
     }

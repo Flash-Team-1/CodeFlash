@@ -23,7 +23,8 @@ create table if not exists public.store_publishers (
   handle text unique,
   verified boolean not null default false,
   verified_until timestamptz,
-  avatar_url text
+  avatar_url text,
+  display_name text
 );
 -- The downloadable-plugin catalog as it exists before 024 adds `changelog`.
 create table if not exists public.plugin_catalog (
@@ -55,9 +56,12 @@ create table if not exists public.store_item_versions (
   unique(item_id, version_code)
 );
 
+create table if not exists public.store_admins (
+  user_id uuid primary key references auth.users(id) on delete cascade
+);
 create or replace function public.store_is_admin()
 returns boolean language sql stable security definer set search_path = public, pg_temp
-as $$ select false $$;
+as $$ select exists (select 1 from public.store_admins where user_id = auth.uid()) $$;
 
 create or replace function public.store_is_verified_now(p_user_id uuid)
 returns boolean language sql stable security definer set search_path = public, pg_temp

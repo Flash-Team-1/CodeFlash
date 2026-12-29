@@ -224,6 +224,8 @@ fun CodeEditor(
     focusOnOpen: Boolean = true,
     /** This editor took the keyboard focus (a tap, Tab, a shortcut): the host focuses its pane. */
     onFocused: () -> Unit = {},
+    /** Teammates currently in this file (team co-editing): colored remote cursors/selections. */
+    remotePresence: List<dev.ide.ui.backend.UiTeamPresence> = emptyList(),
 ) {
     // Source code is intrinsically left-to-right: the gutter sits at the left edge and lines flow right. On an
     // RTL system locale Compose flips `LocalLayoutDirection`, which would mirror the text shaping + popup
@@ -265,6 +267,7 @@ fun CodeEditor(
             passiveSelection,
             focusOnOpen,
             onFocused,
+            remotePresence,
         )
     }
 }
@@ -309,6 +312,7 @@ private fun CodeEditorContent(
     passiveSelection: (() -> TextRange)? = null,
     focusOnOpen: Boolean = true,
     onFocused: () -> Unit = {},
+    remotePresence: List<dev.ide.ui.backend.UiTeamPresence> = emptyList(),
 ) {
     val passive = passiveSelection != null
     // A plugin's key handler may ask for a caret shape of its own (a block in Vim's Normal mode); none keeps the
@@ -1956,6 +1960,14 @@ private fun BoxScope.EditorOverlayLayers(
             largeFile = largeFile,
         )
     }
+
+    // Team co-editing: colored remote cursors/selections + name flags.
+    RemoteCursorsLayer(
+        session = editorSession,
+        presence = remotePresence,
+        caretGeometry = { geometry.caretGeometry(it) },
+        lineHeightPx = metrics.lineHeight,
+    )
 
     DeclarationMarksLayer(
         path = path,

@@ -115,8 +115,15 @@ internal class OpenRouterSignIn(
     companion object {
         const val CALLBACK_PATH = "/openrouter-callback"
 
-        /** The app link the "done" page offers on Android; MainActivity just brings the app forward for it. */
-        const val RETURN_LINK = "codeassist://agent"
+        /**
+         * The app link the "done" page offers on Android; MainActivity just brings the app forward
+         * for it. Edition-scoped: the beta edition registers codeflash-beta://, so its return link
+         * must not open the stable edition. The Android host sets the codeflash.edition system property at startup.
+         */
+        val RETURN_LINK: String
+            get() = "${dev.ide.store.StoreAuth.schemeForEdition(
+                System.getProperty("codeflash.edition", "stable"),
+            )}://agent"
 
         fun parseQuery(raw: String?): Map<String, String> =
             raw.orEmpty().split('&').filter { it.isNotEmpty() }.associate { part ->
@@ -125,7 +132,7 @@ internal class OpenRouterSignIn(
                 URLDecoder.decode(k, "UTF-8") to URLDecoder.decode(v, "UTF-8")
             }
 
-        private val PAGES = LoopbackPages(
+        private val PAGES: LoopbackPages get() = LoopbackPages(
             relay = LoopbackPages.SIGN_IN.relay,
             done = LoopbackPages.page(
                 "OpenRouter connected",

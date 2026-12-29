@@ -79,13 +79,30 @@ object StoreAuth {
     const val HOST = "auth-callback"
 
     /**
+     * The beta edition's scheme/redirect (Android flavor `beta`, applicationId
+     * `org.flash.codeflash.beta`). Distinct so the two editions, installed side by side, never steal
+     * each other's auth callbacks or invite links. `codeflash-beta://auth-callback` must be added to
+     * the Supabase project's `additional_redirect_urls` for beta OAuth sign-in to complete.
+     */
+    const val BETA_SCHEME = "codeflash-beta"
+    const val BETA_MOBILE_REDIRECT = "$BETA_SCHEME://$HOST"
+
+    /** The deep-link scheme for [edition] (`"beta"` or anything else = stable). */
+    fun schemeForEdition(edition: String): String = if (edition == "beta") BETA_SCHEME else SCHEME
+
+    /** The OAuth redirect for [edition]. */
+    fun redirectForEdition(edition: String): String =
+        if (edition == "beta") BETA_MOBILE_REDIRECT else MOBILE_REDIRECT
+
+    /**
      * Whether [url] is a sign-in redirect coming back into the app.
      *
      * Checked by prefix rather than parsed, because the tokens arrive in the fragment and a URI parser is
      * not needed to tell a sign-in from a file.
      */
     fun isAuthRedirect(url: String?): Boolean =
-        url != null && url.startsWith("$SCHEME://$HOST", ignoreCase = true)
+        url != null && (url.startsWith("$SCHEME://$HOST", ignoreCase = true) ||
+            url.startsWith("$BETA_SCHEME://$HOST", ignoreCase = true))
 }
 
 /**
@@ -115,15 +132,22 @@ object StoreLink {
      */
     fun isStoreLink(url: String?): Boolean {
         if (url == null) return false
-        if (url.equals(PREFIX, ignoreCase = true)) return true
-        val next = url.getOrNull(PREFIX.length)
-        return url.startsWith(PREFIX, ignoreCase = true) && (next == '/' || next == '?' || next == '#')
+        // Both editions' schemes: each edition's manifest only declares its own, so a link that
+        // reaches this code already belongs to this edition; accepting both keeps the parser honest
+        // for hosts (desktop/iOS) that have no edition split.
+        return listOf(PREFIX, "${StoreAuth.BETA_SCHEME}://$HOST").any { prefix ->
+            if (url.equals(prefix, ignoreCase = true)) return@any true
+            val next = url.getOrNull(prefix.length)
+            url.startsWith(prefix, ignoreCase = true) && (next == '/' || next == '?' || next == '#')
+        }
     }
 
     /** The item id in [url], or null if it names the store itself (or is not a store link at all). */
     fun itemId(url: String?): String? {
         if (!isStoreLink(url)) return null
-        return url!!.substring(PREFIX.length)
+        val prefix = if (url!!.startsWith(PREFIX, ignoreCase = true)) PREFIX
+            else "${StoreAuth.BETA_SCHEME}://$HOST"
+        return url.substring(prefix.length)
             .substringBefore('?')
             .substringBefore('#')
             .trim('/')

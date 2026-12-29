@@ -509,6 +509,18 @@ class IdeServicesBackend(
         manager?.applicationContainer?.getServiceOrNull(STORE_MODERATION_SERVICE)
             ?: dev.ide.store.StoreModerationService.Unsupported
 
+    /** Team collaboration, resolved like the store ports. The edition rides in the registered service. */
+    override val team: dev.ide.ui.backend.TeamService = dev.ide.core.backend.TeamBackend(
+        service = manager?.applicationContainer?.getServiceOrNull(TEAM_COLLABORATION_SERVICE)
+            ?: dev.ide.store.TeamCollaborationService.Unsupported,
+        currentProject = { runCatching { project }.getOrNull() },
+        projectsRoot = { manager?.projectsRoot },
+        myUserId = {
+            (manager?.applicationContainer?.getServiceOrNull(STORE_ACCOUNT_SERVICE)
+                as? dev.ide.store.StoreAccountService)?.current()?.userId
+        },
+    )
+
     override val store: StoreService = StoreBackend(
         this, storeCatalogSource, storeAccountService, storeSubmissionService, notificationCenter,
         storeModerationService, storeReviewService,

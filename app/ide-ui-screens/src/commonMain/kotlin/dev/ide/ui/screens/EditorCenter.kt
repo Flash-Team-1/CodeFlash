@@ -210,6 +210,44 @@ internal fun EditorCenter(
     // PREVIEWS pass below — no separate detection effect.
     var hasPreview by remember(state.active?.path) { mutableStateOf(false) }
     val active = state.active
+    // Team co-editing: presence bar, local edit/cursor reporting, remote reload.
+    val teamSession by state.backend.team.session.collectAsState()
+    val teamRelPath = remember(teamSession.localRoot, active?.path) {
+        val root = teamSession.localRoot
+        val path = active?.path
+        if (root != null && path != null && path.startsWith(root)) {
+            path.removePrefix(root).trimStart('/', '\\').replace('\\', '/')
+        } else null
+    }
+    LaunchedEffect(teamSession.remoteEpoch) {
+        // A remote op landed on disk; reload the open buffer through the same
+        // external-text path a disk change uses (caret mapped, undo kept).
+        if (teamSession.remoteEpoch > 0 && active != null &&
+            teamSession.lastRemotePath == teamRelPath
+        ) {
+            state.reloadFromDisk(active)
+        }
+    }
+    LaunchedEffect(teamSession.active, active?.path) {
+        if (!teamSession.active || active == null) return@LaunchedEffect
+        snapshotFlow { active.session.doc.text to active.session.selection }
+            .collect { (text, selection) ->
+                state.backend.team.onLocalEdit(active.path, text)
+                state.backend.team.onCursor(active.path, selection.end, selection.start, selection.end)
+            }
+    }
+    // Follow-teammate: mirror the followed person's file/caret as they move.
+    LaunchedEffect(teamSession.followingUserId, teamSession.presence) {
+        val followed = teamSession.presence.firstOrNull { it.userId == teamSession.followingUserId }
+            ?: return@LaunchedEffect
+        val root = teamSession.localRoot ?: return@LaunchedEffect
+        val rel = followed.path ?: return@LaunchedEffect
+        if (rel != teamRelPath) {
+            state.openAt("$root/$rel", followed.cursor ?: 0)
+        } else if (active != null && followed.cursor != null) {
+            // Same file: the remote cursor layer already shows them; no caret steal.
+        }
+    }
     // Bumped by the Find button (top bar) to open the editor's in-file find bar (Ctrl/⌘-F is the keyboard path).
     var findEpoch by remember(active?.path) { mutableStateOf(0) }
     // Bumped by the Reformat button (top bar) to reformat the active file (Ctrl/⌘-Alt-L is the keyboard path).
@@ -513,6 +551,16 @@ internal fun EditorCenter(
                         }) else pane?.let { p -> { PaneLayoutMenu(state, p) } },
                     )
                     if (active != null) {
+                        if (teamSession.active) {
+                            TeamEditorBar(
+                                backend = state.backend,
+                                session = teamSession,
+                                activePath = active.path,
+                                caretLine = active.session.doc.lineForOffset(
+                                    active.session.selection.end.coerceIn(0, active.session.doc.length),
+                                ) + 1,
+                            )
+                        }
                         if (runsDaemon) EditorDaemonEffect(state, active, indexStatus) { daemonHasPreview = it }
                         ChromeSlide(!state.zenMode) { BreadcrumbBar(state, active, hasPreviewHere) }
                         // The code editor and the preview, each as a Modifier-parameterized slot, so the single-pane modes
@@ -531,6 +579,9 @@ internal fun EditorCenter(
                                 modifier = mod,
                                 obscured = editorObscured,
                                 onSave = { state.save(active) },
+                                remotePresence = if (teamSession.active) {
+                                    teamSession.presence.filter { it.path == teamRelPath }
+                                } else emptyList(),
                                 onNavigate = { p, o -> state.openAt(p, o) },
                                 onRenamed = { newPath -> state.reloadAfterRename(active.path, newPath) },
                                 findEpoch = paneFindEpoch,

@@ -73,6 +73,12 @@ import dev.ide.ui.backend.UiNotificationKind
 import dev.ide.ui.itemsKeyed
 import dev.ide.ui.theme.Symbol
 import dev.ide.ui.generated.resources.Res
+import dev.ide.ui.generated.resources.team_notification_role
+import dev.ide.ui.generated.resources.team_notification_suspend
+import dev.ide.ui.generated.resources.team_notification_kick
+import dev.ide.ui.generated.resources.team_notification_comment
+import dev.ide.ui.generated.resources.team_notification_mention
+import dev.ide.ui.generated.resources.team_notification_invite
 import dev.ide.ui.generated.resources.notif_clear
 import dev.ide.ui.generated.resources.notif_days
 import dev.ide.ui.generated.resources.notif_dismiss
@@ -156,6 +162,18 @@ fun NotificationsSheet(
     val newIds = remember { notifications.filter { !it.read }.map { it.id }.toSet() }
 
     LaunchedEffect(Unit) { backend.notifications.markAllRead() }
+    // Team notifications (invites, mentions, comments, kick/suspend/role):
+    // server-side rows, shown above the local list while the flag allows.
+    var teamNotifications by remember {
+        mutableStateOf<List<dev.ide.ui.backend.UiTeamNotification>>(emptyList())
+    }
+    LaunchedEffect(Unit) {
+        if (backend.team.flag.value?.allowed == true) {
+            teamNotifications = backend.team.notifications().value.orEmpty()
+            val unread = teamNotifications.filter { !it.read }.map { it.id }
+            if (unread.isNotEmpty()) backend.team.markNotificationsRead(unread)
+        }
+    }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
@@ -174,7 +192,36 @@ fun NotificationsSheet(
                     }
                 }
             }
-            if (notifications.isEmpty()) {
+            if (teamNotifications.isNotEmpty()) {
+                Column(
+                    Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    teamNotifications.take(10).forEach { n ->
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(Modifier.padding(14.dp)) {
+                                Text(
+                                    teamNotificationLabel(n.kind) +
+                                        (n.teamName?.let { " · $it" } ?: ""),
+                                    style = MaterialTheme.typography.titleSmall,
+                                )
+                                n.createdAt?.let {
+                                    Text(
+                                        it,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if (notifications.isEmpty() && teamNotifications.isEmpty()) {
                 NotificationsEmpty()
                 return@Column
             }
@@ -567,3 +614,16 @@ private fun relativeTime(timestampMs: Long, now: Long): String {
         else -> stringResource(Res.string.notif_days, (minutes / (60 * 24)).toInt())
     }
 }
+
+
+@Composable
+private fun teamNotificationLabel(kind: String): String = stringResource(
+    when (kind) {
+        "invite" -> Res.string.team_notification_invite
+        "mention" -> Res.string.team_notification_mention
+        "comment" -> Res.string.team_notification_comment
+        "kick" -> Res.string.team_notification_kick
+        "suspend" -> Res.string.team_notification_suspend
+        else -> Res.string.team_notification_role
+    },
+)
