@@ -515,6 +515,7 @@ private fun AppRoute(
 
         Screen.Team -> TeamCollaborationScreen(
             backend = backend,
+            fileActions = fileActions,
             onBack = app::navigateBack,
             onOpenProjectRoot = { path -> app.refreshProjects(); app.openInstalledProject(path) },
             inviteToken = app.pendingTeamInviteToken,
