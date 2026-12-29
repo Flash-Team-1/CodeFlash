@@ -407,8 +407,33 @@ internal class EditorBackend(private val ctx: BackendContext) : EditorService {
      * surfaced in the field — one install, an unwritable project, and a crash on every save attempt.
      */
     override suspend fun localHistory(path: String): List<UiHistoryVersion> = withContext(Dispatchers.IO) {
-        runCatching { ctx.services.localHistory.snapshots(Paths.get(path)) }.getOrDefault(emptyList())
-            .map { UiHistoryVersion(it.id, it.id, it.sizeChars) }
+        // snapshots() flushes a still-debouncing edit first, so the version just typed is listed now.
+        // A read failure is surfaced (ERROR dialog), not dressed up as "Nothing saved yet".
+        runCatching { ctx.services.localHistory.snapshots(Paths.get(path)) }
+            .onFailure { log.error("Couldn't read local history for ${path.substringAfterLast('/')}: ${it.message}", it) }
+            .getOrDefault(emptyList())
+            .map {
+                UiHistoryVersion(
+                    it.id, it.id, it.sizeChars,
+                    authorLabel = it.author?.label,
+                    authorAvatarUrl = it.author?.avatarUrl,
+                    authorRole = it.author?.role,
+                    relPath = it.relPath,
+                )
+            }
+    }
+
+    override fun recordLocalHistoryEdit(path: String, before: String?, after: String) {
+        // Fire-and-forget: LocalHistory debounces/coalesces per file on its own threads. Attribution is
+        // resolved by the engine's provider (signed-in account + team role for team files).
+        val services = ctx.servicesOrNull ?: return
+        val file = Paths.get(path)
+        // recordEdit surfaces its own failures (throttled ERROR dialog); attribution failure only
+        // loses the author, never the version.
+        services.localHistory.recordEdit(
+            file, before, after,
+            runCatching { services.historyAuthorProvider(file) }.getOrNull(),
+        )
     }
 
     override suspend fun localHistoryText(path: String, id: Long): String? = withContext(Dispatchers.IO) {
