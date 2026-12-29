@@ -511,7 +511,7 @@ class IdeServicesBackend(
             ?: dev.ide.store.StoreModerationService.Unsupported
 
     /** Team collaboration, resolved like the store ports. The edition rides in the registered service. */
-    override val team: dev.ide.ui.backend.TeamService = dev.ide.core.backend.TeamBackend(
+    override val team: dev.ide.core.backend.TeamBackend = dev.ide.core.backend.TeamBackend(
         service = manager?.applicationContainer?.getServiceOrNull(TEAM_COLLABORATION_SERVICE)
             ?: dev.ide.store.TeamCollaborationService.Unsupported,
         currentProject = { runCatching { project }.getOrNull() },
@@ -606,6 +606,8 @@ class IdeServicesBackend(
      */
     private fun wireHistoryAuthor(svc: IdeServices) {
         svc.historyAuthorProvider = { file -> historyAuthorFor(file) }
+        // Original-root <-> team-copy path mapping for save/history (see IdeServices.projectPathMapper).
+        svc.projectPathMapper = { file -> team.mapToSessionRoot(file) }
     }
 
     /** The signed-in account, plus the team role when [file] is inside the live team session. */
