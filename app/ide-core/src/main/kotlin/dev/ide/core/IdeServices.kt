@@ -1492,6 +1492,43 @@ class IdeServices private constructor(
     /** Saved versions of the project's files, kept beside it (see [LocalHistory]). */
     val localHistory: LocalHistory by lazy { LocalHistory(store.rootPath.resolve(".platform/local-history"), store.rootPath) }
 
+    /**
+     * Who to attribute a local-history version of a file to (the signed-in account, plus the team role when
+     * the file is inside the live team session). Installed by the backend, which owns the account/team
+     * services; the engine itself knows neither. Null author = the version is kept unattributed, never lost.
+     */
+    @Volatile
+    var historyAuthorProvider: (Path) -> LocalHistory.Author? = { null }
+
+    private fun historyAuthor(file: Path): LocalHistory.Author? =
+        runCatching { historyAuthorProvider(file) }.getOrNull()
+
+    private val historyLog = Log.logger("ide.localHistory")
+    private val lastHistoryErrorAt = ConcurrentHashMap<String, Long>()
+
+    /**
+     * Record a saved/synced version in local history, attributed, immediately (synchronous write).
+     * A failure is NEVER silent — that was the manual-save bug: every call site wrapped this in
+     * `runCatching`, so a dropped version looked exactly like a recorded one. With [rethrow] (manual
+     * save) the [java.io.IOException] propagates: EditorBackend turns it into the error dialog and the
+     * tab stays dirty, so pressing Save again retries the history write (dedup makes the retry safe).
+     * Without it (build flush, agent edits) the failure is logged at ERROR — the same dialog — throttled
+     * per file so a repeated flush cannot stack dialogs, and the write that already landed stands.
+     */
+    private fun recordHistorySave(path: Path, before: String?, after: String, rethrow: Boolean) {
+        try {
+            localHistory.recordSave(path, before, after, historyAuthor(path))
+        } catch (e: Exception) {
+            if (rethrow) throw e
+            val key = path.toString() + "|" + e.message
+            val now = System.currentTimeMillis()
+            val last = lastHistoryErrorAt.put(key, now)
+            if (last == null || now - last >= LocalHistory.ERROR_SURFACE_INTERVAL_MS) {
+                historyLog.error("Couldn't record local history for ${path.fileName}: ${e.message}", e)
+            }
+        }
+    }
+
     /** [text] is both the overlay for [norm] and what its file holds. */
     private fun putInStep(norm: Path, text: String) {
         openDocuments[norm] = text
@@ -1522,6 +1559,14 @@ class IdeServices private constructor(
     fun updateDocument(file: Path, text: String) {
         val norm = file.toAbsolutePath().normalize()
         val changed = openDocuments.put(norm, text) != text
+        // Local history is automatic: a buffer that has diverged from what disk last held is an edit, kept
+        // (debounced) whether or not it is ever saved. Only with a disk baseline — analysis passes also push
+        // unopened files through here, and merely indexing a file must not mint a history version of it.
+        val baseline = diskBaselines[norm]
+        if (changed && baseline != null && text != baseline && !isBinaryOnDisk(norm)) {
+            // recordEdit surfaces its own failures (throttled ERROR); it must not break typing.
+            localHistory.recordEdit(norm, baseline, text, historyAuthor(norm))
+        }
         // An UNSAVED edit to a `res/` file must make the synthetic `R` (code `R.string.*`) reflect it before
         // save — drop the synthetic caches + nudge the live Java analyzers so the next analyze/complete
         // regenerates `R` from the now-buffer-aware resource repository (its fingerprint includes open res
@@ -1538,8 +1583,10 @@ class IdeServices private constructor(
      * build's flush writes it back over the file.
      */
     fun documentLoaded(file: Path, text: String) {
-        updateDocument(file, text)
+        // Baseline first: this text came FROM disk (a load, a remote/team reload), so [updateDocument] must
+        // not read it as a local edit and attribute someone else's version to this user in local history.
         diskBaselines[file.toAbsolutePath().normalize()] = text
+        updateDocument(file, text)
     }
 
     /**
@@ -1584,6 +1631,8 @@ class IdeServices private constructor(
      */
     fun documentClosed(file: Path) {
         val norm = file.toAbsolutePath().normalize()
+        // A debounced edit still settling when the tab closes is kept now, not dropped with the tab.
+        localHistory.flushPending(norm) // surfaces its own failures; closing a tab must not throw
         diskBaselines.remove(norm)
         env.languageServers.documentClosed(norm)
         if (openDocuments.remove(norm) == null) return
@@ -1617,7 +1666,10 @@ class IdeServices private constructor(
         val updated = sb.toString()
         updateDocument(path, updated)
         runCatching { path.parent?.let { Files.createDirectories(it) }; path.writeText(updated) }
-            .onSuccess { diskBaselines[path] = updated }
+            .onSuccess {
+                diskBaselines[path] = updated
+                if (updated != current) recordHistorySave(path, current, updated, rethrow = false)
+            }
         events.filesMutated(listOf(path), null)
     }
 
@@ -1634,10 +1686,18 @@ class IdeServices private constructor(
         overlayChanged(path)
         path.parent?.let { Files.createDirectories(it) }
         path.writeText(text)
-        // What the save replaced, as last read or written, kept with the new text in local history.
+        // What the save replaced, as last read or written, kept with the new text in local history —
+        // synchronously, attributed, and a failure throws (dialog + tab stays dirty + Save retries)
+        // instead of the old runCatching silence. `before == text` (team sync / an external write
+        // already put this text on disk and marked the tab clean) still records when history has no
+        // entry for it yet, and dedups when it does: an unchanged manual save never spams, and never
+        // silently records nothing either.
         val before = diskBaselines.put(path, text)
-        runCatching { localHistory.recordSave(path, before, text) }
-        events.fileChanged(path, text)
+        try {
+            recordHistorySave(path, before, text, rethrow = true)
+        } finally {
+            events.fileChanged(path, text)
+        }
     }
 
     /** A path under an Android `res/` tree — a change to it can change the synthetic R class. */
@@ -1668,7 +1728,10 @@ class IdeServices private constructor(
                     path.parent?.let { Files.createDirectories(it) }
                     path.writeText(content)
                 }
-                diskBaselines[path] = content
+                // A build flush is a save the user never pressed: the version it wrote belongs in local
+                // history exactly like a manual save (it used to be the one write that left no trace).
+                val before = diskBaselines.put(path, content)
+                if (before != content) recordHistorySave(path, before, content, rethrow = false)
             }
         }
     }
