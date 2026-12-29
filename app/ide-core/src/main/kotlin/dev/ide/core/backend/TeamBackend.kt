@@ -1,6 +1,8 @@
 package dev.ide.core.backend
 
+import dev.ide.core.LocalHistory
 import dev.ide.platform.JsonReader
+import dev.ide.platform.log.Log
 import dev.ide.platform.JsonWriter
 import dev.ide.store.StoreResult
 import dev.ide.store.TeamAttachment
@@ -31,6 +33,7 @@ import dev.ide.ui.backend.UiTeamProject
 import dev.ide.ui.backend.UiTeamReadReceipt
 import dev.ide.ui.backend.UiTeamReaction
 import dev.ide.ui.backend.UiTeamSessionState
+import dev.ide.ui.backend.UiTeamShareProgress
 import dev.ide.ui.backend.UiTeamStats
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -78,7 +81,59 @@ internal class TeamBackend(
     private val currentProject: () -> ProjectInfo?,
     private val projectsRoot: () -> Path?,
     private val myUserId: () -> String?,
+    /** Who to attribute this device's team versions to in LOCAL history (account + team role). */
+    private val historyAuthor: (Path) -> LocalHistory.Author? = { null },
 ) : TeamService {
+
+    private val log = Log.logger("ide.localHistory")
+
+    /**
+     * Local history per team root, at the same `.platform/local-history` the project itself uses when
+     * opened — so a team-synced version lands in the very store the Local History sheet reads, whether
+     * or not this root is the currently open project. Team sync used to write ONLY the server's
+     * team_history (and only once an op was accepted): offline/refused/racing edits, and every remote
+     * op written straight to disk, left no local entry at all.
+     */
+    private val histories = mutableMapOf<Path, LocalHistory>()
+    private val lastHistoryErrorAt = mutableMapOf<String, Long>()
+
+    private fun historyFor(root: Path): LocalHistory = synchronized(histories) {
+        histories.getOrPut(root.toAbsolutePath().normalize()) {
+            LocalHistory(root.resolve(".platform/local-history"), root)
+        }
+    }
+
+    /**
+     * Record [after] in local history NOW, attributed to [author] (this user by default), deduped by
+     * the store when unchanged. A failure is surfaced (ERROR dialog, throttled per file so the submit
+     * retry loop cannot stack dialogs) and never breaks sync itself.
+     */
+    private fun recordHistory(
+        root: Path, relPath: String, before: String?, after: String,
+        author: LocalHistory.Author? = null, mine: Boolean = true,
+    ) {
+        val file = root.resolve(relPath)
+        try {
+            historyFor(root).recordSave(
+                file, before, after,
+                author ?: if (mine) runCatching { historyAuthor(file) }.getOrNull() else null,
+            )
+        } catch (e: Exception) {
+            val key = "$relPath|${e.message}"
+            val now = System.currentTimeMillis()
+            val last = synchronized(lastHistoryErrorAt) { lastHistoryErrorAt.put(key, now) }
+            if (last == null || now - last >= LocalHistory.ERROR_SURFACE_INTERVAL_MS) {
+                log.error("Couldn't record local history for ${relPath.substringAfterLast('/')}: ${e.message}", e)
+            }
+        }
+    }
+
+    /** Best-effort attribution for a remote op's author, from the live presence list. */
+    private fun presenceAuthor(userId: String?): LocalHistory.Author? {
+        if (userId == null) return null
+        val p = _session.value.presence.firstOrNull { it.userId == userId } ?: return null
+        return LocalHistory.Author(label = p.label, avatarUrl = p.avatarUrl, role = p.role)
+    }
 
     private val io = Dispatchers.IO
     private val scope = CoroutineScope(SupervisorJob() + io)
@@ -138,22 +193,30 @@ internal class TeamBackend(
 
     // ---- teams / members / invites ----
 
+    private fun dev.ide.store.TeamSummary.toUi(): UiTeam = UiTeam(
+        id, name, photoUrl, ownerId, myRole.wire, myStatus, memberCount,
+        projectCount, description, defaultRole.wire, createdAt, onlineCount,
+        pendingInvites,
+    )
+
     override suspend fun teams(): UiTeamOutcome<List<UiTeam>> =
-        withContext(io) { service.myTeams() }.mapOutcome { list ->
-            list.map {
-                UiTeam(it.id, it.name, it.photoUrl, it.ownerId, it.myRole.wire,
-                    it.myStatus, it.memberCount, it.projectCount)
-            }
-        }
+        withContext(io) { service.myTeams() }.mapOutcome { list -> list.map { it.toUi() } }
 
-    override suspend fun createTeam(name: String, photoUrl: String?): UiTeamOutcome<UiTeam> =
-        withContext(io) { service.createTeam(name, photoUrl) }.mapOutcome {
-            UiTeam(it.id, it.name, it.photoUrl, it.ownerId, it.myRole.wire,
-                it.myStatus, it.memberCount, it.projectCount)
-        }
+    override suspend fun createTeam(
+        name: String, photoUrl: String?, description: String?, defaultRole: String?,
+    ): UiTeamOutcome<UiTeam> =
+        withContext(io) {
+            service.createTeam(name, photoUrl, description, defaultRole?.let { TeamRole.fromWire(it) })
+        }.mapOutcome { it.toUi() }
 
-    override suspend fun updateTeam(teamId: String, name: String, photoUrl: String?): String? =
-        withContext(io) { service.updateTeam(teamId, name, photoUrl) }.errorOrNull()
+    override suspend fun updateTeam(
+        teamId: String, name: String, photoUrl: String?,
+        description: String?, defaultRole: String?,
+    ): String? =
+        withContext(io) {
+            service.updateTeam(teamId, name, photoUrl, description,
+                defaultRole?.let { TeamRole.fromWire(it) })
+        }.errorOrNull()
 
     override suspend fun members(teamId: String): UiTeamOutcome<List<UiTeamMember>> =
         withContext(io) { service.members(teamId) }.mapOutcome { list ->
@@ -206,11 +269,13 @@ internal class TeamBackend(
 
     // ---- share / open ----
 
-    override suspend fun shareCurrentProject(teamId: String): String? {
+    override suspend fun shareCurrentProject(
+        teamId: String, onProgress: ((UiTeamShareProgress) -> Unit)?,
+    ): String? {
         val project = currentProject() ?: return "Open a project first"
         val root = Path.of(project.rootPath)
         val name = project.name.ifBlank { root.name ?: "Project" }
-        val summary = shareChunked(teamId, name, root)
+        val summary = shareChunked(teamId, name, root, onProgress)
             ?: return shareError ?: "Could not share the project"
         startSessionInternal(summary.projectId, summary.teamId, summary.name, root)
         return null
@@ -226,9 +291,11 @@ internal class TeamBackend(
      */
     private suspend fun shareChunked(
         teamId: String, name: String, root: Path,
+        onProgress: ((UiTeamShareProgress) -> Unit)? = null,
     ): dev.ide.store.TeamProjectSummary? {
         shareError = null
         if (!root.isDirectory()) { shareError = "Open a project first"; return null }
+        onProgress?.invoke(UiTeamShareProgress("collecting"))
         val files = withContext(io) { collectProjectFiles(root) }
         if (files.isEmpty()) { shareError = "No shareable files in this project"; return null }
         val created = withContext(io) { service.shareProject(teamId, name, root.name, emptyList()) }
@@ -236,11 +303,18 @@ internal class TeamBackend(
             ?: run { shareError = created.errorOrNull(); return null }
         var batch = mutableListOf<dev.ide.store.TeamFileSnapshot>()
         var batchChars = 0
+        var uploaded = 0
+        onProgress?.invoke(UiTeamShareProgress("uploading", 0, files.size))
         suspend fun flush(): Boolean {
             if (batch.isEmpty()) return true
+            val pending = batch.size
             val result = withContext(io) { service.uploadFiles(summary.projectId, batch) }
             batch = mutableListOf(); batchChars = 0
-            if (result is StoreResult.Ok) return true
+            if (result is StoreResult.Ok) {
+                uploaded += pending
+                onProgress?.invoke(UiTeamShareProgress("uploading", uploaded, files.size))
+                return true
+            }
             shareError = result.errorOrNull() ?: "Upload failed"
             return false
         }
@@ -251,12 +325,16 @@ internal class TeamBackend(
             }
         }
         if (!flush()) return null
+        onProgress?.invoke(UiTeamShareProgress("done", files.size, files.size))
         return summary.copy(fileCount = files.size)
     }
 
-    override suspend fun shareProjectAt(rootPath: String, name: String, teamId: String): String? {
+    override suspend fun shareProjectAt(
+        rootPath: String, name: String, teamId: String,
+        onProgress: ((UiTeamShareProgress) -> Unit)?,
+    ): String? {
         val root = Path.of(rootPath)
-        val summary = shareChunked(teamId, name.ifBlank { root.name ?: "Project" }, root)
+        val summary = shareChunked(teamId, name.ifBlank { root.name ?: "Project" }, root, onProgress)
             ?: return shareError ?: "Could not share the project"
         // If this is the open project, the co-editing session starts now.
         if (currentProject()?.rootPath == rootPath) {
@@ -339,6 +417,8 @@ internal class TeamBackend(
     private class FileState(
         val queue: TeamOfflineQueue,
         var currentText: String,
+        /** False until the server has acknowledged this file exists (locally created, create not yet landed). */
+        @Volatile var registered: Boolean = true,
     )
 
     private var sessionJob: Job? = null
@@ -411,10 +491,13 @@ internal class TeamBackend(
                 is StoreResult.Ok -> {
                     if (!_session.value.connected) _session.update { it.copy(connected = true) }
                     for (op in ops.value) {
-                        if (op.author == myUserId()) {
+                        if (op.author == myUserId() && ownOpAlreadyReflected(op)) {
                             lastSeq = maxOf(lastSeq, op.seq)
                             continue
                         }
+                        // A restore (or an edit from my other device) is my own op that this buffer has NOT
+                        // reflected yet: apply it like a remote op, or the next local submit would diff
+                        // against the pre-restore base and silently revert it.
                         applyRemoteOp(op)
                         lastSeq = maxOf(lastSeq, op.seq)
                     }
@@ -422,6 +505,13 @@ internal class TeamBackend(
                 else -> _session.update { it.copy(connected = false) }
             }
             if (beat % 4 == 3) reconcileFilesystem(projectId)
+            // A submit that failed (offline, refused) used to wait for the next keystroke to retry, so the
+            // edit — and its team_history version — could sit unsubmitted indefinitely. Retry dirty files
+            // on the poll cadence; submitFile is a no-op once nothing diverges.
+            if (beat % 4 == 1) {
+                fileStates.filter { !it.value.registered || it.value.currentText != it.value.queue.baseText }
+                    .keys.toList().forEach { scheduleSubmit(it) }
+            }
             if (++beat % 2 == 0) {
                 val presence = withContext(io) {
                     service.presenceBeat(
@@ -447,6 +537,27 @@ internal class TeamBackend(
         }
     }
 
+    /**
+     * True when an op authored by this account is already reflected in the local state: file ops this
+     * client originated, and edit ops [submitFile] already had accepted (base moved past them), including
+     * the race where the poll sees the op before the submit response lands (buffer already equals
+     * base+op — adopt it as the base). A restore op is never "reflected" until applied.
+     */
+    private suspend fun ownOpAlreadyReflected(op: dev.ide.store.TeamRemoteOp): Boolean {
+        if (op.kind != "edit") return true
+        if (op.restoreContent != null) return false
+        val state = fileStates[op.path] ?: return true
+        val version = op.fileVersion ?: return true
+        if (version <= state.queue.baseVersion) return true
+        val component = op.op ?: return false
+        val applied = runCatching { TeamOt.apply(state.queue.baseText, component) }.getOrNull()
+        if (applied != null && applied == state.currentText) {
+            mutex.withLock { state.queue.onAccepted(state.currentText, version) }
+            return true
+        }
+        return false
+    }
+
     private suspend fun applyRemoteOp(op: dev.ide.store.TeamRemoteOp) {
         val root = sessionRoot ?: return
         mutex.withLock {
@@ -462,8 +573,14 @@ internal class TeamBackend(
                         state.currentText, remoteOps,
                         op.fileVersion ?: state.queue.baseVersion + 1, myUserId() ?: "me",
                     )
+                    val beforeRemote = state.currentText
                     state.currentText = merged
                     writeLocal(root, op.path, merged)
+                    // The remote version is on disk now; keep it in local history too, attributed to its
+                    // author when presence knows them (the server team_history entry dedups in the sheet).
+                    if (merged != beforeRemote) {
+                        recordHistory(root, op.path, beforeRemote, merged, presenceAuthor(op.author), mine = false)
+                    }
                     _session.update {
                         it.copy(remoteEpoch = it.remoteEpoch + 1, lastRemotePath = op.path)
                     }
@@ -478,6 +595,7 @@ internal class TeamBackend(
                     fileStates[op.path] = FileState(
                         TeamOfflineQueue(op.fileVersion ?: 0, content), content,
                     )
+                    recordHistory(root, op.path, null, content, presenceAuthor(op.author), mine = false)
                     _session.update { it.copy(remoteEpoch = it.remoteEpoch + 1, lastRemotePath = op.path) }
                 }
                 "delete" -> {
@@ -518,8 +636,17 @@ internal class TeamBackend(
             for ((path, snap) in onDisk) {
                 val state = fileStates[path]
                 if (state == null) {
-                    fileStates[path] = FileState(TeamOfflineQueue(0, snap.content), snap.content)
-                    scope.launch(io) { service.fileOp(projectId, "create", path, null, snap.content) }
+                    // Base is the content being created with, NOT "": diffing the next edit against ""
+                    // would resubmit the whole file as an insert on top of itself. Until the create is
+                    // acknowledged the file is unregistered and submitFile retries the create itself.
+                    val created = FileState(TeamOfflineQueue(0, snap.content), snap.content, registered = false)
+                    fileStates[path] = created
+                    scope.launch(io) {
+                        if (service.fileOp(projectId, "create", path, null, snap.content) is StoreResult.Ok) {
+                            created.registered = true
+                            scheduleSubmit(path)
+                        }
+                    }
                 } else if (snap.content != state.currentText &&
                     state.currentText == state.queue.baseText
                 ) {
@@ -548,16 +675,32 @@ internal class TeamBackend(
         val rel = relativize(root, path) ?: return
         if (_session.value.myRole == "viewer") return // server rejects too; don't queue noise
         val state = fileStates[rel] ?: run {
-            // A file created locally after the session started: register it
-            // with the team, then track it like any shared file.
-            fileStates[rel] = FileState(TeamOfflineQueue(0, ""), text)
+            // A file created locally after the session started: register it with the team (base = the text
+            // it is created with, so the next edit diffs against that, not ""), then submit whatever was
+            // typed while the create was in flight — that submit is what writes its team_history version.
+            val created = FileState(TeamOfflineQueue(0, text), text, registered = false)
+            fileStates[rel] = created
             val projectId = sessionProjectId ?: return
+            // Local entry immediately, before the create even lands: offline must not mean unrecorded.
+            recordHistory(root, rel, null, text)
             scope.launch(io) {
-                service.fileOp(projectId, "create", rel, null, text)
+                if (service.fileOp(projectId, "create", rel, null, text) is StoreResult.Ok) {
+                    created.registered = true
+                }
+                scheduleSubmit(rel)
             }
             return
         }
+        val beforeEdit = state.queue.baseText
         state.currentText = text
+        // Debounced/coalesced in the store (one version per settled burst, not per keystroke); the
+        // accepted submit below records synchronously as well, and dedup keeps exactly one entry.
+        runCatching {
+            historyFor(root).recordEdit(
+                root.resolve(rel), beforeEdit, text,
+                runCatching { historyAuthor(root.resolve(rel)) }.getOrNull(),
+            )
+        }.onFailure { log.error("Couldn't record local history for ${rel.substringAfterLast('/')}: ${it.message}", it) }
         _session.update { it.copy(pendingOffline = true) }
         scope.launch { mutex.withLock { persistQueue(root) } }
         scheduleSubmit(rel)
@@ -575,19 +718,40 @@ internal class TeamBackend(
         _session.update { it.copy(followingUserId = userId) }
     }
 
-    private fun relativize(root: Path, path: String): String? {
-        val p = Path.of(path)
-        val rel = if (p.isAbsolute) {
-            if (!p.startsWith(root)) return null
-            root.relativize(p)
-        } else p
-        return rel.toString().replace('\\', '/')
+    override fun flushPendingEdits() {
+        val root = sessionRoot ?: return
+        if (sessionProjectId == null) return
+        // Opening Local History right after typing must not race the 600 ms submit debounce: record every
+        // dirty file in LOCAL history synchronously (so the sheet lists it even if the server submit is
+        // slow or offline), then submit now so its team_history version exists when the sheet reads back.
+        val dirty = fileStates.filter { !it.value.registered || it.value.currentText != it.value.queue.baseText }
+        for ((rel, state) in dirty) recordHistory(root, rel, state.queue.baseText, state.currentText)
+        dirty.keys.forEach { scheduleSubmit(it, delayMs = 0) }
     }
 
-    private fun scheduleSubmit(relPath: String) {
+    private fun relativize(root: Path, path: String): String? {
+        val p = Path.of(path)
+        if (!p.isAbsolute) return p.toString().replace('\\', '/')
+        // Canonicalize both sides: the editor path and the session root can spell the same place
+        // differently on Android (/data/data/… vs /data/user/0/…), and a plain startsWith then dropped
+        // the edit from team sync (and history) entirely.
+        fun canonical(path: Path): Path {
+            val abs = path.toAbsolutePath().normalize()
+            runCatching { return abs.toRealPath() }
+            val parent = abs.parent ?: return abs
+            val realParent = runCatching { parent.toRealPath() }.getOrNull() ?: return abs
+            return realParent.resolve(abs.name)
+        }
+        val realRoot = canonical(root)
+        val realPath = canonical(p)
+        if (!realPath.startsWith(realRoot)) return null
+        return realRoot.relativize(realPath).toString().replace('\\', '/')
+    }
+
+    private fun scheduleSubmit(relPath: String, delayMs: Long = 600) {
         submitJobs[relPath]?.cancel()
         submitJobs[relPath] = scope.launch {
-            delay(600)
+            delay(delayMs)
             submitFile(relPath)
         }
     }
@@ -598,6 +762,28 @@ internal class TeamBackend(
         val root = sessionRoot ?: return
         mutex.withLock {
             val state = fileStates[relPath] ?: return
+            if (!state.registered) {
+                // The create never landed (offline/refused): an edit op against a file the server does not
+                // have would fail forever. Create with the current text; that also writes its first
+                // team_history version, attributed to this user.
+                val created = withContext(io) {
+                    service.fileOp(projectId, "create", relPath, null, state.currentText)
+                }
+                if (created is StoreResult.Ok) {
+                    state.registered = true
+                    recordHistory(root, relPath, state.queue.baseText, state.currentText)
+                    state.queue.onAccepted(state.currentText, 0)
+                    _session.update {
+                        it.copy(connected = true, pendingOffline = fileStates.values.any { f ->
+                            !f.registered || f.currentText != f.queue.baseText
+                        })
+                    }
+                    persistQueue(root)
+                } else {
+                    _session.update { it.copy(connected = false, pendingOffline = true) }
+                }
+                return
+            }
             var attempts = 0
             while (attempts++ < 6) {
                 val pending = state.queue.pendingOp(state.currentText, myUserId() ?: "me")
@@ -615,6 +801,9 @@ internal class TeamBackend(
                 }
                 when (val value = (result as? StoreResult.Ok)?.value) {
                     is dev.ide.store.TeamApplyResult.Applied -> {
+                        // The accepted op is this user's version: local entry now, attributed, deduped
+                        // against the debounced edit record of the same text.
+                        recordHistory(root, relPath, state.queue.baseText, state.currentText)
                         state.queue.onAccepted(state.currentText, value.version)
                         lastSeq = maxOf(lastSeq, value.seq)
                         _session.update {
@@ -630,8 +819,12 @@ internal class TeamBackend(
                         val (merged, _) = state.queue.onReconnect(
                             state.currentText, remote, value.version, myUserId() ?: "me",
                         )
+                        val beforeMerge = state.currentText
                         state.currentText = merged
                         writeLocal(root, relPath, merged)
+                        if (merged != beforeMerge) {
+                            recordHistory(root, relPath, beforeMerge, merged, mine = false)
+                        }
                         _session.update {
                             it.copy(remoteEpoch = it.remoteEpoch + 1, lastRemotePath = relPath)
                         }
@@ -718,35 +911,70 @@ internal class TeamBackend(
     override suspend fun resolveComment(commentId: String, resolved: Boolean): String? =
         withContext(io) { service.resolveComment(commentId, resolved) }.errorOrNull()
 
+    // Member roles for history attribution, cached briefly: the history sheet refreshes while open and
+    // must not turn that into a members RPC every refresh. Servers that return the role inline skip this.
+    private var roleCache: Pair<Long, Map<String, String>>? = null
+
+    private suspend fun memberRoles(): Map<String, String> {
+        val teamId = _session.value.teamId ?: return emptyMap()
+        val now = System.currentTimeMillis()
+        roleCache?.let { (at, roles) -> if (now - at < 60_000) return roles }
+        val roles = withContext(io) { service.members(teamId) }.let { result ->
+            (result as? StoreResult.Ok)?.value?.associate { it.userId to it.role.wire }.orEmpty()
+        }
+        if (roles.isNotEmpty()) roleCache = now to roles
+        return roles
+    }
+
     override suspend fun history(path: String): UiTeamOutcome<List<UiTeamHistoryEntry>> {
         val projectId = sessionProjectId
             ?: return UiTeamOutcome.fail("No team project is open")
         val rel = sessionRoot?.let { relativize(it, path) } ?: path
-        return withContext(io) { service.history(projectId, rel) }.mapOutcome { list ->
-            list.map {
-                UiTeamHistoryEntry(it.id, label(it.handle, it.displayName, it.author),
-                    it.avatarUrl, it.fileVersion, it.sizeChars, it.createdAt)
-            }
-        }
+        val result = withContext(io) { service.history(projectId, rel) }
+        val entries = (result as? StoreResult.Ok)?.value
+            ?: return result.mapOutcome { emptyList() }
+        val roles = if (entries.any { it.role == null && it.author != null }) memberRoles() else emptyMap()
+        val me = myUserId()
+        return UiTeamOutcome.ok(entries.map {
+            UiTeamHistoryEntry(
+                it.id, label(it.handle, it.displayName, it.author),
+                it.avatarUrl, it.fileVersion, it.sizeChars, it.createdAt,
+                createdAtMs = it.createdAt?.let { ts ->
+                    runCatching { java.time.Instant.parse(ts).toEpochMilli() }.getOrNull()
+                        ?: runCatching { java.time.OffsetDateTime.parse(ts).toInstant().toEpochMilli() }.getOrNull()
+                },
+                authorRole = it.role?.wire ?: it.author?.let { author -> roles[author] },
+                mine = me != null && it.author == me,
+            )
+        })
     }
 
     override suspend fun historyText(historyId: Long): UiTeamOutcome<String> =
         withContext(io) { service.historyText(historyId) }.mapOutcome { it }
 
     override suspend fun historyRestore(historyId: Long): String? {
-        val error = withContext(io) { service.historyRestore(historyId) }.errorOrNull()
-        if (error == null) {
-            // The restore op arrives through the poll loop and reloads the file.
-            _session.update { it.copy(remoteEpoch = it.remoteEpoch + 1) }
-        }
-        return error
+        // The restore lands as a new edit op (never a rewrite) and arrives through the poll loop, where
+        // ownOpAlreadyReflected lets it through to applyRemoteOp: buffer, disk and base all move to the
+        // restored text, and the editor reloads via remoteEpoch/lastRemotePath. No epoch bump here — a
+        // bump without the path would not reload anything and could mask the real one.
+        return withContext(io) { service.historyRestore(historyId) }.errorOrNull()
     }
 
     override suspend fun activity(teamId: String): UiTeamOutcome<List<UiTeamActivity>> =
         withContext(io) { service.activity(teamId) }.mapOutcome { list ->
             list.map {
-                UiTeamActivity(it.id, label(it.handle, it.displayName, it.actor),
-                    it.avatarUrl, it.kind, it.createdAt)
+                // The detail payload carries the human facts (project/file
+                // name, role, invited username); parse the known keys so
+                // the feed can read as sentences, not raw event kinds.
+                val detail = JsonReader.parseOrNull(it.detail)
+                UiTeamActivity(
+                    it.id, label(it.handle, it.displayName, it.actor),
+                    it.avatarUrl, it.kind, it.createdAt,
+                    detailName = JsonReader.str(detail, "name"),
+                    detailPath = JsonReader.str(detail, "path"),
+                    detailRole = JsonReader.str(detail, "role"),
+                    detailUsername = JsonReader.str(detail, "username"),
+                )
             }
         }
 
