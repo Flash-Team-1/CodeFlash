@@ -379,20 +379,20 @@ private fun PhoneMockup(
 private fun PercentLabel(label: String, pct: Int, container: Color, content: Color) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Text(
             label,
-            style = MaterialTheme.typography.bodyLarge,
+            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Box(
             Modifier.clip(RoundedCornerShape(999.dp)).background(container)
-                .padding(horizontal = 12.dp, vertical = 4.dp),
+                .padding(horizontal = 10.dp, vertical = 3.dp),
         ) {
             Text(
                 stringResource(Res.string.pm_pct, pct),
-                style = MaterialTheme.typography.labelLarge,
+                style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp),
                 fontWeight = FontWeight.Bold,
                 color = content,
             )
@@ -427,19 +427,19 @@ private fun PreviewMatchHero(modifier: Modifier = Modifier) {
                     listOf(lerp(c.surfaceContainer, c.primary, 0.32f), c.surfaceContainerLow),
                 ),
             )
-            .padding(horizontal = 20.dp, vertical = 24.dp),
+            .padding(horizontal = 18.dp, vertical = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Text(
             stringResource(Res.string.pm_hero_title),
-            style = MaterialTheme.typography.headlineLarge,
+            style = MaterialTheme.typography.headlineLarge.copy(fontSize = 26.sp, lineHeight = 31.sp),
             fontWeight = FontWeight.Bold,
             color = c.onSurface,
             textAlign = TextAlign.Center,
         )
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val phoneWidth = ((maxWidth - 56.dp) / 2 - 10.dp).coerceIn(72.dp, 108.dp)
+            val phoneWidth = ((maxWidth - 46.dp) / 2 - 12.dp).coerceIn(64.dp, 96.dp)
             Row(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -447,7 +447,7 @@ private fun PreviewMatchHero(modifier: Modifier = Modifier) {
             Column(
                 Modifier.weight(1f),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 PhoneMockup(fill = youPct / 100f, width = phoneWidth, rotation = if (rtl) 3f else -3f)
                 PercentLabel(
@@ -456,12 +456,12 @@ private fun PreviewMatchHero(modifier: Modifier = Modifier) {
                 )
             }
             Box(
-                Modifier.size(56.dp).clip(CircleShape).background(c.primary),
+                Modifier.size(44.dp).clip(CircleShape).background(c.primary),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     stringResource(Res.string.pm_vs),
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp),
                     fontWeight = FontWeight.Bold,
                     color = c.onPrimary,
                 )
@@ -469,7 +469,7 @@ private fun PreviewMatchHero(modifier: Modifier = Modifier) {
             Column(
                 Modifier.weight(1f),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 PhoneMockup(fill = 1f, width = phoneWidth, rotation = if (rtl) -3f else 3f)
                 PercentLabel(
@@ -493,7 +493,7 @@ private fun BigPillButton(
     glyph: Char? = null,
     enabled: Boolean = true,
     busy: Boolean = false,
-    height: Dp = 64.dp,
+    height: Dp = 54.dp,
 ) {
     Row(
         modifier.fillMaxWidth().height(height)
@@ -511,13 +511,13 @@ private fun BigPillButton(
                 modifier = Modifier.size(24.dp),
             )
         } else if (glyph != null) {
-            Symbol(glyph, contentDescription = null, size = 26.dp, tint = content, filled = true)
-            Spacer(Modifier.width(12.dp))
+            Symbol(glyph, contentDescription = null, size = 22.dp, tint = content, filled = true)
+            Spacer(Modifier.width(10.dp))
         }
         if (!busy) {
             Text(
                 label,
-                style = MaterialTheme.typography.titleMedium.copy(fontSize = 19.sp),
+                style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp),
                 fontWeight = FontWeight.Bold,
                 color = content,
             )
@@ -535,7 +535,7 @@ private fun QuietPillButton(
 ) {
     val c = MaterialTheme.colorScheme
     Box(
-        modifier.fillMaxWidth().height(56.dp)
+        modifier.fillMaxWidth().height(50.dp)
             .clip(RoundedCornerShape(999.dp))
             .background(c.surfaceContainerHigh.copy(alpha = if (enabled) 1f else 0.45f))
             .clickable(enabled = enabled) { onClick() }
@@ -610,53 +610,53 @@ fun PreviewMatchEntryCard(
             }
         }
         Row(
-            Modifier.fillMaxWidth().padding(20.dp),
+            Modifier.fillMaxWidth().padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Box(Modifier.width(104.dp).height(102.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.width(92.dp).height(84.dp), contentAlignment = Alignment.Center) {
                 PhoneMockup(
-                    fill = 1f, width = 54.dp, rotation = if (rtl) 6f else -6f,
+                    fill = 1f, width = 46.dp, rotation = if (rtl) 6f else -6f,
                     modifier = Modifier.align(Alignment.CenterStart),
                 )
                 PhoneMockup(
-                    fill = 1f, width = 54.dp, rotation = if (rtl) -6f else 6f,
+                    fill = 1f, width = 46.dp, rotation = if (rtl) -6f else 6f,
                     modifier = Modifier.align(Alignment.CenterEnd),
                 )
                 Box(
-                    Modifier.size(26.dp).clip(CircleShape).background(PmLime)
+                    Modifier.size(22.dp).clip(CircleShape).background(PmLime)
                         .border(3.dp, lerp(c.secondaryContainer, c.primary, 0.35f), CircleShape),
                 )
             }
             Column(
                 Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Box(
                         Modifier.clip(RoundedCornerShape(999.dp)).background(PmLime)
-                            .padding(horizontal = 12.dp, vertical = 5.dp),
+                            .padding(horizontal = 10.dp, vertical = 3.dp),
                     ) {
                         Text(
                             stringResource(Res.string.pm_new_badge),
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
                             fontWeight = FontWeight.Bold,
                             color = PmOnLime,
                         )
                     }
                     Text(
                         stringResource(Res.string.pm_title),
-                        style = MaterialTheme.typography.titleLarge,
+                        style = MaterialTheme.typography.titleLarge.copy(fontSize = 19.sp, lineHeight = 23.sp),
                         fontWeight = FontWeight.Bold,
                         color = c.onSurface,
                     )
                 }
                 Text(
                     stringResource(Res.string.pm_home_body),
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = MaterialTheme.typography.bodyLarge.copy(fontSize = 13.5.sp, lineHeight = 18.sp),
                     color = c.onSurface.copy(alpha = 0.82f),
                 )
                 Row(
@@ -666,7 +666,7 @@ fun PreviewMatchEntryCard(
                     Box(
                         Modifier.clip(RoundedCornerShape(999.dp)).background(PmLime)
                             .clickable { onOpen() }
-                            .padding(horizontal = 30.dp, vertical = 12.dp),
+                            .padding(horizontal = 26.dp, vertical = 9.dp),
                     ) {
                         Text(
                             stringResource(Res.string.pm_play),
@@ -679,11 +679,11 @@ fun PreviewMatchEntryCard(
                         Box(
                             Modifier.clip(RoundedCornerShape(999.dp))
                                 .clickable { onDismiss() }
-                                .padding(horizontal = 18.dp, vertical = 12.dp),
+                                .padding(horizontal = 12.dp, vertical = 9.dp),
                         ) {
                             Text(
                                 stringResource(Res.string.pm_not_now),
-                                style = MaterialTheme.typography.titleMedium,
+                                style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp),
                                 fontWeight = FontWeight.Bold,
                                 color = c.onSurface,
                             )
@@ -706,14 +706,14 @@ private fun PreviewMatchHeader(title: String, onBack: (() -> Unit)?) {
             Symbol(
                 CaSymbols.arrowBack,
                 contentDescription = stringResource(Res.string.back),
-                size = 26.dp,
+                size = 24.dp,
                 tint = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.clip(CircleShape).clickable { onBack() }.padding(4.dp),
             )
         }
         Text(
             title,
-            style = MaterialTheme.typography.headlineSmall,
+            style = MaterialTheme.typography.headlineSmall.copy(fontSize = 20.sp, lineHeight = 25.sp),
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface,
         )
@@ -727,11 +727,11 @@ private fun StatChip(label: String, highlighted: Boolean = false) {
     Box(
         Modifier.clip(RoundedCornerShape(999.dp))
             .background(if (highlighted) c.primaryContainer else c.surfaceContainerHighest)
-            .padding(horizontal = 14.dp, vertical = 7.dp),
+            .padding(horizontal = 10.dp, vertical = 5.dp),
     ) {
         Text(
             label,
-            style = MaterialTheme.typography.labelLarge,
+            style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.5.sp),
             fontWeight = if (highlighted) FontWeight.Bold else FontWeight.Medium,
             color = if (highlighted) c.primary else c.onSurfaceVariant,
         )
@@ -757,13 +757,13 @@ private fun RatingCard(profile: UiPreviewMatchProfile, modifier: Modifier = Modi
         label = "pmRatingRing",
     )
     Row(
-        modifier.fillMaxWidth().clip(PmCardShape).background(c.surfaceContainerHigh).padding(20.dp),
+        modifier.fillMaxWidth().clip(PmCardShape).background(c.surfaceContainerHigh).padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(18.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Box(Modifier.size(104.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(84.dp), contentAlignment = Alignment.Center) {
             Canvas(Modifier.fillMaxSize()) {
-                val stroke = 10.dp.toPx()
+                val stroke = 8.dp.toPx()
                 val inset = stroke / 2
                 val arcSize = Size(size.width - stroke, size.height - stroke)
                 val topLeft = Offset(inset, inset)
@@ -784,7 +784,7 @@ private fun RatingCard(profile: UiPreviewMatchProfile, modifier: Modifier = Modi
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     profile.rating.toString(),
-                    style = MaterialTheme.typography.headlineMedium,
+                    style = MaterialTheme.typography.headlineMedium.copy(fontSize = 24.sp, lineHeight = 28.sp),
                     fontWeight = FontWeight.Bold,
                     color = c.onSurface,
                 )
@@ -803,10 +803,10 @@ private fun RatingCard(profile: UiPreviewMatchProfile, modifier: Modifier = Modi
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Symbol(CaSymbols.star, contentDescription = null, size = 26.dp, tint = c.primary, filled = true)
+                Symbol(CaSymbols.star, contentDescription = null, size = 22.dp, tint = c.primary, filled = true)
                 Text(
                     rankLabel(profile.rank),
-                    style = MaterialTheme.typography.titleLarge,
+                    style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp, lineHeight = 24.sp),
                     fontWeight = FontWeight.Bold,
                     color = c.onSurface,
                 )
@@ -818,13 +818,13 @@ private fun RatingCard(profile: UiPreviewMatchProfile, modifier: Modifier = Modi
                     band.pointsToNext,
                     rankLabel(band.nextRank),
                 ),
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 17.sp),
                 color = c.onSurfaceVariant,
             )
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(2.dp))
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 StatChip(stringResource(Res.string.pm_played, played))
                 StatChip(stringResource(Res.string.pm_won_count, profile.wins))
@@ -850,8 +850,8 @@ private fun LobbyNoticeCard(
 ) {
     val c = MaterialTheme.colorScheme
     Column(
-        Modifier.fillMaxWidth().clip(PmCardShape).background(c.surfaceContainerHigh).padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        Modifier.fillMaxWidth().clip(PmCardShape).background(c.surfaceContainerHigh).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -876,7 +876,7 @@ private fun LobbyNoticeCard(
                 container = c.primary,
                 content = c.onPrimary,
                 onClick = onAction,
-                height = 56.dp,
+                height = 50.dp,
             )
         }
     }
@@ -890,13 +890,13 @@ private fun HowRoundGoes() {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(
             stringResource(Res.string.pm_how_round),
-            style = MaterialTheme.typography.titleMedium,
+            style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp),
             fontWeight = FontWeight.Medium,
             color = c.onSurfaceVariant,
         )
         Row(
             Modifier.height(IntrinsicSize.Max),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             StepCard(
                 number = 1, glyph = CaSymbols.visibility,
@@ -924,15 +924,15 @@ private fun HowRoundGoes() {
 private fun StepCard(number: Int, glyph: Char, title: String, body: String, modifier: Modifier = Modifier) {
     val c = MaterialTheme.colorScheme
     Column(
-        modifier.clip(PmStepShape).background(c.surfaceContainerLow).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier.clip(PmStepShape).background(c.surfaceContainerLow).padding(13.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Box(
-                Modifier.size(30.dp).clip(CircleShape).background(c.primary),
+                Modifier.size(26.dp).clip(CircleShape).background(c.primary),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -942,15 +942,15 @@ private fun StepCard(number: Int, glyph: Char, title: String, body: String, modi
                     color = c.onPrimary,
                 )
             }
-            Symbol(glyph, contentDescription = null, size = 22.dp, tint = c.onSurfaceVariant)
+            Symbol(glyph, contentDescription = null, size = 19.dp, tint = c.onSurfaceVariant)
         }
         Text(
             title,
-            style = MaterialTheme.typography.titleMedium.copy(fontSize = 19.sp),
+            style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp, lineHeight = 21.sp),
             fontWeight = FontWeight.Bold,
             color = c.onSurface,
         )
-        Text(body, style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
+        Text(body, style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp, lineHeight = 17.sp), color = c.onSurfaceVariant)
     }
 }
 
@@ -1054,19 +1054,19 @@ private fun CodeDisplay(code: String) {
 @Composable
 private fun FriendAvatars() {
     val c = MaterialTheme.colorScheme
-    Box(Modifier.width(90.dp).height(52.dp)) {
+    Box(Modifier.width(76.dp).height(44.dp)) {
         Box(
-            Modifier.size(52.dp).align(Alignment.CenterStart).clip(CircleShape).background(c.primary),
+            Modifier.size(44.dp).align(Alignment.CenterStart).clip(CircleShape).background(c.primary),
             contentAlignment = Alignment.Center,
         ) {
-            Symbol(CaSymbols.person, contentDescription = null, size = 30.dp, tint = c.onPrimary, filled = true)
+            Symbol(CaSymbols.person, contentDescription = null, size = 25.dp, tint = c.onPrimary, filled = true)
         }
         Box(
-            Modifier.size(52.dp).align(Alignment.CenterEnd).clip(CircleShape).background(c.tertiary)
+            Modifier.size(44.dp).align(Alignment.CenterEnd).clip(CircleShape).background(c.tertiary)
                 .border(3.dp, c.surfaceContainer, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            Symbol(CaSymbols.person, contentDescription = null, size = 30.dp, tint = c.onTertiary, filled = true)
+            Symbol(CaSymbols.person, contentDescription = null, size = 25.dp, tint = c.onTertiary, filled = true)
         }
     }
 }
@@ -1090,12 +1090,12 @@ private fun PlayFriendCard(
     Column(
         Modifier.fillMaxWidth().clip(PmCardShape)
             .background(Brush.horizontalGradient(if (rtl) gradient.reversed() else gradient))
-            .padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             FriendAvatars()
             Column(
@@ -1104,13 +1104,13 @@ private fun PlayFriendCard(
             ) {
                 Text(
                     stringResource(Res.string.pm_play_friend),
-                    style = MaterialTheme.typography.titleLarge,
+                    style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp, lineHeight = 24.sp),
                     fontWeight = FontWeight.Bold,
                     color = c.onSurface,
                 )
                 Text(
                     stringResource(Res.string.pm_play_friend_body),
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 17.sp),
                     color = c.onSurfaceVariant,
                 )
             }
@@ -1123,7 +1123,7 @@ private fun PlayFriendCard(
             glyph = CaSymbols.link,
             enabled = !busy,
             busy = inviteBusy,
-            height = 60.dp,
+            height = 52.dp,
         )
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -1149,15 +1149,15 @@ private fun SoloCard(onSolo: () -> Unit) {
         Modifier.fillMaxWidth().clip(PmStepShape).background(c.surfaceContainerLow)
             .border(1.dp, c.primary.copy(alpha = 0.35f), PmStepShape)
             .clickable { onSolo() }
-            .padding(16.dp),
+            .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Box(
-            Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)).background(c.primary),
+            Modifier.size(46.dp).clip(RoundedCornerShape(14.dp)).background(c.primary),
             contentAlignment = Alignment.Center,
         ) {
-            Symbol(CaSymbols.bolt, contentDescription = null, size = 28.dp, tint = c.onPrimary, filled = true)
+            Symbol(CaSymbols.bolt, contentDescription = null, size = 24.dp, tint = c.onPrimary, filled = true)
         }
         Column(
             Modifier.weight(1f),
@@ -1165,7 +1165,7 @@ private fun SoloCard(onSolo: () -> Unit) {
         ) {
             Text(
                 stringResource(Res.string.pm_solo),
-                style = MaterialTheme.typography.titleMedium.copy(fontSize = 19.sp),
+                style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp),
                 fontWeight = FontWeight.Bold,
                 color = c.onSurface,
             )
@@ -1410,9 +1410,9 @@ private fun PreviewMatchSearching(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(18.dp),
             ) {
-                PhoneMockup(fill = 0.45f, width = 84.dp, rotation = if (rtl) 3f else -3f)
+                PhoneMockup(fill = 0.45f, width = 76.dp, rotation = if (rtl) 3f else -3f)
                 Box(
-                    Modifier.size(52.dp).clip(CircleShape).background(c.primary),
+                    Modifier.size(44.dp).clip(CircleShape).background(c.primary),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -2174,7 +2174,7 @@ private fun PreviewMatchResult(
                     rotation = if (rtl) 3f else -3f,
                 )
                 Box(
-                    Modifier.size(64.dp).clip(CircleShape)
+                    Modifier.size(54.dp).clip(CircleShape)
                         .background(if (won) c.primary else c.tertiary),
                     contentAlignment = Alignment.Center,
                 ) {
