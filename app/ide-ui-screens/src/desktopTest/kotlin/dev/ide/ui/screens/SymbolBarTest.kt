@@ -52,6 +52,22 @@ class SymbolBarTest {
         }
     }
 
+    @Test
+    fun theMoreKeysSplitIntoBalancedRowsWithNoLoneKey() {
+        // The shipped folded set on a phone: 9 actions (+ next-problem / customize).
+        assertEquals(listOf(5, 4), balancedRowSizes(9, 5))
+        assertEquals(listOf(5, 5), balancedRowSizes(10, 5))
+        assertEquals(listOf(4, 4, 3), balancedRowSizes(11, 5)) // never 5+5+1
+        assertEquals(listOf(6), balancedRowSizes(6, 17)) // wide screen: the original single row
+        assertEquals(emptyList(), balancedRowSizes(0, 5))
+        for (total in 1..24) for (cap in 1..8) {
+            val rows = balancedRowSizes(total, cap)
+            assertEquals(total, rows.sum(), "$total keys at $cap across")
+            assertTrue(rows.all { it in 1..cap }, "$total keys at $cap across: $rows")
+            assertTrue(rows.max() - rows.min() <= 1, "$total keys at $cap across: $rows")
+        }
+    }
+
     // ---- gestures through real pointer events ----
 
     private class Rig(keys: List<UiSymbolKey>) {
