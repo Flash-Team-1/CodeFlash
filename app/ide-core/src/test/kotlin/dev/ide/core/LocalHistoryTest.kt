@@ -79,11 +79,11 @@ class LocalHistoryTest {
         val kept = history.snapshots(file)
         assertEquals(LocalHistory.MAX_SNAPSHOTS, kept.size)
         assertEquals("v55", history.text(file, kept.first().id))
-        // Outside the project is a failure the caller must see, never a silent drop (the old behaviour
-        // behind "manual save didn't record" when root spellings differed).
-        assertFailsWith<IOException> {
-            history.recordSave(Files.createTempDirectory("elsewhere").resolve("x.kt"), null, "x")
-        }
+        // Outside the project: not covered, returns false, and must NOT fail the save or dialog —
+        // throwing here was the raw IOException popup when a tab named the file through the
+        // original root while the team copy was open (the path mapper now claims those files).
+        assertEquals(false, history.recordSave(Files.createTempDirectory("elsewhere").resolve("x.kt"), null, "x"))
+        assertEquals(false, history.recordEdit(Files.createTempDirectory("elsewhere").resolve("x.kt"), null, "x"))
         assertTrue(history.snapshots(Files.createTempDirectory("elsewhere").resolve("x.kt")).isEmpty())
     }
 
