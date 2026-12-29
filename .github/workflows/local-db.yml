@@ -2,9 +2,9 @@ name: Local PostgreSQL checks
 on:
   push:
     branches: [ premium ]
-    paths: [ "supabase/migrations/**", "scripts/prepare_local_db.py", "scripts/verified_priority_db_assertions.sql", "scripts/preview_match_db_assertions.sql", "scripts/team_collaboration_db_assertions.sql", "scripts/team_discussion_db_assertions.sql", "scripts/team_invite_preview_db_assertions.sql", ".github/workflows/local-db.yml" ]
+    paths: [ "supabase/migrations/**", "scripts/prepare_local_db.py", "scripts/verified_priority_db_assertions.sql", "scripts/preview_match_db_assertions.sql", "scripts/team_collaboration_db_assertions.sql", "scripts/team_discussion_db_assertions.sql", "scripts/team_invite_preview_db_assertions.sql", "scripts/team_chat_advanced_db_assertions.sql", ".github/workflows/local-db.yml" ]
   pull_request:
-    paths: [ "supabase/migrations/**", "scripts/prepare_local_db.py", "scripts/verified_priority_db_assertions.sql", "scripts/preview_match_db_assertions.sql", "scripts/team_collaboration_db_assertions.sql", "scripts/team_discussion_db_assertions.sql", "scripts/team_invite_preview_db_assertions.sql", ".github/workflows/local-db.yml" ]
+    paths: [ "supabase/migrations/**", "scripts/prepare_local_db.py", "scripts/verified_priority_db_assertions.sql", "scripts/preview_match_db_assertions.sql", "scripts/team_collaboration_db_assertions.sql", "scripts/team_discussion_db_assertions.sql", "scripts/team_invite_preview_db_assertions.sql", "scripts/team_chat_advanced_db_assertions.sql", ".github/workflows/local-db.yml" ]
   workflow_dispatch:
 permissions:
   contents: read
@@ -45,6 +45,10 @@ jobs:
         run: |
           DB_CONTAINER=$(docker ps -q --filter "name=^supabase_db_" | head -n 1)
           docker exec -i "$DB_CONTAINER" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < scripts/team_invite_preview_db_assertions.sql
+      - name: Assert Team Chat Advanced attachments, receipts, history and search
+        run: |
+          DB_CONTAINER=$(docker ps -q --filter "name=^supabase_db_" | head -n 1)
+          docker exec -i "$DB_CONTAINER" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < scripts/team_chat_advanced_db_assertions.sql
       - name: Stop local Supabase
         if: always() && steps.start-local-supabase.outcome == 'success'
         run: supabase stop --no-backup
