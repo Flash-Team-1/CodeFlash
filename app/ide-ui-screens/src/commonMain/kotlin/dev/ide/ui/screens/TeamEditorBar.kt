@@ -193,7 +193,9 @@ private fun TeamCommentsDialog(
                                     }) { Text(stringResource(Res.string.team_resolve)) }
                                 }
                             }
-                            Text(comment.body, style = MaterialTheme.typography.bodyMedium)
+                            // Markdown + fenced code (syntax-highlighted, copyable),
+                            // same renderer as the team discussion.
+                            TeamMarkdownBody(comment.body)
                         }
                     }
                 }

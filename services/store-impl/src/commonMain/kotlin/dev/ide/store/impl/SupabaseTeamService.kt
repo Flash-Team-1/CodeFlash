@@ -7,6 +7,8 @@ import dev.ide.store.TeamActivityEntry
 import dev.ide.store.TeamApplyResult
 import dev.ide.store.TeamCollaborationService
 import dev.ide.store.TeamComment
+import dev.ide.store.TeamDiscussionMessage
+import dev.ide.store.TeamDiscussionState
 import dev.ide.store.TeamFileSnapshot
 import dev.ide.store.TeamFlagAdmin
 import dev.ide.store.TeamFlagAuditEntry
@@ -18,6 +20,7 @@ import dev.ide.store.TeamMember
 import dev.ide.store.TeamNotification
 import dev.ide.store.TeamOpComponent
 import dev.ide.store.TeamPresence
+import dev.ide.store.TeamReaction
 import dev.ide.store.TeamProjectSnapshot
 import dev.ide.store.TeamProjectSummary
 import dev.ide.store.TeamRemoteOp
@@ -456,6 +459,89 @@ class SupabaseTeamService(
     override fun markNotificationsRead(ids: List<Long>): StoreResult<Unit> =
         unit(rpcNoEdition("team_notifications_read", mapOf("p_ids" to ids)))
 
+    // ---- discussion (full team chat) ----
+
+    override fun discussion(
+        teamId: String, projectId: String?, limit: Int,
+    ): StoreResult<TeamDiscussionState> = map(
+        rpc("team_discussion_list", mapOf(
+            "p_team" to teamId, "p_project" to projectId, "p_limit" to limit,
+        )),
+    ) { j ->
+        TeamDiscussionState(
+            messages = JsonReader.arr(JsonReader.obj(j)?.get("messages"))
+                .mapNotNull(::parseDiscussionMessage),
+            lastReadAt = JsonReader.str(j, "lastReadAt"),
+            unread = JsonReader.int(j, "unread"),
+        )
+    }
+
+    override fun postDiscussion(
+        teamId: String, projectId: String?, body: String, replyTo: String?,
+    ): StoreResult<String> = map(
+        rpc("team_discussion_post", mapOf(
+            "p_team" to teamId, "p_project" to projectId,
+            "p_body" to body, "p_reply_to" to replyTo,
+        )),
+    ) { j -> JsonReader.str(j, "id") ?: "" }
+
+    override fun editDiscussion(messageId: String, body: String): StoreResult<Unit> =
+        unit(rpc("team_discussion_edit", mapOf("p_message" to messageId, "p_body" to body)))
+
+    override fun deleteDiscussion(messageId: String): StoreResult<Unit> =
+        unit(rpc("team_discussion_delete", mapOf("p_message" to messageId)))
+
+    override fun pinDiscussion(messageId: String, pinned: Boolean): StoreResult<Unit> =
+        unit(rpc("team_discussion_pin", mapOf("p_message" to messageId, "p_pinned" to pinned)))
+
+    override fun reactDiscussion(messageId: String, emoji: String): StoreResult<Unit> =
+        unit(rpc("team_discussion_react", mapOf("p_message" to messageId, "p_emoji" to emoji)))
+
+    override fun markDiscussionRead(teamId: String): StoreResult<Unit> =
+        unit(rpc("team_discussion_mark_read", mapOf("p_team" to teamId)))
+
+    override fun discussionTyping(teamId: String, typing: Boolean): StoreResult<List<String>> =
+        map(rpc("team_discussion_typing", mapOf("p_team" to teamId, "p_typing" to typing))) { j ->
+            JsonReader.arr(j).mapNotNull { e -> JsonReader.str(e, "label") }
+        }
+
+    override fun setMemberLabel(teamId: String, userId: String, label: String?): StoreResult<Unit> =
+        unit(rpc("team_set_member_label", mapOf(
+            "p_team" to teamId, "p_user" to userId, "p_label" to label,
+        )))
+
+    private fun parseDiscussionMessage(j: Any?): TeamDiscussionMessage? {
+        val id = JsonReader.str(j, "id") ?: return null
+        return TeamDiscussionMessage(
+            id = id,
+            teamId = JsonReader.str(j, "teamId") ?: "",
+            projectId = JsonReader.str(j, "projectId"),
+            author = JsonReader.str(j, "author") ?: "",
+            handle = JsonReader.str(j, "handle"),
+            displayName = JsonReader.str(j, "displayName"),
+            avatarUrl = JsonReader.str(j, "avatarUrl"),
+            verified = JsonReader.bool(j, "verified"),
+            role = TeamRole.fromWire(JsonReader.str(j, "role")),
+            label = JsonReader.str(j, "label"),
+            body = JsonReader.str(j, "body") ?: "",
+            replyTo = JsonReader.str(j, "replyTo"),
+            replyAuthorLabel = JsonReader.str(j, "replyAuthorLabel"),
+            replyBody = JsonReader.str(j, "replyBody"),
+            edited = JsonReader.bool(j, "edited"),
+            deleted = JsonReader.bool(j, "deleted"),
+            pinned = JsonReader.bool(j, "pinned"),
+            createdAt = JsonReader.str(j, "createdAt"),
+            mine = JsonReader.bool(j, "mine"),
+            reactions = JsonReader.arr(JsonReader.obj(j)?.get("reactions")).map { r ->
+                TeamReaction(
+                    emoji = JsonReader.str(r, "emoji") ?: "",
+                    count = JsonReader.int(r, "count"),
+                    mine = JsonReader.bool(r, "mine"),
+                )
+            },
+        )
+    }
+
     // ---- parsing ----
 
     private fun parseTeam(j: Any?): TeamSummary? {
@@ -483,6 +569,7 @@ class SupabaseTeamService(
             displayName = JsonReader.str(j, "displayName"),
             avatarUrl = JsonReader.str(j, "avatarUrl"),
             verified = JsonReader.bool(j, "verified"),
+            label = JsonReader.str(j, "label"),
         )
     }
 

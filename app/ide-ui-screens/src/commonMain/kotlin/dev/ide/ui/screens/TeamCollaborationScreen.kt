@@ -1,6 +1,7 @@
 package dev.ide.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,7 +19,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -41,22 +44,51 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.ide.ui.backend.IdeBackend
 import dev.ide.ui.backend.UiTeam
 import dev.ide.ui.backend.UiTeamActivity
+import dev.ide.ui.backend.UiTeamDiscussionMessage
 import dev.ide.ui.backend.UiTeamInvite
 import dev.ide.ui.backend.UiTeamMember
 import dev.ide.ui.backend.UiTeamProject
 import dev.ide.ui.backend.UiTeamStats
 import dev.ide.ui.components.Chip
+import dev.ide.ui.components.CodeSample
 import dev.ide.ui.components.PillChip
 import dev.ide.ui.dialog.AlertDialog
+import dev.ide.ui.markdown.Markdown
 import dev.ide.ui.generated.resources.Res
 import dev.ide.ui.generated.resources.team_accept
 import dev.ide.ui.generated.resources.team_activity
 import dev.ide.ui.generated.resources.team_cancel
+import dev.ide.ui.generated.resources.team_code_copied
+import dev.ide.ui.generated.resources.team_copy_code
+import dev.ide.ui.generated.resources.team_discussion_delete
+import dev.ide.ui.generated.resources.team_discussion_deleted
+import dev.ide.ui.generated.resources.team_discussion_edit
+import dev.ide.ui.generated.resources.team_discussion_edited
+import dev.ide.ui.generated.resources.team_discussion_editing
+import dev.ide.ui.generated.resources.team_discussion_empty
+import dev.ide.ui.generated.resources.team_discussion_hint
+import dev.ide.ui.generated.resources.team_discussion_markdown_hint
+import dev.ide.ui.generated.resources.team_discussion_pin
+import dev.ide.ui.generated.resources.team_discussion_pinned
+import dev.ide.ui.generated.resources.team_discussion_preview
+import dev.ide.ui.generated.resources.team_discussion_reply
+import dev.ide.ui.generated.resources.team_discussion_replying_to
+import dev.ide.ui.generated.resources.team_discussion_send
+import dev.ide.ui.generated.resources.team_discussion_title
+import dev.ide.ui.generated.resources.team_discussion_typing
+import dev.ide.ui.generated.resources.team_discussion_unpin
+import dev.ide.ui.generated.resources.team_discussion_unread
+import dev.ide.ui.generated.resources.team_label_clear_hint
+import dev.ide.ui.generated.resources.team_label_hint
+import dev.ide.ui.generated.resources.team_label_set
+import dev.ide.ui.generated.resources.team_label_title
 import dev.ide.ui.generated.resources.team_create
 import dev.ide.ui.generated.resources.team_decline
 import dev.ide.ui.generated.resources.team_edit_team
@@ -95,6 +127,7 @@ import dev.ide.ui.generated.resources.team_unsuspend
 import dev.ide.ui.generated.resources.team_username
 import dev.ide.ui.generated.resources.team_verified_badge
 import dev.ide.ui.platform.PlatformBackHandler
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
@@ -287,6 +320,48 @@ private fun TeamDetail(
     val canManage = team.myRole == "owner" || team.myRole == "admin"
     val canEdit = canManage || team.myRole == "editor"
 
+    // Discussion state. Composer/reply/edit live apart from the polled list,
+    // so the 4s refresh can never clobber a draft.
+    var messages by remember(team.id) { mutableStateOf<List<UiTeamDiscussionMessage>>(emptyList()) }
+    var discussionLastReadAt by remember(team.id) { mutableStateOf<String?>(null) }
+    var discussionUnread by remember(team.id) { mutableStateOf(0) }
+    var typingLabels by remember(team.id) { mutableStateOf<List<String>>(emptyList()) }
+    var highlightId by remember(team.id) { mutableStateOf<String?>(null) }
+    var composer by remember(team.id) { mutableStateOf("") }
+    var replyTo by remember(team.id) { mutableStateOf<UiTeamDiscussionMessage?>(null) }
+    var editingMessage by remember(team.id) { mutableStateOf<UiTeamDiscussionMessage?>(null) }
+    var composerPreview by remember(team.id) { mutableStateOf(false) }
+    var labelTarget by remember(team.id) { mutableStateOf<UiTeamMember?>(null) }
+
+    suspend fun refreshDiscussion() {
+        backend.team.discussion(team.id).value?.let { state -> messages = state.messages }
+    }
+
+    // Load once (capturing lastReadAt for the unread separator), mark read,
+    // then poll messages + typing while the detail is open. The separator's
+    // lastReadAt is deliberately not refreshed by the poll.
+    LaunchedEffect(team.id) {
+        backend.team.discussion(team.id).value?.let { state ->
+            messages = state.messages
+            discussionLastReadAt = state.lastReadAt
+            discussionUnread = state.unread
+        }
+        backend.team.markDiscussionRead(team.id)
+        while (true) {
+            delay(4_000)
+            refreshDiscussion()
+            typingLabels = backend.team.discussionTyping(team.id, composer.isNotBlank()).value.orEmpty()
+            backend.team.markDiscussionRead(team.id)
+        }
+    }
+
+    fun discussionAct(action: suspend () -> String?) {
+        scope.launch {
+            onNotice(runCatching { action() }.getOrElse { it.message })
+            refreshDiscussion()
+        }
+    }
+
     LaunchedEffect(team.id, epoch) {
         members = backend.team.members(team.id).value.orEmpty()
         projects = backend.team.projects(team.id).value.orEmpty()
@@ -370,6 +445,212 @@ private fun TeamDetail(
             }
         }
 
+        item(key = "discussion-title") {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SectionTitle(stringResource(Res.string.team_discussion_title))
+                if (discussionUnread > 0) Chip("$discussionUnread")
+            }
+        }
+        val pinnedMessages = messages.filter { it.pinned && !it.deleted }
+        if (pinnedMessages.isNotEmpty()) {
+            item(key = "discussion-pinned") {
+                TeamCard {
+                    Chip(stringResource(Res.string.team_discussion_pinned))
+                    pinnedMessages.forEach { pinned ->
+                        Text(
+                            "${pinned.authorLabel}: ${pinned.body}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.fillMaxWidth()
+                                .clickable { highlightId = pinned.id }
+                                .padding(vertical = 2.dp),
+                        )
+                    }
+                }
+            }
+        }
+        if (messages.isEmpty()) {
+            item(key = "discussion-empty") {
+                Text(
+                    stringResource(Res.string.team_discussion_empty),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        itemsIndexed(messages, key = { _, message -> "msg-" + message.id }) { index, message ->
+            val createdAt = message.createdAt
+            val date = createdAt?.take(10)
+            val prevCreatedAt = messages.getOrNull(index - 1)?.createdAt
+            val prevDate = prevCreatedAt?.take(10)
+            val lastReadAt = discussionLastReadAt
+            val firstUnread = when {
+                lastReadAt == null -> discussionUnread > 0 && index == 0
+                createdAt == null -> false
+                createdAt <= lastReadAt -> false
+                else -> prevCreatedAt == null || prevCreatedAt <= lastReadAt
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (date != null && date != prevDate) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                        Chip(date)
+                    }
+                }
+                if (firstUnread) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            Modifier.weight(1f).height(1.dp)
+                                .background(MaterialTheme.colorScheme.primary),
+                        )
+                        Text(
+                            stringResource(Res.string.team_discussion_unread),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Box(
+                            Modifier.weight(1f).height(1.dp)
+                                .background(MaterialTheme.colorScheme.primary),
+                        )
+                    }
+                }
+                DiscussionMessageCard(
+                    message = message,
+                    highlighted = highlightId == message.id,
+                    canManage = canManage,
+                    onQuoteClick = { quotedId -> highlightId = quotedId },
+                    onReply = {
+                        if (editingMessage != null) composer = ""
+                        editingMessage = null
+                        replyTo = message
+                    },
+                    onEdit = {
+                        replyTo = null
+                        editingMessage = message
+                        composer = message.body
+                        composerPreview = false
+                    },
+                    onDelete = { discussionAct { backend.team.deleteDiscussion(message.id) } },
+                    onPin = {
+                        discussionAct { backend.team.pinDiscussion(message.id, !message.pinned) }
+                    },
+                    onReact = { emoji ->
+                        discussionAct { backend.team.reactDiscussion(message.id, emoji) }
+                    },
+                )
+            }
+        }
+        if (typingLabels.isNotEmpty()) {
+            item(key = "discussion-typing") {
+                Text(
+                    stringResource(
+                        Res.string.team_discussion_typing,
+                        typingLabels.joinToString(", "),
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        item(key = "discussion-composer") {
+            TeamCard {
+                val replying = replyTo
+                if (replying != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            stringResource(
+                                Res.string.team_discussion_replying_to, replying.authorLabel,
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = { replyTo = null }) {
+                            Text(stringResource(Res.string.team_cancel))
+                        }
+                    }
+                }
+                if (editingMessage != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            stringResource(Res.string.team_discussion_editing),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = {
+                            editingMessage = null
+                            composer = ""
+                        }) { Text(stringResource(Res.string.team_cancel)) }
+                    }
+                }
+                OutlinedTextField(
+                    value = composer,
+                    onValueChange = { composer = it },
+                    label = { Text(stringResource(Res.string.team_discussion_hint)) },
+                    minLines = 2,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text(
+                    stringResource(Res.string.team_discussion_markdown_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (composerPreview && composer.isNotBlank()) {
+                    TeamMarkdownBody(composer)
+                }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    PillChip(
+                        label = stringResource(Res.string.team_discussion_preview),
+                        selected = composerPreview,
+                        onClick = { composerPreview = !composerPreview },
+                    )
+                    Spacer(Modifier.weight(1f))
+                    Button(
+                        enabled = composer.isNotBlank(),
+                        onClick = {
+                            val body = composer.trim()
+                            val editingId = editingMessage?.id
+                            val replyId = replyTo?.id
+                            composer = ""
+                            replyTo = null
+                            editingMessage = null
+                            composerPreview = false
+                            discussionAct {
+                                if (editingId != null) {
+                                    backend.team.editDiscussion(editingId, body)
+                                } else {
+                                    backend.team.postDiscussion(team.id, body, replyId)
+                                }
+                            }
+                        },
+                    ) {
+                        Text(
+                            stringResource(
+                                if (editingMessage != null) {
+                                    Res.string.team_save
+                                } else {
+                                    Res.string.team_discussion_send
+                                },
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+
         item(key = "members-title") { SectionTitle(stringResource(Res.string.team_members)) }
         items(members, key = { it.userId }) { member ->
             TeamCard {
@@ -377,14 +658,20 @@ private fun TeamDetail(
                     MemberAvatar(member)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(member.label, style = MaterialTheme.typography.titleSmall)
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(member.displayLabel, style = MaterialTheme.typography.titleSmall)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Chip(roleLabel(member.role))
+                            member.label?.takeIf { it.isNotBlank() }?.let { Chip(it) }
                             if (member.verified) Chip(stringResource(Res.string.team_verified_badge))
                             if (member.status == "suspended") {
                                 Chip(stringResource(Res.string.team_suspended_badge))
                             }
                         }
+                    }
+                }
+                if (canManage) {
+                    TextButton(onClick = { labelTarget = member }) {
+                        Text(stringResource(Res.string.team_label_set))
                     }
                 }
                 if (canManage && member.role != "owner") {
@@ -528,6 +815,21 @@ private fun TeamDetail(
             },
         )
     }
+
+    labelTarget?.let { member ->
+        MemberLabelDialog(
+            member = member,
+            onDismiss = { labelTarget = null },
+            onSave = { label ->
+                labelTarget = null
+                act {
+                    backend.team.setMemberLabel(
+                        team.id, member.userId, label.trim().ifBlank { null },
+                    )
+                }
+            },
+        )
+    }
 }
 
 @Composable
@@ -613,7 +915,7 @@ internal fun MemberAvatar(member: UiTeamMember) {
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            member.label.removePrefix("@").take(1).uppercase().ifEmpty { "?" },
+            member.displayLabel.removePrefix("@").take(1).uppercase().ifEmpty { "?" },
             style = MaterialTheme.typography.titleSmall,
             color = Color.White,
         )
@@ -635,3 +937,253 @@ internal fun roleLabel(role: String): String = stringResource(
         else -> Res.string.team_role_viewer
     },
 )
+
+/**
+ * Markdown body for discussion messages and line comments: the shared
+ * renderer with a flattened heading scale (like the store listing prose),
+ * selectable text, and fenced code as a syntax-highlighted [CodeSample]
+ * with a copy button.
+ */
+@Composable
+internal fun TeamMarkdownBody(text: String, modifier: Modifier = Modifier) {
+    @Suppress("DEPRECATION") val clipboard = LocalClipboardManager.current
+    var copiedCode by remember(text) { mutableStateOf<String?>(null) }
+    SelectionContainer(modifier) {
+        Markdown(
+            text,
+            paragraphStyle = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            headingStyle = { level ->
+                when (level) {
+                    1 -> MaterialTheme.typography.titleMedium
+                    2 -> MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+                    else -> MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
+                }
+            },
+            codeBlock = { code, lang ->
+                Column {
+                    CodeSample(code, lang)
+                    TextButton(onClick = {
+                        clipboard.setText(AnnotatedString(code))
+                        copiedCode = code
+                    }) {
+                        Text(
+                            stringResource(
+                                if (copiedCode == code) {
+                                    Res.string.team_code_copied
+                                } else {
+                                    Res.string.team_copy_code
+                                },
+                            ),
+                        )
+                    }
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun DiscussionAvatar(message: UiTeamDiscussionMessage) {
+    // Initials tile (same treatment as member avatars); a verified author
+    // gets a primary ring around the photo tile.
+    Box(
+        Modifier.size(40.dp)
+            .then(
+                if (message.verified) {
+                    Modifier.border(2.dp, MaterialTheme.colorScheme.primary, CircleShape)
+                } else {
+                    Modifier
+                },
+            )
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.primaryContainer),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            message.authorLabel.removePrefix("@").take(1).uppercase().ifEmpty { "?" },
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onPrimaryContainer,
+        )
+    }
+}
+
+@Composable
+private fun DiscussionMessageCard(
+    message: UiTeamDiscussionMessage,
+    highlighted: Boolean,
+    canManage: Boolean,
+    onQuoteClick: (String) -> Unit,
+    onReply: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+    onPin: () -> Unit,
+    onReact: (String) -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = if (highlighted) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        },
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                DiscussionAvatar(message)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(message.authorLabel, style = MaterialTheme.typography.titleSmall)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Chip(roleLabel(message.role))
+                        message.label?.takeIf { it.isNotBlank() }?.let { Chip(it) }
+                        if (message.verified) Chip(stringResource(Res.string.team_verified_badge))
+                        if (message.pinned) Chip(stringResource(Res.string.team_discussion_pinned))
+                    }
+                }
+                message.createdAt?.let { createdAt ->
+                    Text(
+                        if (createdAt.length >= 16) createdAt.substring(11, 16) else createdAt,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            val replyToId = message.replyTo
+            if (replyToId != null) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.fillMaxWidth()
+                        .clickable { onQuoteClick(replyToId) },
+                ) {
+                    Column(
+                        Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        message.replyAuthorLabel?.let { author ->
+                            Text(
+                                author,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                        message.replyBody?.let { quoted ->
+                            Text(
+                                quoted,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+            if (message.deleted) {
+                Text(
+                    stringResource(Res.string.team_discussion_deleted),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontStyle = FontStyle.Italic,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                TeamMarkdownBody(message.body)
+                if (message.edited) {
+                    Text(
+                        stringResource(Res.string.team_discussion_edited),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                message.reactions.forEach { reaction ->
+                    PillChip(
+                        label = "${reaction.emoji} ${reaction.count}",
+                        selected = reaction.mine,
+                        onClick = { onReact(reaction.emoji) },
+                    )
+                }
+                listOf("❤️", "👍", "🎉", "👀")
+                    .filter { emoji -> message.reactions.none { it.emoji == emoji } }
+                    .forEach { emoji ->
+                        PillChip(
+                            label = emoji,
+                            selected = false,
+                            onClick = { onReact(emoji) },
+                        )
+                    }
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (!message.deleted) {
+                    TextButton(onClick = onReply) {
+                        Text(stringResource(Res.string.team_discussion_reply))
+                    }
+                }
+                if (message.mine && !message.deleted) {
+                    TextButton(onClick = onEdit) {
+                        Text(stringResource(Res.string.team_discussion_edit))
+                    }
+                }
+                if ((message.mine || canManage) && !message.deleted) {
+                    TextButton(onClick = onDelete) {
+                        Text(stringResource(Res.string.team_discussion_delete))
+                    }
+                }
+                if (canManage) {
+                    TextButton(onClick = onPin) {
+                        Text(
+                            stringResource(
+                                if (message.pinned) {
+                                    Res.string.team_discussion_unpin
+                                } else {
+                                    Res.string.team_discussion_pin
+                                },
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MemberLabelDialog(
+    member: UiTeamMember,
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit,
+) {
+    var label by remember(member.userId) { mutableStateOf(member.label.orEmpty()) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(Res.string.team_label_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(member.displayLabel, style = MaterialTheme.typography.titleSmall)
+                OutlinedTextField(
+                    value = label,
+                    onValueChange = { label = it },
+                    label = { Text(stringResource(Res.string.team_label_hint)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text(
+                    stringResource(Res.string.team_label_clear_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(label) }) {
+                Text(stringResource(Res.string.team_save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(Res.string.team_cancel)) }
+        },
+    )
+}

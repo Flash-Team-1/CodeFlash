@@ -76,6 +76,8 @@ data class TeamMember(
     val displayName: String? = null,
     val avatarUrl: String? = null,
     val verified: Boolean = false,
+    /** Custom member label set by an owner/admin (e.g. "Android lead"), or null. */
+    val label: String? = null,
 )
 
 data class TeamInvite(
@@ -189,6 +191,50 @@ data class TeamNotification(
     val payload: String,
     val read: Boolean,
     val createdAt: String?,
+)
+
+/** One emoji reaction tally on a discussion message; [mine] = I reacted. */
+data class TeamReaction(
+    val emoji: String,
+    val count: Int = 0,
+    val mine: Boolean = false,
+)
+
+/**
+ * One message in the team discussion (full chat). [body] is Markdown with
+ * fenced code blocks. A deleted message keeps its row with [deleted] set so
+ * replies/pins keep their anchor; the server blanks the body. [label] is the
+ * author's custom member label at read time; [replyAuthorLabel]/[replyBody]
+ * are the quoted original's display label and (truncated) body.
+ */
+data class TeamDiscussionMessage(
+    val id: String,
+    val teamId: String,
+    val projectId: String? = null,
+    val author: String,
+    val handle: String? = null,
+    val displayName: String? = null,
+    val avatarUrl: String? = null,
+    val verified: Boolean = false,
+    val role: TeamRole = TeamRole.VIEWER,
+    val label: String? = null,
+    val body: String = "",
+    val replyTo: String? = null,
+    val replyAuthorLabel: String? = null,
+    val replyBody: String? = null,
+    val edited: Boolean = false,
+    val deleted: Boolean = false,
+    val pinned: Boolean = false,
+    val createdAt: String? = null,
+    val mine: Boolean = false,
+    val reactions: List<TeamReaction> = emptyList(),
+)
+
+/** A discussion page plus my read state: [lastReadAt] drives the unread separator. */
+data class TeamDiscussionState(
+    val messages: List<TeamDiscussionMessage> = emptyList(),
+    val lastReadAt: String? = null,
+    val unread: Int = 0,
 )
 
 /** Counts only — an owner/admin never reads another team's code through this. */
@@ -308,6 +354,36 @@ interface TeamCollaborationService {
     fun notifications(): StoreResult<List<TeamNotification>> =
         StoreResult.Unavailable("Team collaboration is not available in this build")
     fun markNotificationsRead(ids: List<Long>): StoreResult<Unit> =
+        StoreResult.Unavailable("Team collaboration is not available in this build")
+
+    // ---- discussion (full team chat; Markdown + fenced code) ----
+
+    /** Latest [limit] messages, oldest first; [projectId] scopes to a project thread. */
+    fun discussion(
+        teamId: String, projectId: String? = null, limit: Int = 200,
+    ): StoreResult<TeamDiscussionState> =
+        StoreResult.Unavailable("Team collaboration is not available in this build")
+    fun postDiscussion(
+        teamId: String, projectId: String?, body: String, replyTo: String?,
+    ): StoreResult<String> =
+        StoreResult.Unavailable("Team collaboration is not available in this build")
+    fun editDiscussion(messageId: String, body: String): StoreResult<Unit> =
+        StoreResult.Unavailable("Team collaboration is not available in this build")
+    fun deleteDiscussion(messageId: String): StoreResult<Unit> =
+        StoreResult.Unavailable("Team collaboration is not available in this build")
+    /** Owner/admin only (server re-checks). */
+    fun pinDiscussion(messageId: String, pinned: Boolean): StoreResult<Unit> =
+        StoreResult.Unavailable("Team collaboration is not available in this build")
+    /** Toggle my [emoji] reaction on a message. */
+    fun reactDiscussion(messageId: String, emoji: String): StoreResult<Unit> =
+        StoreResult.Unavailable("Team collaboration is not available in this build")
+    fun markDiscussionRead(teamId: String): StoreResult<Unit> =
+        StoreResult.Unavailable("Team collaboration is not available in this build")
+    /** Display labels of members typing now (also my typing heartbeat). */
+    fun discussionTyping(teamId: String, typing: Boolean = false): StoreResult<List<String>> =
+        StoreResult.Unavailable("Team collaboration is not available in this build")
+    /** Owner/admin only; empty/null [label] clears it. */
+    fun setMemberLabel(teamId: String, userId: String, label: String?): StoreResult<Unit> =
         StoreResult.Unavailable("Team collaboration is not available in this build")
 
     companion object {

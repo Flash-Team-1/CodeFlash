@@ -71,8 +71,11 @@ data class UiTeamMember(
     val displayName: String? = null,
     val avatarUrl: String? = null,
     val verified: Boolean = false,
+    /** Custom member label set by an owner/admin, or null. */
+    val label: String? = null,
 ) {
-    val label: String get() = displayName ?: handle?.let { "@$it" } ?: userId.take(8)
+    /** How the member is named in lists (not the custom [label]). */
+    val displayLabel: String get() = displayName ?: handle?.let { "@$it" } ?: userId.take(8)
 }
 
 data class UiTeamInvite(
@@ -140,6 +143,47 @@ data class UiTeamNotification(
     val teamName: String?,
     val read: Boolean,
     val createdAt: String?,
+)
+
+/** One emoji reaction tally; [mine] = I reacted (tap toggles). */
+data class UiTeamReaction(
+    val emoji: String,
+    val count: Int = 0,
+    val mine: Boolean = false,
+)
+
+/** One team-discussion message; [body] is Markdown with fenced code blocks. */
+data class UiTeamDiscussionMessage(
+    val id: String,
+    val teamId: String,
+    val projectId: String? = null,
+    val author: String,
+    /** Display name for the author (displayName, else @handle, else short id). */
+    val authorLabel: String,
+    val handle: String? = null,
+    val avatarUrl: String? = null,
+    val verified: Boolean = false,
+    /** owner | admin | editor | viewer */
+    val role: String = "viewer",
+    /** Author's custom member label, or null. */
+    val label: String? = null,
+    val body: String = "",
+    val replyTo: String? = null,
+    val replyAuthorLabel: String? = null,
+    val replyBody: String? = null,
+    val edited: Boolean = false,
+    val deleted: Boolean = false,
+    val pinned: Boolean = false,
+    val createdAt: String? = null,
+    val mine: Boolean = false,
+    val reactions: List<UiTeamReaction> = emptyList(),
+)
+
+/** Discussion page + my read state ([lastReadAt] drives the unread separator). */
+data class UiTeamDiscussionState(
+    val messages: List<UiTeamDiscussionMessage> = emptyList(),
+    val lastReadAt: String? = null,
+    val unread: Int = 0,
 )
 
 data class UiTeamStats(
@@ -257,6 +301,30 @@ interface TeamService {
     suspend fun notifications(): UiTeamOutcome<List<UiTeamNotification>> =
         UiTeamOutcome.fail("Not available in this build")
     suspend fun markNotificationsRead(ids: List<Long>) {}
+
+    // Discussion (full team chat). Mutations return an error string, null = success.
+    suspend fun discussion(teamId: String): UiTeamOutcome<UiTeamDiscussionState> =
+        UiTeamOutcome.fail("Not available in this build")
+    suspend fun postDiscussion(teamId: String, body: String, replyTo: String?): String? =
+        "Not available in this build"
+    suspend fun editDiscussion(messageId: String, body: String): String? =
+        "Not available in this build"
+    suspend fun deleteDiscussion(messageId: String): String? =
+        "Not available in this build"
+    /** Owner/admin only (server re-checks). */
+    suspend fun pinDiscussion(messageId: String, pinned: Boolean): String? =
+        "Not available in this build"
+    /** Toggle my [emoji] reaction. */
+    suspend fun reactDiscussion(messageId: String, emoji: String): String? =
+        "Not available in this build"
+    suspend fun markDiscussionRead(teamId: String): String? =
+        "Not available in this build"
+    /** Labels of members typing now; the call doubles as my typing heartbeat. */
+    suspend fun discussionTyping(teamId: String, typing: Boolean = false): UiTeamOutcome<List<String>> =
+        UiTeamOutcome.fail("Not available in this build")
+    /** Owner/admin only; empty/null [label] clears it. */
+    suspend fun setMemberLabel(teamId: String, userId: String, label: String?): String? =
+        "Not available in this build"
 
     // Moderation control (admin/moderator only; the server re-checks).
     suspend fun adminFlag(): UiTeamOutcome<UiTeamFlagAdmin> =

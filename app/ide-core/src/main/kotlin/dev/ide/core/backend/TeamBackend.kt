@@ -12,6 +12,8 @@ import dev.ide.ui.backend.TeamService
 import dev.ide.ui.backend.UiTeam
 import dev.ide.ui.backend.UiTeamActivity
 import dev.ide.ui.backend.UiTeamComment
+import dev.ide.ui.backend.UiTeamDiscussionMessage
+import dev.ide.ui.backend.UiTeamDiscussionState
 import dev.ide.ui.backend.UiTeamFlag
 import dev.ide.ui.backend.UiTeamFlagAdmin
 import dev.ide.ui.backend.UiTeamFlagAudit
@@ -22,6 +24,7 @@ import dev.ide.ui.backend.UiTeamNotification
 import dev.ide.ui.backend.UiTeamOutcome
 import dev.ide.ui.backend.UiTeamPresence
 import dev.ide.ui.backend.UiTeamProject
+import dev.ide.ui.backend.UiTeamReaction
 import dev.ide.ui.backend.UiTeamSessionState
 import dev.ide.ui.backend.UiTeamStats
 import kotlinx.coroutines.CoroutineScope
@@ -151,7 +154,7 @@ internal class TeamBackend(
         withContext(io) { service.members(teamId) }.mapOutcome { list ->
             list.map {
                 UiTeamMember(it.userId, it.role.wire, it.status, it.color,
-                    it.handle, it.displayName, it.avatarUrl, it.verified)
+                    it.handle, it.displayName, it.avatarUrl, it.verified, it.label)
             }
         }
 
@@ -652,6 +655,54 @@ internal class TeamBackend(
     override suspend fun markNotificationsRead(ids: List<Long>) {
         withContext(io) { service.markNotificationsRead(ids) }
     }
+
+    // ---- discussion (full team chat) ----
+
+    override suspend fun discussion(teamId: String): UiTeamOutcome<UiTeamDiscussionState> =
+        withContext(io) { service.discussion(teamId) }.mapOutcome { state ->
+            UiTeamDiscussionState(
+                messages = state.messages.map { m ->
+                    UiTeamDiscussionMessage(
+                        id = m.id, teamId = m.teamId, projectId = m.projectId,
+                        author = m.author,
+                        authorLabel = label(m.handle, m.displayName, m.author),
+                        handle = m.handle, avatarUrl = m.avatarUrl,
+                        verified = m.verified, role = m.role.wire, label = m.label,
+                        body = m.body, replyTo = m.replyTo,
+                        replyAuthorLabel = m.replyAuthorLabel, replyBody = m.replyBody,
+                        edited = m.edited, deleted = m.deleted, pinned = m.pinned,
+                        createdAt = m.createdAt, mine = m.mine,
+                        reactions = m.reactions.map { UiTeamReaction(it.emoji, it.count, it.mine) },
+                    )
+                },
+                lastReadAt = state.lastReadAt,
+                unread = state.unread,
+            )
+        }
+
+    override suspend fun postDiscussion(teamId: String, body: String, replyTo: String?): String? =
+        withContext(io) { service.postDiscussion(teamId, null, body, replyTo) }.errorOrNull()
+
+    override suspend fun editDiscussion(messageId: String, body: String): String? =
+        withContext(io) { service.editDiscussion(messageId, body) }.errorOrNull()
+
+    override suspend fun deleteDiscussion(messageId: String): String? =
+        withContext(io) { service.deleteDiscussion(messageId) }.errorOrNull()
+
+    override suspend fun pinDiscussion(messageId: String, pinned: Boolean): String? =
+        withContext(io) { service.pinDiscussion(messageId, pinned) }.errorOrNull()
+
+    override suspend fun reactDiscussion(messageId: String, emoji: String): String? =
+        withContext(io) { service.reactDiscussion(messageId, emoji) }.errorOrNull()
+
+    override suspend fun markDiscussionRead(teamId: String): String? =
+        withContext(io) { service.markDiscussionRead(teamId) }.errorOrNull()
+
+    override suspend fun discussionTyping(teamId: String, typing: Boolean): UiTeamOutcome<List<String>> =
+        withContext(io) { service.discussionTyping(teamId, typing) }.mapOutcome { it }
+
+    override suspend fun setMemberLabel(teamId: String, userId: String, label: String?): String? =
+        withContext(io) { service.setMemberLabel(teamId, userId, label) }.errorOrNull()
 
     // ---- moderation flag control ----
 

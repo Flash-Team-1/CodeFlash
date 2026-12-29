@@ -167,9 +167,12 @@ begin
   begin perform public.team_my_teams('beta');
   exception when insufficient_privilege then denied := true; end;
   if not denied then raise exception 'ASSERT: flag off must reject team RPCs'; end if;
+  -- RLS hides everything while the flag is off; check preservation as postgres.
+  perform set_config('role', 'postgres', true);
   if not exists (select 1 from public.team_files where project_id = proj) then
     raise exception 'ASSERT: flag off must preserve data';
   end if;
+  perform pg_temp.act_as(owner);
   -- Non-admin cannot flip the flag.
   denied := false;
   begin perform public.team_admin_set_flag(true, 'all', '{}', 100);
