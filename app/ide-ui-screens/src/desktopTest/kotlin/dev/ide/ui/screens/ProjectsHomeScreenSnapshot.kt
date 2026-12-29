@@ -29,6 +29,9 @@ import kotlin.test.Test
 class ProjectsHomeScreenSnapshot {
 
     private val projects = listOf(
+        // The team copy of aurora-app, opened most recently: it must render below the normal projects in
+        // its own Team Work group, not above its same-named original.
+        project("aurora-app", "/storage/emulated/0/CodeAssist/dev/team-1a2b3c4d", 4, android = true, hoursAgo = 1, teamWork = true),
         project("aurora-app", "/storage/emulated/0/CodeAssist/dev/aurora-app", 4, android = true, hoursAgo = 2),
         project("ledger-service", "/storage/emulated/0/CodeAssist/dev/ledger-service", 2, hoursAgo = 26),
         project("algo-coursework", "/storage/emulated/0/CodeAssist/school/algo-coursework", 1, compat = true, hoursAgo = 72),
@@ -38,9 +41,10 @@ class ProjectsHomeScreenSnapshot {
     private fun project(
         name: String, path: String, modules: Int,
         android: Boolean = false, compat: Boolean = false, hoursAgo: Int,
+        teamWork: Boolean = false,
     ) = ProjectInfo(
         name = name, rootPath = path, moduleCount = modules,
-        compatibility = compat, isAndroid = android,
+        compatibility = compat, isAndroid = android, teamWork = teamWork,
         // Fixed offsets from a rendered "now" would drift; the screen reads nowMillis() itself, so these
         // are computed against the same clock.
         lastOpened = System.currentTimeMillis() - hoursAgo * 3_600_000L,
