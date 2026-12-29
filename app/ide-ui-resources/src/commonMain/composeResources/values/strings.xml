@@ -3775,6 +3775,7 @@ We never collect your code, file or project names, what you type, or anything th
     <string name="team_flag_save">Save flag</string>
     <string name="team_flag_audit">Flag change log</string>
     <string name="team_flag_note">Changes apply immediately. Turning it off hides team entry points and the server rejects team calls; team data is preserved.</string>
+    <string name="team_flag_server_error">The team server is not ready yet. Your change was not saved — please try again in a moment.</string>
     <string name="team_stats">Team statistics</string>
     <string name="team_stats_line">%1$d members · %2$d projects · %3$d files · %4$d edits · %5$d open comments</string>
     <string name="team_empty">No teams yet. Create one, or accept an invitation.</string>

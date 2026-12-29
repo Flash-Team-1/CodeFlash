@@ -3971,6 +3971,7 @@
     <string name="team_flag_save">حفظ المفتاح</string>
     <string name="team_flag_audit">سجل تغييرات المفتاح</string>
     <string name="team_flag_note">تُطبَّق التغييرات فورًا. إيقافه يخفي مداخل الفريق ويرفض الخادم مكالمات الفريق، مع الحفاظ على بيانات الفريق.</string>
+    <string name="team_flag_server_error">خادم الفريق غير جاهز بعد. لم يُحفظ التغيير، يُرجى المحاولة مرة أخرى بعد قليل.</string>
     <string name="team_stats">إحصاءات الفريق</string>
     <string name="team_stats_line">%1$d عضو · %2$d مشروع · %3$d ملف · %4$d تعديل · %5$d تعليق مفتوح</string>
     <string name="team_empty">لا توجد فرق بعد. أنشئ فريقًا أو اقبل دعوة.</string>

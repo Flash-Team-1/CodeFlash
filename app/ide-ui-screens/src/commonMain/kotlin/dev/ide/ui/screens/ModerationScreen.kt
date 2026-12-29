@@ -70,6 +70,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import dev.ide.ui.dialog.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.layout.ContentScale
@@ -2399,9 +2400,12 @@ private fun TeamFlagSection(backend: IdeBackend, enabled: Boolean, decide: (susp
     var audience by remember { mutableStateOf("beta") }
     var usernames by remember { mutableStateOf("") }
     var rollout by remember { mutableStateOf("100") }
+    var serverError by remember { mutableStateOf(false) }
 
     LaunchedEffect(epoch) {
-        flag = backend.team.adminFlag().value
+        val flagOutcome = backend.team.adminFlag()
+        serverError = flagOutcome.error != null
+        flag = flagOutcome.value
         audit = backend.team.adminFlagAudit().value.orEmpty()
         stats = backend.team.stats(null).value
         flag?.let {
@@ -2436,6 +2440,40 @@ private fun TeamFlagSection(backend: IdeBackend, enabled: Boolean, decide: (susp
                         style = MaterialTheme.typography.bodyMedium,
                         color = c.onSurfaceVariant,
                     )
+                    if (serverError) {
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = c.errorContainer,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(
+                                Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Text(
+                                    stringResource(Res.string.team_flag_server_error),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = c.onErrorContainer,
+                                )
+                                Button(
+                                    enabled = enabled,
+                                    shape = RoundedCornerShape(999.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = c.primary,
+                                        contentColor = c.onPrimary,
+                                    ),
+                                    onClick = { epoch++ },
+                                ) {
+                                    Text(
+                                        stringResource(Res.string.retry),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                            }
+                        }
+                    }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         PillChip(
                             label = stringResource(Res.string.team_flag_enabled),
@@ -2492,8 +2530,9 @@ private fun TeamFlagSection(backend: IdeBackend, enabled: Boolean, decide: (susp
                             val percent = rollout.toIntOrNull() ?: 100
                             decide {
                                 val error = backend.team.adminSetFlag(on, audience, names, percent)
-                                epoch++
-                                error
+                                serverError = error != null
+                                if (error == null) epoch++
+                                null
                             }
                         },
                     ) {

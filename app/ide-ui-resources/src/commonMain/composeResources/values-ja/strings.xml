@@ -3473,6 +3473,7 @@
     <string name="team_flag_save">フラグを保存</string>
     <string name="team_flag_audit">フラグ変更ログ</string>
     <string name="team_flag_note">変更は即座に適用されます。オフにするとチームの入口が隠れ、サーバーがチーム呼び出しを拒否します。チームデータは保持されます。</string>
+    <string name="team_flag_server_error">チームサーバーはまだ準備できていません。変更は保存されませんでした。しばらくしてからもう一度お試しください。</string>
     <string name="team_stats">チーム統計</string>
     <string name="team_stats_line">メンバー %1$d · プロジェクト %2$d · ファイル %3$d · 編集 %4$d · 未解決コメント %5$d</string>
     <string name="team_empty">チームはまだありません。作成するか、招待を承諾してください。</string>
