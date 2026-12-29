@@ -30,7 +30,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
 import dev.ide.ui.IdeUiState
@@ -44,54 +43,85 @@ import dev.ide.ui.generated.resources.history_empty
 import dev.ide.ui.generated.resources.history_restore
 import dev.ide.ui.generated.resources.history_same
 import dev.ide.ui.generated.resources.history_title
+import dev.ide.ui.generated.resources.history_you
 import dev.ide.ui.generated.resources.team_history_author
-import dev.ide.ui.icons.CaSymbols
-import dev.ide.ui.theme.Symbol
-import androidx.compose.foundation.layout.Arrangement as RowArrangement
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.ui.text.font.FontWeight
 import dev.ide.ui.generated.resources.notif_days
 import dev.ide.ui.generated.resources.notif_hours
 import dev.ide.ui.generated.resources.notif_just_now
 import dev.ide.ui.generated.resources.notif_minutes
 import dev.ide.ui.theme.Ide
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Clock
 
 /**
- * Local history for the active file: its saved versions, newest first. Picking one shows what changed between it
- * and the buffer now (lines the version had in red, lines the buffer has now in green), and Restore puts that
- * version back in the buffer as one undoable edit; nothing is written until the next save.
+ * Local history for the active file: every version of it, newest first — local versions (recorded
+ * automatically on each settled edit, saved or not) merged in time order with the team's shared versions
+ * (who authored each, from the server), the same edit kept once. Picking one shows what changed between it
+ * and the buffer now (lines the version had in red, lines the buffer has now in green), and Restore puts
+ * that version back as one undoable edit (a team version restores as a new shared edit op).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun LocalHistorySheet(state: IdeUiState, file: OpenFile, onDismiss: () -> Unit) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var versions by remember(file.path) { mutableStateOf<List<UiHistoryVersion>?>(null) }
-    var picked by remember(file.path) { mutableStateOf<UiHistoryVersion?>(null) }
-    var pickedText by remember(file.path) { mutableStateOf<String?>(null) }
-    LaunchedEffect(file.path) { versions = state.backend.editor.localHistory(file.path) }
-    // Team co-editing history: who authored each shared version, with
-    // compare (the same diff below) and restore as a new edit op.
     var teamVersions by remember(file.path) {
         mutableStateOf<List<dev.ide.ui.backend.UiTeamHistoryEntry>>(emptyList())
     }
+    var picked by remember(file.path) { mutableStateOf<UiHistoryVersion?>(null) }
     var pickedTeam by remember(file.path) {
         mutableStateOf<dev.ide.ui.backend.UiTeamHistoryEntry?>(null)
     }
+    var pickedText by remember(file.path) { mutableStateOf<String?>(null) }
+    // Load, then keep refreshing while the sheet is open: the edit the user just typed may still be
+    // debouncing locally or submitting to the team when the sheet opens, and its version must appear here
+    // without closing and reopening. Opening also flushes both debounces, so it lands at once. This loop
+    // is the fix for "I typed //Naruto and Local History says Nothing saved yet": the local list was empty
+    // (nothing had been SAVED), which hid the team versions behind the empty message, and neither list
+    // ever refreshed.
     LaunchedEffect(file.path) {
-        if (state.backend.team.session.value.active) {
-            teamVersions = state.backend.team.history(file.path).value.orEmpty()
+        state.backend.team.flushPendingEdits()
+        while (true) {
+            versions = state.backend.editor.localHistory(file.path)
+            if (state.backend.team.session.value.active) {
+                state.backend.team.history(file.path).value?.let { teamVersions = it }
+            }
+            delay(2_000)
         }
     }
-    LaunchedEffect(pickedTeam) {
-        pickedText = pickedTeam?.let { state.backend.team.historyText(it.id).value }
+    // One effect for both pick kinds: two effects writing pickedText raced, and picking a team version
+    // could be blanked by the local effect re-running with picked == null.
+    LaunchedEffect(picked, pickedTeam) {
+        pickedText = when {
+            pickedTeam != null -> state.backend.team.historyText(pickedTeam!!.id).value
+            picked != null -> state.backend.editor.localHistoryText(file.path, picked!!.id)
+            else -> null
+        }
     }
-    LaunchedEffect(picked) { pickedText = picked?.let { state.backend.editor.localHistoryText(file.path, it.id) } }
+    // Merged, deduplicated, newest first. A local version and a team version are the same edit when the
+    // team entry is mine (or carries my label), the size matches exactly, and they landed within a few
+    // minutes of each other (local debounce + submit vs the server clock) — the team entry wins, it is
+    // the one every member sees. A teammate's version is never deduplicated against a local one.
+    val merged = remember(versions, teamVersions) {
+        val local = versions.orEmpty().filter { v ->
+            teamVersions.none { t ->
+                (t.mine || (v.authorLabel != null && t.authorLabel == v.authorLabel)) &&
+                    t.sizeChars.toLong() == v.sizeChars &&
+                    t.createdAtMs != null &&
+                    kotlin.math.abs(t.createdAtMs - v.timeMs) <= 180_000
+            }
+        }
+        val entries = mutableListOf<HistoryEntry>()
+        teamVersions.forEach { entries += HistoryEntry.Team(it) }
+        local.forEach { entries += HistoryEntry.Local(it) }
+        entries.sortedByDescending { it.timeMs }
+    }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
             Row(
@@ -128,84 +158,117 @@ internal fun LocalHistorySheet(state: IdeUiState, file: OpenFile, onDismiss: () 
                 }
             }
             HorizontalDivider()
-            val p = picked
-            if (pickedTeam != null) {
+            if (pickedTeam != null || picked != null) {
                 val old = pickedText
                 if (old != null) VersionDiff(old, file.session.doc.text)
-            } else if (p == null) {
-                val list = versions
-                when {
-                    list == null -> {}
-                    list.isEmpty() -> Text(
-                        stringResource(Res.string.history_empty),
-                        Modifier.padding(24.dp),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    else -> LazyColumn(Modifier.heightIn(max = 520.dp)) {
-                        itemsKeyed(teamVersions, key = { "team-${it.id}" }) { v ->
-                            Column(
-                                Modifier.fillMaxWidth().clickable { pickedTeam = v }
-                                    .padding(horizontal = 24.dp, vertical = 12.dp),
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    androidx.compose.foundation.layout.Box(
-                                        Modifier.size(28.dp)
-                                            .clip(androidx.compose.foundation.shape.CircleShape)
-                                            .background(MaterialTheme.colorScheme.primaryContainer),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Text(
-                                            v.authorLabel.removePrefix("@").take(1).uppercase(),
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        )
-                                    }
-                                    Spacer(Modifier.size(10.dp))
-                                    Column(Modifier.weight(1f)) {
-                                        Text(
-                                            stringResource(Res.string.team_history_author, v.authorLabel),
-                                            style = MaterialTheme.typography.bodyLarge,
-                                        )
-                                        v.createdAt?.let {
-                                            Text(
-                                                it,
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                        }
-                                    }
-                                    Text(
-                                        "${v.sizeChars} B",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            }
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            } else if (versions == null && teamVersions.isEmpty()) {
+                // Still loading the first read.
+            } else if (merged.isEmpty()) {
+                Text(
+                    stringResource(Res.string.history_empty),
+                    Modifier.padding(24.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                LazyColumn(Modifier.heightIn(max = 520.dp)) {
+                    itemsKeyed(merged, key = { it.key }) { entry ->
+                        when (entry) {
+                            is HistoryEntry.Team -> HistoryRow(
+                                state = state,
+                                authorLabel = stringResource(Res.string.team_history_author, entry.version.authorLabel),
+                                avatarName = entry.version.authorLabel,
+                                avatarUrl = entry.version.avatarUrl,
+                                role = entry.version.authorRole,
+                                timeMs = entry.version.createdAtMs,
+                                timeFallback = entry.version.createdAt,
+                                fileName = file.name,
+                                sizeChars = entry.version.sizeChars.toLong(),
+                                onClick = { pickedTeam = entry.version },
+                            )
+                            is HistoryEntry.Local -> HistoryRow(
+                                state = state,
+                                authorLabel = entry.version.authorLabel
+                                    ?.let { stringResource(Res.string.team_history_author, it) }
+                                    ?: stringResource(Res.string.history_you),
+                                avatarName = entry.version.authorLabel ?: stringResource(Res.string.history_you),
+                                avatarUrl = entry.version.authorAvatarUrl,
+                                role = entry.version.authorRole,
+                                timeMs = entry.version.timeMs,
+                                timeFallback = null,
+                                fileName = entry.version.relPath?.substringAfterLast('/') ?: file.name,
+                                sizeChars = entry.version.sizeChars,
+                                onClick = { picked = entry.version },
+                            )
                         }
-                        itemsKeyed(list, key = { it.id }) { v ->
-                            Column(
-                                Modifier.fillMaxWidth().clickable { picked = v }
-                                    .padding(horizontal = 24.dp, vertical = 12.dp),
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(ago(v.timeMs), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                                    Text(
-                                        "${(v.sizeChars + 512) / 1024} KB".takeIf { v.sizeChars >= 1024 } ?: "${v.sizeChars} B",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            }
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                        }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                     }
                 }
-            } else {
-                val old = pickedText
-                if (old != null) VersionDiff(old, file.session.doc.text)
             }
+        }
+    }
+}
+
+/** One row of the merged history: a shared team version or a version kept on this device. */
+private sealed interface HistoryEntry {
+    val key: String
+    val timeMs: Long
+
+    data class Team(val version: dev.ide.ui.backend.UiTeamHistoryEntry) : HistoryEntry {
+        override val key: String get() = "team-${version.id}"
+        override val timeMs: Long get() = version.createdAtMs ?: 0L
+    }
+
+    data class Local(val version: UiHistoryVersion) : HistoryEntry {
+        override val key: String get() = "local-${version.id}"
+        override val timeMs: Long get() = version.timeMs
+    }
+}
+
+/** An attributed version row, in the sheet's original size: avatar, author, role · time · file, size. */
+@Composable
+private fun HistoryRow(
+    state: IdeUiState,
+    authorLabel: String,
+    avatarName: String,
+    avatarUrl: String?,
+    role: String?,
+    timeMs: Long?,
+    timeFallback: String?,
+    fileName: String,
+    sizeChars: Long,
+    onClick: () -> Unit,
+) {
+    Column(
+        Modifier.fillMaxWidth().clickable(onClick = onClick)
+            .padding(horizontal = 24.dp, vertical = 12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ProfileAvatar(
+                backend = state.backend,
+                name = avatarName.removePrefix("@"),
+                avatarUrl = avatarUrl,
+                size = 28.dp,
+            )
+            Spacer(Modifier.size(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(authorLabel, style = MaterialTheme.typography.bodyLarge)
+                val parts = buildList {
+                    if (role != null) add(roleLabel(role))
+                    if (timeMs != null) add(ago(timeMs)) else timeFallback?.let { add(it) }
+                    add(fileName)
+                }
+                Text(
+                    parts.joinToString(" · "),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Text(
+                "${(sizeChars + 512) / 1024} KB".takeIf { sizeChars >= 1024 } ?: "$sizeChars B",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
