@@ -88,9 +88,19 @@ class SaveActionTest {
     }
 
     @Test
-    fun saveIsNoOpWhenClean() {
+    fun manualSaveReachesBackendEvenWhenClean() {
+        // Team sync / a build flush can put the buffer on disk and clear `modified` before the user
+        // presses Save; the old clean-tab no-op then recorded no local-history version at all
+        // ("I saved manually and it still wasn't recorded"). A manual save must reach the backend —
+        // it dedups an unchanged version, so this guarantees the entry without spamming history.
         val (state, backend) = openA()
+        val file = state.active!!
+        assertFalse(file.modified)
         state.saveActive()
-        assertTrue(backend.saved.isEmpty(), "saving a clean file should not touch the backend")
+        assertEquals(
+            listOf("/p/A.java" to file.text), backend.saved,
+            "manual save of a clean tab still reaches the backend so history is recorded/retried",
+        )
+        assertFalse(file.modified, "and the tab stays clean")
     }
 }
