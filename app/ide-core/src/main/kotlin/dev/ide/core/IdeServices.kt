@@ -1500,6 +1500,21 @@ class IdeServices private constructor(
     @Volatile
     var historyAuthorProvider: (Path) -> LocalHistory.Author? = { null }
 
+    /**
+     * Maps an editor file path to the same file under the OPEN project's root when the tab names it
+     * through the sibling root (original project vs its team copy — see TeamBackend). Installed by
+     * the backend; null = the path already is (or is not part of) this project. Save mirrors the
+     * write to the mapped path and records history against it, so a `//Naruto` edit typed in a tab
+     * restored from the original root saves, records and syncs instead of dying on
+     * "outside the project root".
+     */
+    @Volatile
+    var projectPathMapper: (Path) -> Path? = { null }
+
+    internal fun mappedProjectPath(file: Path): Path =
+        runCatching { projectPathMapper(file.toAbsolutePath().normalize()) }.getOrNull()
+            ?.toAbsolutePath()?.normalize() ?: file.toAbsolutePath().normalize()
+
     private fun historyAuthor(file: Path): LocalHistory.Author? =
         runCatching { historyAuthorProvider(file) }.getOrNull()
 
@@ -1565,7 +1580,8 @@ class IdeServices private constructor(
         val baseline = diskBaselines[norm]
         if (changed && baseline != null && text != baseline && !isBinaryOnDisk(norm)) {
             // recordEdit surfaces its own failures (throttled ERROR); it must not break typing.
-            localHistory.recordEdit(norm, baseline, text, historyAuthor(norm))
+            val mapped = mappedProjectPath(norm)
+            localHistory.recordEdit(mapped, baseline, text, historyAuthor(mapped))
         }
         // An UNSAVED edit to a `res/` file must make the synthetic `R` (code `R.string.*`) reflect it before
         // save — drop the synthetic caches + nudge the live Java analyzers so the next analyze/complete
@@ -1632,7 +1648,7 @@ class IdeServices private constructor(
     fun documentClosed(file: Path) {
         val norm = file.toAbsolutePath().normalize()
         // A debounced edit still settling when the tab closes is kept now, not dropped with the tab.
-        localHistory.flushPending(norm) // surfaces its own failures; closing a tab must not throw
+        localHistory.flushPending(mappedProjectPath(norm)) // surfaces its own failures; closing a tab must not throw
         diskBaselines.remove(norm)
         env.languageServers.documentClosed(norm)
         if (openDocuments.remove(norm) == null) return
@@ -1686,6 +1702,16 @@ class IdeServices private constructor(
         overlayChanged(path)
         path.parent?.let { Files.createDirectories(it) }
         path.writeText(text)
+        // Sibling-root mirror: a tab naming the file through the original project while the team
+        // copy is open (or the reverse) writes BOTH copies, so the team session, the file tree and
+        // Local History — all rooted at the open project — see the very text just saved.
+        val mapped = mappedProjectPath(path)
+        if (mapped != path) {
+            mapped.parent?.let { Files.createDirectories(it) }
+            mapped.writeText(text)
+            openDocuments[mapped] = text
+            diskBaselines[mapped] = text
+        }
         // What the save replaced, as last read or written, kept with the new text in local history —
         // synchronously, attributed, and a failure throws (dialog + tab stays dirty + Save retries)
         // instead of the old runCatching silence. `before == text` (team sync / an external write
@@ -1694,7 +1720,7 @@ class IdeServices private constructor(
         // silently records nothing either.
         val before = diskBaselines.put(path, text)
         try {
-            recordHistorySave(path, before, text, rethrow = true)
+            recordHistorySave(mapped, before, text, rethrow = true)
         } finally {
             events.fileChanged(path, text)
         }
