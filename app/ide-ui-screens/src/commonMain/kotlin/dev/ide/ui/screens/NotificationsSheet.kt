@@ -79,6 +79,7 @@ import dev.ide.ui.generated.resources.team_notification_kick
 import dev.ide.ui.generated.resources.team_notification_comment
 import dev.ide.ui.generated.resources.team_notification_mention
 import dev.ide.ui.generated.resources.team_notification_invite
+import dev.ide.ui.generated.resources.team_notification_project_shared
 import dev.ide.ui.generated.resources.notif_clear
 import dev.ide.ui.generated.resources.notif_days
 import dev.ide.ui.generated.resources.notif_dismiss
@@ -624,6 +625,7 @@ private fun teamNotificationLabel(kind: String): String = stringResource(
         "comment" -> Res.string.team_notification_comment
         "kick" -> Res.string.team_notification_kick
         "suspend" -> Res.string.team_notification_suspend
+        "project_shared" -> Res.string.team_notification_project_shared
         else -> Res.string.team_notification_role
     },
 )
