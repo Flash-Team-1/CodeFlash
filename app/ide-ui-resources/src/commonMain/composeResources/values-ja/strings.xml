@@ -3449,6 +3449,8 @@
     <string name="team_projects">共有プロジェクト</string>
     <string name="team_open_project">開く</string>
     <string name="team_share_current">現在のプロジェクトを共有</string>
+    <string name="team_sharing">プロジェクトを共有中…</string>
+    <string name="team_shared">プロジェクトをチームと共有しました</string>
     <string name="team_activity">アクティビティ</string>
     <string name="team_comments">コメント</string>
     <string name="team_add_comment">コメントを追加</string>
