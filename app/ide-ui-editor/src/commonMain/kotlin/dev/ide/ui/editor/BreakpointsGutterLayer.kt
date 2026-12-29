@@ -22,8 +22,6 @@ import dev.ide.ui.editor.core.EditorSession
  */
 @Composable
 internal fun BreakpointsGutterLayer(
-    /** The editor's original current-line highlight, for the paused line. */
-    pausedColor: Color,
     backend: IdeBackend,
     path: String,
     session: EditorSession,
@@ -45,25 +43,25 @@ internal fun BreakpointsGutterLayer(
         val shift = gutterShift()
         fun topOf(line: Int): Float =
             metrics.padTop + vlayout.topRow(line) * metrics.lineHeight - vOffset.floatValue
-        // The paused line first, under everything: the original current-line highlight
-        // across gutter and code, nothing added.
+        // The paused line first, under everything: a band across gutter and code.
         if (pausedLine != null && pausedLine in 0 until doc.lineCount && !session.foldModel.isHidden(pausedLine)) {
             val top = topOf(pausedLine)
             if (top + metrics.lineHeight >= 0f && top <= size.height) {
-                drawRect(pausedColor, Offset(0f, top), Size(size.width, metrics.lineHeight))
+                drawRect(dotColor.copy(alpha = 0.16f), Offset(0f, top), Size(size.width, metrics.lineHeight))
+                drawRect(dotColor, Offset(0f, top), Size(3.dp.toPx(), metrics.lineHeight))
             }
         }
         clipRect(right = gutterWidthPx - shift) {
-            // A standard small red dot, centred where the original gutter marks sit
-            // (their 20dp box starts at 1dp, so its centre is 11dp), only on lines
-            // where a breakpoint is actually set.
-            val r = 4.dp.toPx()
+            val r = 4.5.dp.toPx()
             for (line in lines) {
                 if (line !in 0 until doc.lineCount || session.foldModel.isHidden(line)) continue
                 val top = topOf(line)
                 if (top + metrics.lineHeight < 0f || top > size.height) continue
-                val center = Offset(11.dp.toPx() - shift, top + metrics.lineHeight / 2f)
-                drawCircle(dotColor, radius = r, center = center)
+                drawCircle(
+                    dotColor,
+                    radius = r,
+                    center = Offset(9.dp.toPx() - shift, top + metrics.lineHeight / 2f),
+                )
             }
         }
     }

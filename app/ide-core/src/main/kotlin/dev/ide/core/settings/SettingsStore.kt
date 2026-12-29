@@ -50,8 +50,7 @@ class SettingsStore(
             wrapIndent = bool("editor.wrapIndent", d.wrapIndent),
             horizontalScrollbar = bool("editor.horizontalScrollbar", d.horizontalScrollbar),
             scrollGutter = bool("editor.scrollGutter", d.scrollGutter),
-            // A stored "candle" from an older build is not in the allow-list, so it migrates to the line.
-            caretStyle = oneOf("editor.caretStyle", d.caretStyle, IdeSettings.CARET_LINE, IdeSettings.CARET_BLOCK, IdeSettings.CARET_UNDERLINE),
+            caretStyle = oneOf("editor.caretStyle", d.caretStyle, IdeSettings.CARET_LINE, IdeSettings.CARET_BLOCK, IdeSettings.CARET_UNDERLINE, IdeSettings.CARET_CANDLE),
             twoAxisScroll = bool("editor.twoAxisScroll", d.twoAxisScroll),
             pinchZoom = bool("editor.pinchZoom", d.pinchZoom),
             volumeKeysMoveCaret = bool("editor.volumeKeysMoveCaret", d.volumeKeysMoveCaret),

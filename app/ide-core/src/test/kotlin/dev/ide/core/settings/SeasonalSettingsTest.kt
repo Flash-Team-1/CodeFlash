@@ -15,16 +15,16 @@ class SeasonalSettingsTest {
 
     @Test
     fun theHalloweenChoicesRoundTrip() {
-        store.save(IdeSettings(accent = IdeSettings.ACCENT_PUMPKIN, caretStyle = IdeSettings.CARET_BLOCK, seasonalTouches = false))
+        store.save(IdeSettings(accent = IdeSettings.ACCENT_PUMPKIN, caretStyle = IdeSettings.CARET_CANDLE, seasonalTouches = false))
         val back = store.load()
         assertEquals(IdeSettings.ACCENT_PUMPKIN, back.accent)
-        assertEquals(IdeSettings.CARET_BLOCK, back.caretStyle)
+        assertEquals(IdeSettings.CARET_CANDLE, back.caretStyle)
         assertEquals(false, back.seasonalTouches)
     }
 
     @Test
     fun theWinterChoicesRoundTrip() {
-        store.save(IdeSettings(accent = IdeSettings.ACCENT_AURORA, caretStyle = IdeSettings.CARET_LINE))
+        store.save(IdeSettings(accent = IdeSettings.ACCENT_AURORA, caretStyle = IdeSettings.CARET_CANDLE))
         assertEquals(IdeSettings.ACCENT_AURORA, store.load().accent)
         // The Home card's dress-up writes the generic key; the store must accept the new accent there too.
         prefs["settings.appearance.accent"] = "aurora"
@@ -46,9 +46,6 @@ class SeasonalSettingsTest {
     @Test
     fun anUnknownCaretFallsBackToTheLine() {
         prefs["settings.editor.caretStyle"] = "broomstick"
-        assertEquals(IdeSettings.CARET_LINE, store.load().caretStyle)
-        // A stored "candle" from an older build migrates to the line.
-        prefs["settings.editor.caretStyle"] = "candle"
         assertEquals(IdeSettings.CARET_LINE, store.load().caretStyle)
     }
 

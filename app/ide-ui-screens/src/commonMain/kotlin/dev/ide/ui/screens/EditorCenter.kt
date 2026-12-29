@@ -632,7 +632,9 @@ internal fun EditorCenter(
                                 onEditorAction = { actionId, selStart, selEnd ->
                                     // A run mark (a test, a `main`) carries its Run task: start it like a pick from
                                     // Run, which also makes it the Run button's task.
+                                    val debugLaunch = actionId.startsWith("ca.debug:")
                                     val runTask = when {
+                                        debugLaunch -> actionId.removePrefix("ca.debug:")
                                         actionId.startsWith(TestOutput.GUTTER_ACTION_PREFIX) ->
                                             actionId.removePrefix(TestOutput.GUTTER_ACTION_PREFIX)
                                         actionId.startsWith(RunGutter.ACTION_PREFIX) -> actionId.removePrefix(RunGutter.ACTION_PREFIX)
@@ -658,6 +660,8 @@ internal fun EditorCenter(
                                         val listed = if (!RunGutter.isUnnamed(option)) null else withContext(Dispatchers.Default) {
                                             runCatching { state.backend.build.runTasks().firstOrNull { it.id == runTask } }.getOrNull()
                                         }
+                                        // Debug beside the run marker: arm the debugger, then the same launch.
+                                        if (debugLaunch) state.backend.debug.armNextRun()
                                         state.startRun(listed ?: option)
                                     }
                                     else state.dispatchAction(

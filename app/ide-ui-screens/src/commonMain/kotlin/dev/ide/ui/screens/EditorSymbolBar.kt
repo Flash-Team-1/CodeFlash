@@ -26,7 +26,6 @@ import kotlin.time.TimeSource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -40,7 +39,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -101,7 +99,8 @@ import kotlin.math.roundToInt
  * The keyboard accessory bar, shown above the soft keyboard while typing on touch (the caller gates it on the IME
  * being visible).
  *
- * Tab leads; the symbols take the rest of the width as key caps, scrolling sideways when they overflow.
+ * Tab leads; the symbols take the rest of the width as key caps, wrapping onto further rows when they
+ * overflow instead of running off the edge (or hiding behind a sideways scroll a typing finger never finds).
  * The bar is pinned left-to-right in every locale: it is a keyboard, and under RTL its order reversed and
  * each bracket glyph mirrored, so the key showed the opposite bracket from the one it typed. Every
  * other editor action (comment, move and duplicate line, next problem, customize) waits behind the trailing ⋯ key,
@@ -113,6 +112,7 @@ import kotlin.math.roundToInt
  *
  * No key uses `clickable`, which would take focus from the editor and close the keyboard with it.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun EditorSymbolBar(
     onSymbol: (String) -> Unit,
@@ -157,11 +157,10 @@ internal fun EditorSymbolBar(
         Row(
             Modifier
                 .fillMaxWidth()
-                .height(BarHeight)
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                 .drawBehind { drawLine(separator, Offset(0f, 0f), Offset(size.width, 0f), strokeWidth = 1f) }
-                .padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .padding(horizontal = 4.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.Top,
             horizontalArrangement = Arrangement.spacedBy(KeyGap),
         ) {
             if (tab != null) {
@@ -170,10 +169,10 @@ internal fun EditorSymbolBar(
                     onTap = { onAction(CustomizationActions.TAB) }, accent = true, icon = CaIcons.tab,
                 )
             }
-            Row(
-                Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-                verticalAlignment = Alignment.CenterVertically,
+            FlowRow(
+                Modifier.weight(1f),
                 horizontalArrangement = Arrangement.spacedBy(KeyGap),
+                verticalArrangement = Arrangement.spacedBy(KeyGap),
             ) {
                 for (key in textKeys) {
                     KeyCap(
@@ -267,10 +266,10 @@ private fun MoreKeysRow(
                 slideInVertically(tween(MoreMillis, easing = FastOutSlowInEasing)) { it / 3 },
             exit = fadeOut(tween(MoreMillis * 2 / 3)) + scaleOut(tween(MoreMillis * 2 / 3), targetScale = 0.85f, transformOrigin = origin),
         ) {
-            // Wraps onto further rows rather than running off a phone's edge as actions are added;
-            // same surface, radius, padding and gaps as the original single row.
+            // Wraps onto further rows rather than running off a phone's edge as actions are added.
             FlowRow(
                 Modifier
+                    .widthIn(max = 348.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                     .padding(4.dp),
@@ -558,7 +557,6 @@ private suspend fun PointerInputScope.keyGestures(
 
 private enum class Early { TAP, FLICK, CANCEL }
 
-private val BarHeight = 46.dp
 private val KeyHeight = 36.dp
 private val KeyMinWidth = 38.dp
 private val KeyGap = 4.dp

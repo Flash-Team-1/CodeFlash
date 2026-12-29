@@ -62,7 +62,7 @@ class HalloweenSnapshot {
                                         caretContent = Offset(size.width / 2f - 10f, size.height * 0.35f),
                                         vOff = 0f, hOff = 0f, gutterWidth = 0f, codeTop = 0f,
                                         lineHeight = size.height * 0.5f,
-                                        color = caret, style = style, charWidth = 20f,
+                                        color = caret, style = style, charWidth = 20f, flameTime = 0.7f,
                                     )
                                 }
                             }

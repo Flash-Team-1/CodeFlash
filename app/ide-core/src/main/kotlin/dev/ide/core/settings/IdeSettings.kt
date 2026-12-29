@@ -45,9 +45,8 @@ data class IdeSettings(
      *  does). On by default — `true` leaves the font's defaults (ligatures show); `false` disables them. */
     val fontLigatures: Boolean = true,
     val inlayHints: Boolean = true,
-    /** Show how many times each declaration is used, faded at the end of its line (code vision).
-     *  Off by default: the editor's original surface carries no such labels unless asked. */
-    val usageCounts: Boolean = false,
+    /** Show how many times each declaration is used, faded at the end of its line (code vision). */
+    val usageCounts: Boolean = true,
     /** A faint separator line above each method/function declaration. Off by default. */
     val methodSeparators: Boolean = false,
     val semanticHighlighting: Boolean = true,
@@ -60,7 +59,7 @@ data class IdeSettings(
     val horizontalScrollbar: Boolean = true,
     /** The line-number gutter scrolls sideways with the code instead of staying pinned at the left edge. */
     val scrollGutter: Boolean = false,
-    /** [CARET_LINE] (the default), [CARET_BLOCK], or [CARET_UNDERLINE]. */
+    /** [CARET_LINE] (the default), [CARET_BLOCK], [CARET_UNDERLINE], or [CARET_CANDLE]. */
     val caretStyle: String = CARET_LINE,
     /** Free (two-axis) touch scrolling: a single drag pans both axes at once (off = orientation-locked). */
     val twoAxisScroll: Boolean = true,
@@ -148,6 +147,7 @@ data class IdeSettings(
         const val CARET_LINE = "line"
         const val CARET_BLOCK = "block"
         const val CARET_UNDERLINE = "underline"
+        const val CARET_CANDLE = "candle"
 
         // Bounds the UI sliders enforce and the store clamps to (a hand-edited prefs file can't push the
         // editor into an unusable state).

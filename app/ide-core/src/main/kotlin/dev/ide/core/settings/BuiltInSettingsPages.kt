@@ -290,6 +290,7 @@ object BuiltInSettingsPages {
                     SettingControl.Choice.Option(IdeSettings.CARET_LINE, "Line"),
                     SettingControl.Choice.Option(IdeSettings.CARET_BLOCK, "Block"),
                     SettingControl.Choice.Option(IdeSettings.CARET_UNDERLINE, "Underline"),
+                    SettingControl.Choice.Option(IdeSettings.CARET_CANDLE, "Candle"),
                 ),
             ),
             SettingControl.Toggle("fontLigatures", "Font ligatures", "Render programming ligatures (-> != >= …) when the code font has them", default = d.fontLigatures),

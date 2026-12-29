@@ -10,6 +10,7 @@ import dev.ide.ui.backend.TestResultMemory
 import org.jetbrains.compose.resources.stringResource
 import dev.ide.ui.generated.resources.tests_run_one
 import dev.ide.ui.generated.resources.tests_run_class
+import dev.ide.ui.generated.resources.debug_main_gutter
 import dev.ide.ui.generated.resources.run_main_gutter
 import dev.ide.ui.generated.resources.Res
 import dev.ide.ui.backend.RunGutter
@@ -419,6 +420,34 @@ internal fun PluginGutterMarksLayer(
         if (line >= doc.lineCount || session.foldModel.isHidden(line)) continue
         val testStatus = mark.actionId?.takeIf { it.startsWith(TestOutput.GUTTER_ACTION_PREFIX) }
             ?.let { TestResultMemory.statusOf(testResults, it.removePrefix(TestOutput.GUTTER_ACTION_PREFIX)) }
+        // Beside a main run marker, a Debug action (B28): same task, launched under the debugger.
+        val debugTask = mark.actionId
+            ?.takeIf { it.startsWith(RunGutter.ACTION_PREFIX) }
+            ?.removePrefix(RunGutter.ACTION_PREFIX)
+            ?.takeIf { it.startsWith("run:") }
+        if (debugTask != null) {
+            key(line, "debug") {
+                Box(
+                    Modifier.offset {
+                        IntOffset(
+                            19.dp.roundToPx() - gutterShift().roundToInt(),
+                            (
+                                metrics.padTop + vlayout.topRow(line) * metrics.lineHeight - vOffset.floatValue +
+                                    (metrics.lineHeight - 16.dp.toPx()) / 2f
+                                ).roundToInt(),
+                        )
+                    }.size(16.dp).clickable { onInvoke("ca.debug:$debugTask", line) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        CaIcons.bug,
+                        contentDescription = stringResource(Res.string.debug_main_gutter),
+                        tint = colors.accent,
+                        modifier = Modifier.size(13.dp),
+                    )
+                }
+            }
+        }
         key(line, mark.iconId, mark.tint) {
             PluginGutterMark(
                 mark = mark,

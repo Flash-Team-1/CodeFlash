@@ -30,8 +30,8 @@ import kotlin.test.assertTrue
 import org.jetbrains.skia.EncodedImageFormat
 
 /**
- * The editor's Halloween effects frozen mid-animation, on a dark and a light editor background: the line
- * caret, a half-spun and a finished cobweb, the wandering ghost, and slime drips under an error
+ * The editor's Halloween effects frozen mid-animation, on a dark and a light editor background: embers rising
+ * off a candle caret, a half-spun and a finished cobweb, the wandering ghost, and slime drips under an error
  * squiggle. Art is judged by eye, so the PNG is the point; the assertion only catches a blank frame.
  */
 class HalloweenEditorFxSnapshot {
@@ -50,11 +50,15 @@ class HalloweenEditorFxSnapshot {
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        // Embers: struck over the last second, so the frame catches them at every age.
                         Canvas(Modifier.size(100.dp, 110.dp)) {
+                            val field = EmberField()
                             val lh = 40f
                             val cx = size.width / 2f
                             val cy = size.height * 0.6f
-                            drawCaret(Offset(cx, cy), 0f, 0f, 0f, 0f, lh, Color(0xFFFF8C1A), CaretStyle.Line, 20f)
+                            for (i in 0 until 8) field.spawn(cx, cy - lh * 0.15f, now = i * 0.12f)
+                            drawCaret(Offset(cx, cy), 0f, 0f, 0f, 0f, lh, Color(0xFFFF8C1A), CaretStyle.Candle, 20f, flameTime = 1f)
+                            with(field) { draw(now = 0.96f, vOff = 0f, hOff = 0f, lineHeight = lh) }
                         }
                         Canvas(Modifier.size(112.dp).background(bg)) { drawCobweb(0.65f, outline.copy(alpha = 0.45f)) }
                         Canvas(Modifier.size(112.dp).background(bg)) { drawCobweb(1f, outline.copy(alpha = 0.45f)) }

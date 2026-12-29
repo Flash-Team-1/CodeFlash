@@ -1551,6 +1551,7 @@
     <string name="vcs_msg_issue_title_required">أدخل عنوانًا للمشكلة</string>
     <string name="run_tab_debug">تصحيح الأخطاء</string>
     <string name="debug_continue">متابعة</string>
+    <string name="debug_main_gutter">تصحيح main()</string>
     <string name="debug_next_run">تصحيح التشغيل التالي</string>
     <string name="debug_step_over">تخطي</string>
     <string name="debug_step_into">دخول</string>
@@ -3809,7 +3810,7 @@
     <!-- Preview Match -->
     <string name="pm_title">مباراة المعاينة</string>
     <string name="pm_subtitle">تسابق على إعادة بناء الشاشة نفسها. أول من يصل إلى ٩٥٪ يفوز.</string>
-    <string name="pm_home_body">وضع لعب جديد. تسابق مع لاعب آخر لإعادة بناء شاشة في Compose مباشرة.</string>
+    <string name="pm_home_body">لاعبان وشاشة مستهدفة واحدة وCompose مباشر. أول من يصل إلى تطابق ٩٥٪ يفوز.</string>
     <string name="pm_play">العب</string>
     <string name="pm_rating">التقييم %1$d</string>
     <string name="pm_record">%1$d فوز · %2$d خسارة · %3$d تعادل</string>
@@ -3827,7 +3828,7 @@
     <string name="pm_play_ranked">العب مباراة مصنفة</string>
     <string name="pm_play_ranked_body">تتم المطابقة حسب التقييم. إذا لم يكن أحد في الانتظار، ستنافسك جولة مسجلة للاعب حقيقي.</string>
     <string name="pm_play_friend">العب مع صديق</string>
-    <string name="pm_play_friend_body">جولة ودية. لا تؤثر في تقييمك. ترتفع الصعوبة في كل جولة.</string>
+    <string name="pm_play_friend_body">الجولات الودية لا تؤثر في تقييمك. ترتفع الصعوبة في كل جولة.</string>
     <string name="pm_create_code">إنشاء رمز</string>
     <string name="pm_join">انضمام</string>
     <string name="pm_code_hint">رمز من ٦ أحرف</string>

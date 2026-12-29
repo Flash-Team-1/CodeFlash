@@ -1331,6 +1331,7 @@
     <string name="vcs_msg_issue_title_required">Issue のタイトルを入力してください</string>
     <string name="run_tab_debug">デバッグ</string>
     <string name="debug_continue">続行</string>
+    <string name="debug_main_gutter">main() をデバッグ</string>
     <string name="debug_next_run">次の実行をデバッグ</string>
     <string name="debug_step_over">ステップオーバー</string>
     <string name="debug_step_into">ステップイン</string>
@@ -3311,7 +3312,7 @@
     <!-- Preview Match -->
     <string name="pm_title">プレビューマッチ</string>
     <string name="pm_subtitle">同じ画面の再現を競います。95%に最初に到達した人の勝ちです。</string>
-    <string name="pm_home_body">新しいゲームモード。Composeで画面を再現する速さを競います。</string>
+    <string name="pm_home_body">2人のプレイヤー、1つの目標画面、ライブCompose。95%マッチに最初に到達した人の勝ちです。</string>
     <string name="pm_play">プレイ</string>
     <string name="pm_rating">レーティング %1$d</string>
     <string name="pm_record">%1$d勝 · %2$d敗 · %3$d分</string>
@@ -3329,7 +3330,7 @@
     <string name="pm_play_ranked">ランク戦をプレイ</string>
     <string name="pm_play_ranked_body">レーティングでマッチングします。待機中の相手がいない場合は、実際のプレイヤーの記録ランと競います。</string>
     <string name="pm_play_friend">友達と対戦</string>
-    <string name="pm_play_friend_body">友達との対戦。レーティングには影響しません。ラウンドごとに難易度が上がります。</string>
+    <string name="pm_play_friend_body">フレンド戦ではレーティングは動きません。ラウンドごとに難易度が上がります。</string>
     <string name="pm_create_code">コードを作成</string>
     <string name="pm_join">参加</string>
     <string name="pm_code_hint">6文字のコード</string>

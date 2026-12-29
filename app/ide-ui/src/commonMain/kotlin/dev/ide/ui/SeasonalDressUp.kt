@@ -18,8 +18,8 @@ internal data class SeasonalOutfit(
     val caret: String,
 ) {
     companion object {
-        val Halloween = SeasonalOutfit(Season.Halloween, accent = "pumpkin", scheme = "pumpkin", caret = "line")
-        val Winter = SeasonalOutfit(Season.Winter, accent = "aurora", scheme = "polar-night", caret = "line")
+        val Halloween = SeasonalOutfit(Season.Halloween, accent = "pumpkin", scheme = "pumpkin", caret = "candle")
+        val Winter = SeasonalOutfit(Season.Winter, accent = "aurora", scheme = "polar-night", caret = "candle")
 
         fun of(season: Season): SeasonalOutfit = when (season) {
             Season.Halloween -> Halloween

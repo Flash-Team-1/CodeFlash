@@ -1021,7 +1021,7 @@ class IdeUiState(
     /** Editor inlay hints (inferred types, parameter names); also quick-toggled from the editor top bar. */
     var inlayHintsEnabled by mutableStateOf(true)
     /** Usage counts faded at the end of declaration lines (Settings → Editor). */
-    var usageCountsEnabled by mutableStateOf(false)
+    var usageCountsEnabled by mutableStateOf(true)
     /** Faint separator line above each method/function (Settings → Editor). */
     var methodSeparatorsEnabled by mutableStateOf(false)
     /** Editor text zoom (pinch / Ctrl-+ / Ctrl--), 1.0 = the theme's default code size. Shared across tabs. */
@@ -1057,7 +1057,7 @@ class IdeUiState(
     var horizontalScrollbarEnabled by mutableStateOf(true)
     /** The line-number gutter scrolls sideways with the code instead of staying pinned at the left edge. */
     var scrollGutterEnabled by mutableStateOf(false)
-    /** How the editor draws its caret, as a `CaretStyle` id ("line", "block", "underline"). */
+    /** How the editor draws its caret, as a `CaretStyle` id ("line", "block", "underline", "candle"). */
     var caretStyle by mutableStateOf("line")
     /** Free (two-axis) touch scrolling: a single drag pans both axes at once (off = orientation-locked). */
     var twoAxisScrollEnabled by mutableStateOf(true)
