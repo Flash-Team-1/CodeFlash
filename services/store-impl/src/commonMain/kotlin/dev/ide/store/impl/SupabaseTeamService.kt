@@ -5,6 +5,9 @@ import dev.ide.platform.JsonWriter
 import dev.ide.store.StoreResult
 import dev.ide.store.TeamActivityEntry
 import dev.ide.store.TeamApplyResult
+import dev.ide.store.TeamAttachment
+import dev.ide.store.TeamMessageEdit
+import dev.ide.store.TeamReadReceipt
 import dev.ide.store.TeamCollaborationService
 import dev.ide.store.TeamComment
 import dev.ide.store.TeamDiscussionMessage
@@ -28,6 +31,7 @@ import dev.ide.store.TeamRole
 import dev.ide.store.TeamStats
 import dev.ide.store.TeamSummary
 import dev.ide.store.TeamTextOp
+import dev.ide.store.impl.platform.StoreFs
 import dev.ide.store.impl.platform.StoreHttp
 
 /**
@@ -519,6 +523,252 @@ class SupabaseTeamService(
             "p_team" to teamId, "p_user" to userId, "p_label" to label,
         )))
 
+    // ---- advanced chat: attachments, receipts, edit history, search ----
+    // Bytes go through the Storage REST API with the account's own session;
+    // the bucket is private and its RLS parses {teamId}/{messageId}/... out
+    // of the path, so a non-member (or a kicked/suspended member) cannot
+    // read, and only the message author can upload. Metadata is registered
+    // by RPC afterwards, which re-checks flag + role + authorship and that
+    // the object really exists.
+
+    override fun discussionAttachments(
+        teamId: String, messageId: String?, limit: Int,
+    ): StoreResult<List<TeamAttachment>> = map(
+        rpc("team_discussion_attachments_list", mapOf(
+            "p_team" to teamId, "p_message" to messageId, "p_limit" to limit,
+        )),
+    ) { j -> JsonReader.arr(j).mapNotNull(::parseAttachment) }
+
+    override fun uploadDiscussionAttachment(
+        teamId: String, messageId: String, fileName: String,
+        contentType: String, bytes: ByteArray,
+    ): StoreResult<TeamAttachment> {
+        if (!configured) return StoreResult.Unavailable("No store endpoint configured")
+        if (bytes.isEmpty() || bytes.size > MAX_ATTACHMENT_BYTES) {
+            return StoreResult.Failed("Attachment must be between 1 byte and 25 MiB")
+        }
+        val safeName = sanitizeFileName(fileName)
+        val path = "$teamId/$messageId/$safeName"
+        val token = accounts.bearer() ?: return StoreResult.Failed("Sign in first")
+        val temp = StoreFs.tempPath("team-attachment", ".bin")
+        try {
+            if (!StoreFs.writeBytes(temp, bytes)) {
+                return StoreResult.Unavailable("Could not stage the attachment")
+            }
+            var reply = http.upload(
+                "POST", "$base/storage/v1/object/$ATTACHMENTS_BUCKET/$path",
+                storageHeaders(token) + ("x-upsert" to "true"), temp,
+                contentType.ifBlank { "application/octet-stream" },
+            )
+            if (reply.status == 401) {
+                val fresh = accounts.reauthorize(token)
+                    ?: return StoreResult.Failed("Sign in first", 401)
+                reply = http.upload(
+                    "POST", "$base/storage/v1/object/$ATTACHMENTS_BUCKET/$path",
+                    storageHeaders(fresh) + ("x-upsert" to "true"), temp,
+                    contentType.ifBlank { "application/octet-stream" },
+                )
+            }
+            reply.error?.let { return StoreResult.Unavailable(it) }
+            if (reply.status !in 200..299) {
+                return StoreResult.Failed(
+                    errorMessage(reply.body) ?: "Upload rejected (HTTP ${reply.status})",
+                    reply.status,
+                )
+            }
+        } finally {
+            StoreFs.delete(temp)
+        }
+        val registered = map(
+            rpc("team_discussion_attachment_register", mapOf(
+                "p_message" to messageId, "p_file_name" to safeName,
+                "p_content_type" to contentType.ifBlank { "application/octet-stream" },
+                "p_size_bytes" to bytes.size,
+            )),
+        ) { j -> parseAttachment(j) }
+        return when (registered) {
+            is StoreResult.Ok -> registered.value?.let { StoreResult.Ok(it) }
+                ?: StoreResult.Failed("The server did not return the attachment")
+            // No metadata row may point at the object: remove it so a retry
+            // starts clean instead of leaving an orphan behind.
+            is StoreResult.Unavailable -> {
+                deleteObject(path); StoreResult.Unavailable(registered.reason)
+            }
+            is StoreResult.Failed -> {
+                deleteObject(path); StoreResult.Failed(registered.message, registered.status)
+            }
+        }
+    }
+
+    override fun deleteDiscussionAttachment(attachment: TeamAttachment): StoreResult<Unit> {
+        // Object first (author/admin policy), then the metadata row; a 404
+        // means the object is already gone and the row is the only leftover.
+        val removed = deleteObject(attachment.storagePath)
+        if (removed is StoreResult.Failed && removed.status != 404) return removed
+        if (removed is StoreResult.Unavailable) return removed
+        return unit(rpc(
+            "team_discussion_attachment_delete", mapOf("p_attachment" to attachment.id),
+        ))
+    }
+
+    override fun discussionAttachmentSignedUrl(
+        storagePath: String, expiresSeconds: Int,
+    ): StoreResult<String> {
+        if (!configured) return StoreResult.Unavailable("No store endpoint configured")
+        val token = accounts.bearer() ?: return StoreResult.Failed("Sign in first")
+        val payload = JsonWriter.value(
+            mapOf("expiresIn" to expiresSeconds.coerceIn(60, 86_400)),
+        )
+        fun sign(bearer: String) = http.request(
+            "POST", "$base/storage/v1/object/sign/$ATTACHMENTS_BUCKET/$storagePath",
+            storageHeaders(bearer) + ("Content-Type" to "application/json"), payload,
+        )
+        var reply = sign(token)
+        if (reply.status == 401) {
+            val fresh = accounts.reauthorize(token)
+                ?: return StoreResult.Failed("Sign in first", 401)
+            reply = sign(fresh)
+        }
+        reply.error?.let { return StoreResult.Unavailable(it) }
+        if (reply.status !in 200..299) {
+            return StoreResult.Failed(
+                errorMessage(reply.body) ?: "Could not sign that file (HTTP ${reply.status})",
+                reply.status,
+            )
+        }
+        val signed = JsonReader.str(JsonReader.parseOrNull(reply.body), "signedURL")
+            ?: return StoreResult.Failed("The server did not return a signed URL")
+        return StoreResult.Ok(
+            if (signed.startsWith("http")) signed else "$base/storage/v1$signed",
+        )
+    }
+
+    override fun downloadDiscussionAttachment(storagePath: String): StoreResult<ByteArray> {
+        if (!configured) return StoreResult.Unavailable("No store endpoint configured")
+        val token = accounts.bearer() ?: return StoreResult.Failed("Sign in first")
+        val url = "$base/storage/v1/object/$ATTACHMENTS_BUCKET/$storagePath"
+        val temp = StoreFs.tempPath("team-attachment", ".bin")
+        try {
+            var reply = http.download(
+                url, storageHeaders(token), temp, limitBytes = MAX_ATTACHMENT_BYTES.toLong(),
+            )
+            if (reply.status == 401) {
+                val fresh = accounts.reauthorize(token)
+                    ?: return StoreResult.Failed("Sign in first", 401)
+                reply = http.download(
+                    url, storageHeaders(fresh), temp,
+                    limitBytes = MAX_ATTACHMENT_BYTES.toLong(),
+                )
+            }
+            reply.error?.let { return StoreResult.Unavailable(it) }
+            if (reply.tooLarge) return StoreResult.Failed("That attachment is too large")
+            if (reply.status !in 200..299) {
+                return StoreResult.Failed(
+                    "Could not read that file (HTTP ${reply.status})", reply.status,
+                )
+            }
+            val bytes = StoreFs.readBytes(temp)
+                ?: return StoreResult.Unavailable("Could not read the downloaded file")
+            return StoreResult.Ok(bytes)
+        } finally {
+            StoreFs.delete(temp)
+        }
+    }
+
+    override fun discussionReadReceipts(teamId: String): StoreResult<List<TeamReadReceipt>> =
+        map(rpc("team_discussion_read_receipts", mapOf("p_team" to teamId))) { j ->
+            JsonReader.arr(j).map { e ->
+                TeamReadReceipt(
+                    userId = JsonReader.str(e, "userId") ?: "",
+                    handle = JsonReader.str(e, "handle"),
+                    displayName = JsonReader.str(e, "displayName"),
+                    avatarUrl = JsonReader.str(e, "avatarUrl"),
+                    role = TeamRole.fromWire(JsonReader.str(e, "role")),
+                    label = JsonReader.str(e, "label"),
+                    verified = JsonReader.bool(e, "verified"),
+                    lastReadAt = JsonReader.str(e, "lastReadAt"),
+                    mine = JsonReader.bool(e, "mine"),
+                )
+            }
+        }
+
+    override fun discussionEditHistory(messageId: String): StoreResult<List<TeamMessageEdit>> =
+        map(rpc("team_discussion_edit_history", mapOf("p_message" to messageId))) { j ->
+            JsonReader.arr(j).map { e ->
+                TeamMessageEdit(
+                    id = JsonReader.long(e, "id"),
+                    messageId = JsonReader.str(e, "messageId") ?: messageId,
+                    editor = JsonReader.str(e, "editor") ?: "",
+                    previousBody = JsonReader.str(e, "previousBody") ?: "",
+                    editedAt = JsonReader.str(e, "editedAt"),
+                )
+            }
+        }
+
+    override fun searchDiscussion(
+        teamId: String, query: String?, authorId: String?,
+        pinnedOnly: Boolean, hasCode: Boolean, projectId: String?, limit: Int,
+    ): StoreResult<List<TeamDiscussionMessage>> = map(
+        rpc("team_discussion_search", mapOf(
+            "p_team" to teamId, "p_query" to query, "p_author" to authorId,
+            "p_pinned_only" to pinnedOnly, "p_has_code" to hasCode,
+            "p_project" to projectId, "p_limit" to limit,
+        )),
+    ) { j -> JsonReader.arr(j).mapNotNull(::parseDiscussionMessage) }
+
+    private fun storageHeaders(token: String): Map<String, String> = mapOf(
+        "apikey" to apiKey,
+        "Authorization" to "Bearer $token",
+    )
+
+    private fun deleteObject(storagePath: String): StoreResult<Unit> {
+        val token = accounts.bearer() ?: return StoreResult.Failed("Sign in first")
+        fun delete(bearer: String) = http.request(
+            "DELETE", "$base/storage/v1/object/$ATTACHMENTS_BUCKET/$storagePath",
+            storageHeaders(bearer),
+        )
+        var reply = delete(token)
+        if (reply.status == 401) {
+            val fresh = accounts.reauthorize(token)
+                ?: return StoreResult.Failed("Sign in first", 401)
+            reply = delete(fresh)
+        }
+        reply.error?.let { return StoreResult.Unavailable(it) }
+        return if (reply.status in 200..299) StoreResult.Ok(Unit)
+        else StoreResult.Failed(
+            errorMessage(reply.body) ?: "Could not delete that file (HTTP ${reply.status})",
+            reply.status,
+        )
+    }
+
+    private fun parseAttachment(j: Any?): TeamAttachment? {
+        val id = JsonReader.str(j, "id") ?: return null
+        return TeamAttachment(
+            id = id,
+            messageId = JsonReader.str(j, "messageId") ?: "",
+            teamId = JsonReader.str(j, "teamId") ?: "",
+            uploader = JsonReader.str(j, "uploader") ?: "",
+            storagePath = JsonReader.str(j, "storagePath") ?: "",
+            fileName = JsonReader.str(j, "fileName") ?: "",
+            contentType = JsonReader.str(j, "contentType")
+                ?: "application/octet-stream",
+            sizeBytes = JsonReader.long(j, "sizeBytes"),
+            createdAt = JsonReader.str(j, "createdAt"),
+        )
+    }
+
+    /** One safe path segment: no slashes, no leading dots, bounded length. */
+    private fun sanitizeFileName(fileName: String): String {
+        val cleaned = fileName.substringAfterLast('/').substringAfterLast('\\')
+            .map { c ->
+                if (c.isLetterOrDigit() || c == '.' || c == '-' || c == '_') c else '_'
+            }
+            .joinToString("")
+            .trim('.')
+            .take(120)
+        return cleaned.ifBlank { "file" }
+    }
+
     private fun parseDiscussionMessage(j: Any?): TeamDiscussionMessage? {
         val id = JsonReader.str(j, "id") ?: return null
         return TeamDiscussionMessage(
@@ -640,4 +890,12 @@ class SupabaseTeamService(
                 is TeamOpComponent.Insert -> mapOf("i" to c.text)
             }
         }
+
+    private companion object {
+        /** Private bucket from 029_team_chat_advanced.sql. */
+        const val ATTACHMENTS_BUCKET = "team-chat-attachments"
+
+        /** 25 MiB, matching the bucket limit and the register RPC. */
+        const val MAX_ATTACHMENT_BYTES = 26_214_400
+    }
 }
