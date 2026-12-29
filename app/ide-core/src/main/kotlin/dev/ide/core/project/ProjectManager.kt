@@ -107,7 +107,25 @@ data class ProjectSummary(
     /** True when the project was adopted from a folder no build system recognized, so the picker can say so
      *  rather than presenting it as a CodeFlash project it is not. */
     val unrecognized: Boolean = false,
+    /** True when this folder is the local copy of a shared team project; see [isTeamWorkCopy]. */
+    val teamWork: Boolean = false,
 )
+
+private val TEAM_COPY_DIR = Regex("team-[0-9a-fA-F]{8}")
+
+/**
+ * Whether [dir] is the local copy of a shared team project rather than the user's own project.
+ *
+ * Opening a shared project materializes it under the projects root (TeamBackend.openProject), so without
+ * this the copy sits in Home indistinguishable from — and, being most recently opened, above — the
+ * original of the same name. The marker file is the durable record for copies made from now on; the
+ * `team-<8 hex>` folder name is the convention those copies have always used, and recognising it is what
+ * fixes copies already on a device, which have no marker and would otherwise stay unlabelled until the
+ * project is re-opened from its team.
+ */
+internal fun isTeamWorkCopy(dir: Path): Boolean =
+    Files.isRegularFile(dir.resolve(".codeflash/team-project.json")) ||
+        dir.fileName?.toString()?.matches(TEAM_COPY_DIR) == true
 
 /** What [ProjectManager.inspectFolder] found in a folder offered for import. */
 enum class ImportableKind {
@@ -400,6 +418,7 @@ class ProjectManager private constructor(
                     lastOpened = prefs.getProperty(openedKey(dir))?.toLongOrNull() ?: 0L,
                     // Same two conditions as IdeServices.isUnrecognizedProject, read without opening the engine.
                     unrecognized = proj?.modules.isNullOrEmpty() && UnrecognizedProjectMarker.exists(dir),
+                    teamWork = isTeamWorkCopy(dir),
                 )
             }
             .sortedWith(compareByDescending<ProjectSummary> { it.lastOpened }.thenBy { it.name.lowercase() })
