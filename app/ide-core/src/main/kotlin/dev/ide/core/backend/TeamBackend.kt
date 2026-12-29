@@ -204,20 +204,55 @@ internal class TeamBackend(
     override suspend fun shareCurrentProject(teamId: String): String? {
         val project = currentProject() ?: return "Open a project first"
         val root = Path.of(project.rootPath)
-        val files = withContext(io) { collectProjectFiles(root) }
-        val result = withContext(io) {
-            service.shareProject(teamId, project.name, root.name, files)
-        }
-        val summary = (result as? StoreResult.Ok)?.value ?: return result.errorOrNull()
+        val name = project.name.ifBlank { root.name ?: "Project" }
+        val summary = shareChunked(teamId, name, root)
+            ?: return shareError ?: "Could not share the project"
         startSessionInternal(summary.projectId, summary.teamId, summary.name, root)
         return null
     }
 
+    private var shareError: String? = null
+
+    /**
+     * Create the team project empty, then upload its files in small batches.
+     * One giant RPC payload for a whole project timed out / was rejected, so
+     * nothing ever reached the team; batches of ~24 files / ~192 KB keep
+     * every request small and a failed batch is reported, never silent.
+     */
+    private suspend fun shareChunked(
+        teamId: String, name: String, root: Path,
+    ): dev.ide.store.TeamProjectSummary? {
+        shareError = null
+        if (!root.isDirectory()) { shareError = "Open a project first"; return null }
+        val files = withContext(io) { collectProjectFiles(root) }
+        if (files.isEmpty()) { shareError = "No shareable files in this project"; return null }
+        val created = withContext(io) { service.shareProject(teamId, name, root.name, emptyList()) }
+        val summary = (created as? StoreResult.Ok)?.value
+            ?: run { shareError = created.errorOrNull(); return null }
+        var batch = mutableListOf<dev.ide.store.TeamFileSnapshot>()
+        var batchChars = 0
+        suspend fun flush(): Boolean {
+            if (batch.isEmpty()) return true
+            val result = withContext(io) { service.uploadFiles(summary.projectId, batch) }
+            batch = mutableListOf(); batchChars = 0
+            if (result is StoreResult.Ok) return true
+            shareError = result.errorOrNull() ?: "Upload failed"
+            return false
+        }
+        for (file in files) {
+            batch += file; batchChars += file.content.length
+            if (batch.size >= 24 || batchChars >= 192_000) {
+                if (!flush()) return null
+            }
+        }
+        if (!flush()) return null
+        return summary.copy(fileCount = files.size)
+    }
+
     override suspend fun shareProjectAt(rootPath: String, name: String, teamId: String): String? {
         val root = Path.of(rootPath)
-        val files = withContext(io) { collectProjectFiles(root) }
-        val result = withContext(io) { service.shareProject(teamId, name, root.name, files) }
-        val summary = (result as? StoreResult.Ok)?.value ?: return result.errorOrNull()
+        val summary = shareChunked(teamId, name.ifBlank { root.name ?: "Project" }, root)
+            ?: return shareError ?: "Could not share the project"
         // If this is the open project, the co-editing session starts now.
         if (currentProject()?.rootPath == rootPath) {
             startSessionInternal(summary.projectId, summary.teamId, summary.name, root)
@@ -237,7 +272,7 @@ internal class TeamBackend(
                     val target = root.resolve(file.path).normalize()
                     if (!target.startsWith(root)) continue
                     Files.createDirectories(target.parent)
-                    if (!target.exists()) target.writeText(file.content)
+                    target.writeText(file.content)
                 }
             }.exceptionOrNull()?.message
         }
@@ -257,20 +292,28 @@ internal class TeamBackend(
         val skipDirs = setOf("build", ".git", ".gradle", ".idea", ".codeflash", "node_modules")
         val textExt = setOf(
             "kt", "kts", "java", "xml", "json", "md", "txt", "properties", "toml",
-            "gradle", "html", "css", "js", "ts", "py", "c", "h", "cpp", "pro", "yml", "yaml",
+            "gradle", "html", "css", "js", "ts", "py", "c", "h", "cpp", "hpp", "pro",
+            "yml", "yaml", "sh", "bat", "gitignore", "gitattributes", "editorconfig",
+            "cfg", "ini", "conf", "sql", "graphql", "proto", "rs", "go", "swift",
+            "dart", "php", "rb", "lua", "svg", "csv", "lock", "mf", "aidl", "rs",
         )
         val out = mutableListOf<dev.ide.store.TeamFileSnapshot>()
         if (!root.isDirectory()) return out
         Files.walk(root).use { stream ->
             stream.filter { Files.isRegularFile(it) }.forEach { file ->
-                if (out.size >= 500) return@forEach
+                if (out.size >= 2000) return@forEach
                 val rel = root.relativize(file)
                 if (rel.any { it.name in skipDirs }) return@forEach
-                if (file.name.substringAfterLast('.', "").lowercase() !in textExt) return@forEach
+                val ext = file.name.substringAfterLast('.', "").lowercase()
+                if (ext.isNotEmpty() && ext !in textExt && file.name.lowercase() !in textExt) {
+                    return@forEach
+                }
                 if (Files.size(file) > 512_000) return@forEach
                 runCatching {
+                    val text = file.readText()
+                    if (text.contains('\u0000')) return@runCatching // binary, not source
                     out += dev.ide.store.TeamFileSnapshot(
-                        rel.toString().replace('\\', '/'), file.readText(), 0,
+                        rel.toString().replace('\\', '/'), text, 0,
                     )
                 }
             }
@@ -365,6 +408,7 @@ internal class TeamBackend(
                 }
                 else -> _session.update { it.copy(connected = false) }
             }
+            if (beat % 4 == 3) reconcileFilesystem(projectId)
             if (++beat % 2 == 0) {
                 val presence = withContext(io) {
                     service.presenceBeat(
@@ -412,12 +456,15 @@ internal class TeamBackend(
                     }
                 }
                 "create" -> {
+                    val content = op.restoreContent ?: ""
                     val target = root.resolve(op.path).normalize()
-                    if (target.startsWith(root) && !target.exists()) {
+                    if (target.startsWith(root)) {
                         Files.createDirectories(target.parent)
-                        target.writeText("")
+                        target.writeText(content)
                     }
-                    fileStates.putIfAbsent(op.path, FileState(TeamOfflineQueue(0, ""), ""))
+                    fileStates[op.path] = FileState(
+                        TeamOfflineQueue(op.fileVersion ?: 0, content), content,
+                    )
                     _session.update { it.copy(remoteEpoch = it.remoteEpoch + 1, lastRemotePath = op.path) }
                 }
                 "delete" -> {
@@ -441,6 +488,39 @@ internal class TeamBackend(
         }
     }
 
+    /**
+     * Filesystem reconciliation: whatever the file tree did locally —
+     * create, delete, rename, move, paste, external edit — reaches the team
+     * even when it never passed through the editor buffer. New files upload
+     * with content, vanished files delete server-side (a rename is a delete
+     * plus a create with the same text), and on-disk edits submit as ops.
+     */
+    private suspend fun reconcileFilesystem(projectId: String) {
+        val root = sessionRoot ?: return
+        if (_session.value.myRole == "viewer") return
+        val onDisk = withContext(io) { collectProjectFiles(root) }
+            .associateBy { it.path }
+        mutex.withLock {
+            val known = fileStates.keys.toSet()
+            for ((path, snap) in onDisk) {
+                val state = fileStates[path]
+                if (state == null) {
+                    fileStates[path] = FileState(TeamOfflineQueue(0, snap.content), snap.content)
+                    scope.launch(io) { service.fileOp(projectId, "create", path, null, snap.content) }
+                } else if (snap.content != state.currentText &&
+                    state.currentText == state.queue.baseText
+                ) {
+                    state.currentText = snap.content
+                    scheduleSubmit(path)
+                }
+            }
+            for (path in known - onDisk.keys) {
+                fileStates.remove(path)
+                scope.launch(io) { service.fileOp(projectId, "delete", path, null, "") }
+            }
+        }
+    }
+
     private fun writeLocal(root: Path, relPath: String, text: String) {
         val target = root.resolve(relPath).normalize()
         if (!target.startsWith(root)) return
@@ -454,7 +534,16 @@ internal class TeamBackend(
         val root = sessionRoot ?: return
         val rel = relativize(root, path) ?: return
         if (_session.value.myRole == "viewer") return // server rejects too; don't queue noise
-        val state = fileStates[rel] ?: return
+        val state = fileStates[rel] ?: run {
+            // A file created locally after the session started: register it
+            // with the team, then track it like any shared file.
+            fileStates[rel] = FileState(TeamOfflineQueue(0, ""), text)
+            val projectId = sessionProjectId ?: return
+            scope.launch(io) {
+                service.fileOp(projectId, "create", rel, null, text)
+            }
+            return
+        }
         state.currentText = text
         _session.update { it.copy(pendingOffline = true) }
         scope.launch { mutex.withLock { persistQueue(root) } }
