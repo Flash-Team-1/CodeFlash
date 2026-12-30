@@ -3,7 +3,6 @@ package dev.ide.ui.editor
 import dev.ide.ui.editor.core.MergeConflict
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -118,6 +117,20 @@ internal interface VLayout {
     fun correctRange(first: Int, last: Int)
 }
 
+/**
+ * The horizontal span between two measured x positions, as `(left, width)`, or null when there is
+ * nothing to draw. Mixed-direction text is the reason this exists: in a right-to-left segment the
+ * logical end sits LEFT of the logical start, so `x1 - x0` is negative — a negative [Size] handed
+ * to `drawRect` is a crash on some canvases, and an `x1 > x0` guard silently drops the selection,
+ * underline or box instead. Non-finite positions (a layout mid-rebuild) draw nothing.
+ */
+internal fun horizontalSpan(x0: Float, x1: Float): Pair<Float, Float>? {
+    if (!x0.isFinite() || !x1.isFinite()) return null
+    val left = minOf(x0, x1)
+    val width = maxOf(x0, x1) - left
+    return if (width > 0f) left to width else null
+}
+
 /** The per-frame geometry the layers of [drawEditor] share: which lines are on screen, where a line or an offset sits, and the range fill. */
 private class FrameGeo(
     val session: EditorSession,
@@ -139,10 +152,15 @@ private class FrameGeo(
 ) {
     val doc = session.doc
     val lineH = metrics.lineHeight
-    val caretLine = doc.lineForOffset(sel.end)
+    val caretLine = doc.lineForOffset(sel.end.coerceIn(0, doc.length))
     val caretSubRow = if (wrap) {
-        val l = layoutFor(caretLine)
-        l.getLineForOffset(l.clampColumn(rawToVisual(caretLine, sel.end - doc.lineStart(caretLine))))
+        // Guarded like fillRange below: a one-frame layout/offset mismatch (mixed-direction text
+        // re-shapes under the caret while a selection drag is in flight) must degrade to the
+        // first sub-row for a frame, never crash the editor mid-selection.
+        runCatching {
+            val l = layoutFor(caretLine)
+            l.getLineForOffset(l.clampColumn(rawToVisual(caretLine, sel.end - doc.lineStart(caretLine))))
+        }.getOrDefault(0)
     } else 0
 
     fun lineTop(line: Int) = metrics.padTop + vlayout.topRow(line) * lineH - vOff
@@ -151,14 +169,19 @@ private class FrameGeo(
         // Clamp into the laid-out text. Callers (the bracket-pair box, touch handles) pass offsets remembered
         // against the document, which can momentarily lag a fresh edit and land a column past the line's end;
         // getHorizontalPosition throws on an out-of-range offset, so a one-frame-stale highlight must not crash.
+        // The clamp is not the whole story on mixed-direction layouts, where the measurement itself can
+        // throw internally; fall back to the line's left edge for that frame.
         val col = rawToVisual(line, offset - doc.lineStart(line)).coerceIn(0, l.layoutInput.text.length)
-        return textLeft + l.getHorizontalPosition(col, usePrimaryDirection = true)
+        return runCatching { textLeft + l.getHorizontalPosition(col, usePrimaryDirection = true) }
+            .getOrDefault(textLeft)
     }
     // Viewport-Y of the TOP of the wrapped sub-row holding [offset] on [line] (== lineTop when not wrapping).
     fun yTopOf(line: Int, offset: Int): Float {
         if (!wrap) return lineTop(line)
-        val l = layoutFor(line)
-        return lineTop(line) + l.getLineTop(l.getLineForOffset(l.clampColumn(rawToVisual(line, offset - doc.lineStart(line)))))
+        return runCatching {
+            val l = layoutFor(line)
+            lineTop(line) + l.getLineTop(l.getLineForOffset(l.clampColumn(rawToVisual(line, offset - doc.lineStart(line)))))
+        }.getOrDefault(lineTop(line))
     }
     // Fill the visual columns [vStart, vEnd] on [line] with [color], one rect per wrapped sub-row. vEnd == -1
     // means "to the end of the line" (interior lines of a multi-line selection/match); [trailingMarker] adds a
@@ -197,8 +220,9 @@ private class FrameGeo(
                 else textLeft + l.size.width + marker
                 // Mixed-direction text: a right-to-left segment's end sits LEFT of its start. Draw the
                 // span between them either way; assuming x1 > x0 dropped (or inverted) that selection.
-                val left = minOf(x0, x1); val right = maxOf(x0, x1)
-                if (right > left) drawRect(color, Offset(left, top), Size(right - left, lineH))
+                horizontalSpan(x0, x1)?.let { (left, width) ->
+                    drawRect(color, Offset(left, top), Size(width, lineH))
+                }
             } else {
                 val firstSub = l.getLineForOffset(startCol)
                 val lastSub = if (endCol >= 0) l.getLineForOffset(endCol) else (l.lineCount - 1).coerceAtLeast(0)
@@ -208,8 +232,10 @@ private class FrameGeo(
                         s == lastSub && endCol >= 0 -> l.getHorizontalPosition(endCol, usePrimaryDirection = true)
                         else -> l.getLineRight(s) + if (s == lastSub) marker else 0f
                     }
-                    val left = minOf(x0, x1); val right = maxOf(x0, x1) // RTL segment: end left of start
-                    if (right > left) drawRect(color, Offset(left, top + s * lineH), Size(right - left, lineH))
+                    // RTL segment: end left of start (see horizontalSpan).
+                    horizontalSpan(x0, x1)?.let { (left, width) ->
+                        drawRect(color, Offset(left, top + s * lineH), Size(width, lineH))
+                    }
                 }
             }
         }
@@ -537,27 +563,32 @@ private fun DrawScope.drawTextLines(f: FrameGeo, compositeLayoutFor: (Int) -> Te
             }
         }
 
-        // IME composing underline
+        // IME composing underline. Clamped into the layout and guarded like fillRange: the composing
+        // range is remembered against the document and can lag a fresh edit (or a mixed-direction
+        // re-shape) by a frame, and getLineForOffset/getHorizontalPosition throw on that. The span
+        // goes through horizontalSpan so a right-to-left composing segment still underlines.
         session.composing?.let { comp ->
-            val cs = doc.lineForOffset(comp.min)
-            val ce = doc.lineForOffset(comp.max)
+            val cs = doc.lineForOffset(comp.min.coerceIn(0, doc.length))
+            val ce = doc.lineForOffset(comp.max.coerceIn(0, doc.length))
             for (line in max(cs, firstVisible)..min(ce, lastVisible)) {
                 if (foldModel.isHidden(line)) continue
-                val l = layoutFor(line)
-                val vStart = if (line == cs) rawToVisual(line, comp.min - doc.lineStart(line)) else 0
-                val vEnd = if (line == ce) rawToVisual(line, comp.max - doc.lineStart(line)) else -1
-                val firstSub = if (wrap) l.getLineForOffset(vStart) else 0
-                val lastSub = if (wrap) (if (vEnd >= 0) l.getLineForOffset(vEnd) else (l.lineCount - 1).coerceAtLeast(0)) else 0
-                for (s in firstSub..lastSub) {
-                    val x0 = textLeft + (if (s == firstSub) l.getHorizontalPosition(vStart, usePrimaryDirection = true) else l.getLineLeft(s))
-                    val x1 = textLeft + when {
-                        s == lastSub && vEnd >= 0 -> l.getHorizontalPosition(vEnd, usePrimaryDirection = true)
-                        wrap -> l.getLineRight(s)
-                        else -> l.size.width.toFloat()
-                    }
-                    if (x1 > x0) {
-                        val y = lineTop(line) + s * lineH + lineH - 2f
-                        drawLine(colors.composing, Offset(x0, y), Offset(x1, y), strokeWidth = 1.5f)
+                runCatching {
+                    val l = layoutFor(line)
+                    val vStart = if (line == cs) l.clampColumn(rawToVisual(line, comp.min - doc.lineStart(line))) else 0
+                    val vEnd = if (line == ce) l.clampColumn(rawToVisual(line, comp.max - doc.lineStart(line))) else -1
+                    val firstSub = if (wrap) l.getLineForOffset(vStart) else 0
+                    val lastSub = if (wrap) (if (vEnd >= 0) l.getLineForOffset(vEnd) else (l.lineCount - 1).coerceAtLeast(0)) else 0
+                    for (s in firstSub..lastSub) {
+                        val x0 = textLeft + (if (s == firstSub) l.getHorizontalPosition(vStart, usePrimaryDirection = true) else l.getLineLeft(s))
+                        val x1 = textLeft + when {
+                            s == lastSub && vEnd >= 0 -> l.getHorizontalPosition(vEnd, usePrimaryDirection = true)
+                            wrap -> l.getLineRight(s)
+                            else -> l.size.width.toFloat()
+                        }
+                        horizontalSpan(x0, x1)?.let { (left, width) ->
+                            val y = lineTop(line) + s * lineH + lineH - 2f
+                            drawLine(colors.composing, Offset(left, y), Offset(left + width, y), strokeWidth = 1.5f)
+                        }
                     }
                 }
             }
@@ -591,35 +622,48 @@ private fun DrawScope.drawSquiggles(f: FrameGeo, diagByLine: Map<Int, List<DiagS
                 if (c1 <= c0) continue
                 val drips = season == Season.Halloween && seg.severity == UiSeverity.Error
                 val ice = season == Season.Winter && seg.severity == UiSeverity.Error
-                if (!wrap) {
-                    if (seg.startLayout !== layout) {
-                        seg.startX = layout.getHorizontalPosition(rawToVisual(line, c0), usePrimaryDirection = true)
-                        seg.startLayout = layout
-                    }
-                    val x0 = textLeft + seg.startX
-                    if (longLine && x0 > clipRight) break
-                    if (seg.endLayout !== layout) {
-                        seg.endX = layout.getHorizontalPosition(rawToVisual(line, c1), usePrimaryDirection = true)
-                        seg.endLayout = layout
-                    }
-                    val x1 = textLeft + seg.endX
-                    if (x1 < clipLeft || x0 > clipRight) continue
-                    wavyUnderline(color, x0, x1, lineTop(line) + lineH - 2f, clipLeft, clipRight)
-                    if (drips) slimeDrips(slimeColor(color), max(x0, clipLeft), min(x1, clipRight), lineTop(line) + lineH - 1f, lineH, line * 31 + c0)
-                    if (ice) icicles(iceColor(color), max(x0, clipLeft), min(x1, clipRight), lineTop(line) + lineH - 1f, lineH, line * 31 + c0)
-                } else {
-                    val v0 = rawToVisual(line, c0)
-                    val v1 = rawToVisual(line, c1)
-                    val firstSub = layout.getLineForOffset(v0)
-                    val lastSub = layout.getLineForOffset(v1)
-                    for (s in firstSub..lastSub) {
-                        val x0 = textLeft + (if (s == firstSub) layout.getHorizontalPosition(v0, usePrimaryDirection = true) else layout.getLineLeft(s))
-                        val x1 = textLeft + (if (s == lastSub) layout.getHorizontalPosition(v1, usePrimaryDirection = true) else layout.getLineRight(s))
-                        wavyUnderline(color, x0, x1, lineTop(line) + s * lineH + lineH - 2f)
-                        if (drips) slimeDrips(slimeColor(color), x0, x1, lineTop(line) + s * lineH + lineH - 1f, lineH, line * 31 + c0 + s)
-                        if (ice) icicles(iceColor(color), x0, x1, lineTop(line) + s * lineH + lineH - 1f, lineH, line * 31 + c0 + s)
+                // Guarded + clamped like fillRange: a diagnostic remembered against the document can
+                // land past a freshly re-shaped (mixed-direction) layout, and measuring it throws.
+                // Skipping one squiggle for a frame beats crashing the editor. Spans go through
+                // horizontalSpan so a right-to-left segment underlines between its two edges.
+                var pastRight = false
+                runCatching {
+                    if (!wrap) {
+                        if (seg.startLayout !== layout) {
+                            seg.startX = layout.getHorizontalPosition(layout.clampColumn(rawToVisual(line, c0)), usePrimaryDirection = true)
+                            seg.startLayout = layout
+                        }
+                        val x0 = textLeft + seg.startX
+                        if (longLine && x0 > clipRight) {
+                            pastRight = true
+                            return@runCatching
+                        }
+                        if (seg.endLayout !== layout) {
+                            seg.endX = layout.getHorizontalPosition(layout.clampColumn(rawToVisual(line, c1)), usePrimaryDirection = true)
+                            seg.endLayout = layout
+                        }
+                        val x1 = textLeft + seg.endX
+                        val (left, width) = horizontalSpan(x0, x1) ?: return@runCatching
+                        if (left + width < clipLeft || left > clipRight) return@runCatching
+                        wavyUnderline(color, left, left + width, lineTop(line) + lineH - 2f, clipLeft, clipRight)
+                        if (drips) slimeDrips(slimeColor(color), max(left, clipLeft), min(left + width, clipRight), lineTop(line) + lineH - 1f, lineH, line * 31 + c0)
+                        if (ice) icicles(iceColor(color), max(left, clipLeft), min(left + width, clipRight), lineTop(line) + lineH - 1f, lineH, line * 31 + c0)
+                    } else {
+                        val v0 = layout.clampColumn(rawToVisual(line, c0))
+                        val v1 = layout.clampColumn(rawToVisual(line, c1))
+                        val firstSub = layout.getLineForOffset(v0)
+                        val lastSub = layout.getLineForOffset(v1)
+                        for (s in firstSub..lastSub) {
+                            val x0 = textLeft + (if (s == firstSub) layout.getHorizontalPosition(v0, usePrimaryDirection = true) else layout.getLineLeft(s))
+                            val x1 = textLeft + (if (s == lastSub) layout.getHorizontalPosition(v1, usePrimaryDirection = true) else layout.getLineRight(s))
+                            val (left, width) = horizontalSpan(x0, x1) ?: continue
+                            wavyUnderline(color, left, left + width, lineTop(line) + s * lineH + lineH - 2f)
+                            if (drips) slimeDrips(slimeColor(color), left, left + width, lineTop(line) + s * lineH + lineH - 1f, lineH, line * 31 + c0 + s)
+                            if (ice) icicles(iceColor(color), left, left + width, lineTop(line) + s * lineH + lineH - 1f, lineH, line * 31 + c0 + s)
+                        }
                     }
                 }
+                if (pastRight) break
             }
         }
     }
@@ -639,8 +683,8 @@ private fun DrawScope.drawMarkDecorations(f: FrameGeo, decoByLine: Map<Int, List
                     val c0 = seg.startCol.coerceIn(0, maxCol)
                     val c1 = seg.endCol.coerceIn(c0, maxCol)
                     if (c1 <= c0) continue // nothing to underline on a line the range only crosses
-                    val v0 = rawToVisual(line, c0)
-                    val v1 = rawToVisual(line, c1)
+                    val v0 = layout.clampColumn(rawToVisual(line, c0))
+                    val v1 = layout.clampColumn(rawToVisual(line, c1))
                     // Same one-frame-stale-offset hazard as fillRange: this is decoration that re-renders next
                     // frame, so a layout mismatch skips the mark rather than taking the editor down.
                     runCatching {
@@ -655,17 +699,20 @@ private fun DrawScope.drawMarkDecorations(f: FrameGeo, decoByLine: Map<Int, List
                                 sub == lastSub -> layout.getHorizontalPosition(v1, usePrimaryDirection = true)
                                 else -> layout.getLineRight(sub)
                             }
-                            if (x1 <= x0) continue
+                            // Right-to-left segment: end left of start — draw between the edges
+                            // (a negative Size here was the crash; skipping was the invisible mark).
+                            val (left, width) = horizontalSpan(x0, x1) ?: continue
+                            val right = left + width
                             val top = lineTop(line) + sub * lineH
                             when (seg.style) {
                                 UiDecorationStyle.Underline ->
-                                    drawLine(seg.color, Offset(x0, top + lineH - 2f), Offset(x1, top + lineH - 2f), strokeWidth = 1f)
+                                    drawLine(seg.color, Offset(left, top + lineH - 2f), Offset(right, top + lineH - 2f), strokeWidth = 1f)
                                 UiDecorationStyle.WavyUnderline ->
-                                    wavyUnderline(seg.color, x0, x1, top + lineH - 2f)
+                                    wavyUnderline(seg.color, left, right, top + lineH - 2f)
                                 UiDecorationStyle.DottedUnderline ->
-                                    dottedUnderline(seg.color, x0, x1, top + lineH - 2f, metrics.charWidth)
+                                    dottedUnderline(seg.color, left, right, top + lineH - 2f, metrics.charWidth)
                                 UiDecorationStyle.Box ->
-                                    drawRect(seg.color, Offset(x0, top + 1f), Size(x1 - x0, lineH - 2f), style = Stroke(1f))
+                                    drawRect(seg.color, Offset(left, top + 1f), Size(width, lineH - 2f), style = Stroke(1f))
                                 // Background is filled in the layer above; Foreground/Strikethrough travel as
                                 // span styles and never reach a DecoSeg.
                                 else -> Unit
@@ -688,12 +735,16 @@ private fun DrawScope.drawBracketBoxes(f: FrameGeo, bracketPair: Pair<Int, Int>?
                 if (line !in firstVisible..lastVisible) continue
                 val x0 = xOf(line, off)
                 val x1 = xOf(line, off + 1)
-                drawRect(
-                    color = colors.caret.copy(alpha = 0.45f),
-                    topLeft = Offset(x0, yTopOf(line, off)),
-                    size = Size(x1 - x0, lineH),
-                    style = Stroke(width = 1f),
-                )
+                // A bracket inside a right-to-left segment measures end-left-of-start; the box
+                // goes between the edges (negative Size was the crash on mixed-direction lines).
+                horizontalSpan(x0, x1)?.let { (left, width) ->
+                    drawRect(
+                        color = colors.caret.copy(alpha = 0.45f),
+                        topLeft = Offset(left, yTopOf(line, off)),
+                        size = Size(width, lineH),
+                        style = Stroke(width = 1f),
+                    )
+                }
             }
         }
     }
@@ -825,15 +876,10 @@ internal fun DrawScope.drawCaret(
     style: CaretStyle = CaretStyle.Line,
     /** One monospace cell, which [CaretStyle.Block] and [CaretStyle.Underline] cover. */
     charWidth: Float = 0f,
-    /** Seconds on a running clock, for [CaretStyle.Candle]'s flicker; ignored by the other styles. */
-    flameTime: Float = 0f,
 ) {
     val cx = caretContent.x - hOff
     val cy = caretContent.y - vOff
-    // The candle's flame rises above its own line, so its row can still show while the line itself is under
-    // the sticky headers' bottom edge; the clip below is what keeps it off the headers.
-    val rise = if (style == CaretStyle.Candle) lineHeight * 0.5f else 0f
-    if (cy + lineHeight <= codeTop - rise || cy >= size.height) return
+    if (cy + lineHeight <= codeTop || cy >= size.height) return
     clipRect(left = gutterWidth, top = codeTop, right = size.width, bottom = size.height) {
         val cell = if (charWidth > 0f) charWidth else lineHeight * 0.6f
         when (style) {
@@ -844,48 +890,8 @@ internal fun DrawScope.drawCaret(
                 val h = 2.dp.toPx()
                 drawRect(color, Offset(cx, cy + lineHeight - h), Size(cell, h))
             }
-            CaretStyle.Candle -> drawCandle(cx, cy, lineHeight, color, flameTime)
         }
     }
-}
-
-/**
- * A wax candle in the caret's place: the stick spans the lower part of the line, in the caret color so it
- * still follows the scheme, and a two-tone flame sits on the wick. The flame's height and lean are a sum of
- * unrelated sines, so the flicker never visibly repeats.
- */
-private fun DrawScope.drawCandle(cx: Float, cy: Float, lineHeight: Float, color: Color, t: Float) {
-    val stickW = 3.dp.toPx()
-    val stickTop = cy + lineHeight * 0.28f
-    drawRect(color, Offset(cx - stickW / 2f, stickTop), Size(stickW, cy + lineHeight - stickTop))
-    // A darker wick, so the flame reads as sitting on something rather than floating.
-    val wickH = 1.5.dp.toPx()
-    drawRect(Color(0xFF3A2A1E), Offset(cx - 0.5.dp.toPx(), stickTop - wickH), Size(1.dp.toPx(), wickH))
-
-    val flicker = 1f + 0.09f * kotlin.math.sin(t * 11f) + 0.05f * kotlin.math.sin(t * 17.3f + 1f)
-    val lean = 0.7.dp.toPx() * kotlin.math.sin(t * 7.1f)
-    val base = stickTop - wickH * 0.4f
-    val h = lineHeight * 0.48f * flicker
-    val w = 4.2.dp.toPx()
-
-    // A soft halo that fades to nothing, so it lights the text around the flame instead of sitting on it.
-    val glowCenter = Offset(cx + lean * 0.5f, base - h * 0.45f)
-    // Android's RadialGradient throws on a radius that is not positive (a zero line height gives exactly 0).
-    if (h * 0.95f > 0f) drawCircle(
-        Brush.radialGradient(listOf(Color(0xFFFF9A2E).copy(alpha = 0.28f), Color.Transparent), glowCenter, h * 0.95f),
-        radius = h * 0.95f,
-        center = glowCenter,
-    )
-    drawPath(flamePath(cx, base, w, h, lean), Color(0xFFFF8A1F))
-    drawPath(flamePath(cx, base, w * 0.5f, h * 0.6f, lean * 0.6f), Color(0xFFFFE27A))
-}
-
-/** A teardrop standing on ([cx], [base]): round at the bottom, its tip [h] above and [lean] to the side. */
-private fun flamePath(cx: Float, base: Float, w: Float, h: Float, lean: Float) = Path().apply {
-    moveTo(cx, base)
-    cubicTo(cx - w, base, cx - w * 0.7f, base - h * 0.55f, cx + lean, base - h)
-    cubicTo(cx + w * 0.7f, base - h * 0.55f, cx + w, base, cx, base)
-    close()
 }
 
 /** Cap on pinned sticky-header rows (deeper nesting drops the outermost), so they never eat the viewport. */
