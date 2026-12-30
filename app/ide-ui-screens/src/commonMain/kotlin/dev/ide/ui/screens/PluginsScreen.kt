@@ -1,6 +1,7 @@
 package dev.ide.ui.screens
 
 import dev.ide.ui.LocalBackendText
+import dev.ide.ui.PluginUpdateCheck
 import dev.ide.ui.generated.resources.cancel
 import dev.ide.ui.generated.resources.plugins_leftover_confirm_body
 import dev.ide.ui.generated.resources.plugins_leftovers_confirm_all_title
@@ -249,9 +250,22 @@ fun PluginsScreen(
     // only when some plugin here uses one this device does not have.
     var published by remember { mutableStateOf<List<UiPluginDownload>>(emptyList()) }
     // Fetched once when the screen opens: it names the plugins another one uses, and its update
-    // count badges the Get tab. The once-a-day check at app start keeps the cached catalog fresh.
+    // count badges the Get tab. When the once-a-day check is due, this fetch IS that check (the
+    // launch check may not have run, or may have failed): a fresh catalog stamps the day, so the
+    // next launch does not fetch it again. A cached/offline answer does not stamp — the check is
+    // still owed. The Get tab reuses this list instead of fetching the same catalog a second time.
     LaunchedEffect(Unit) {
-        published = runCatching { backend.settings.pluginDownloads().plugins }.getOrDefault(emptyList())
+        val due = PluginUpdateCheck.isDue(
+            backend.settings.preference(PluginUpdateCheck.PREF)?.toLongOrNull(),
+            nowMillis(),
+        )
+        val downloads = runCatching { backend.settings.pluginDownloads() }.getOrNull()
+        if (downloads != null) {
+            published = downloads.plugins
+            if (due && !downloads.cached && downloads.unavailable == null) {
+                backend.settings.setPreference(PluginUpdateCheck.PREF, nowMillis().toString())
+            }
+        }
     }
     val pluginUpdateCount = published.count { it.updateAvailable }
     val getPlugin: (String) -> Unit = { id -> getFocus = id; detailId = null; tab = PluginsTab.Get; query = "" }
@@ -338,7 +352,7 @@ fun PluginsScreen(
             // Keyed by tab: switching tabs composes the new tab's list afresh, so it staggers in again.
             key(tab) {
                 when (tab) {
-                    PluginsTab.Get -> GetPlugins(backend, onOpenUrl, getFocus)
+                    PluginsTab.Get -> GetPlugins(backend, onOpenUrl, getFocus, published)
                     else -> {
                         val all = if (tab == PluginsTab.BuiltIn) builtIn else installed
                         val shown = if (query.isBlank()) all else all.filter { it.matches(query) }
@@ -989,12 +1003,38 @@ private fun ActionButton(glyph: Char, label: String, onClick: () -> Unit, modifi
     }
 }
 
-/** The "Get plugins" tab: the published plugins, each against what this device has of it. */
+/**
+ * The "Get plugins" tab: the published plugins, each against what this device has of it.
+ * [initial] is the catalog the screen already fetched when it opened (for the tab badge and for
+ * naming missing plugins): when it has entries the tab shows them — updates first, each with what
+ * changed — instead of fetching the same catalog again. An empty [initial] (still loading, or the
+ * fetch failed) and every explicit Retry fetch afresh; a fresh fetch while the daily check is due
+ * stamps it, exactly as the screen-open fetch does.
+ */
 @Composable
-private fun GetPlugins(backend: IdeBackend, onOpenUrl: ((String) -> Unit)?, focus: String? = null) {
+private fun GetPlugins(
+    backend: IdeBackend,
+    onOpenUrl: ((String) -> Unit)?,
+    focus: String? = null,
+    initial: List<UiPluginDownload> = emptyList(),
+) {
     var result by remember { mutableStateOf<UiPluginDownloads?>(null) }
     var attempt by remember { mutableIntStateOf(0) }
-    LaunchedEffect(attempt) { result = backend.settings.pluginDownloads() }
+    LaunchedEffect(attempt) {
+        if (attempt == 0 && initial.isNotEmpty()) {
+            result = UiPluginDownloads(initial)
+            return@LaunchedEffect
+        }
+        val due = PluginUpdateCheck.isDue(
+            backend.settings.preference(PluginUpdateCheck.PREF)?.toLongOrNull(),
+            nowMillis(),
+        )
+        val downloads = backend.settings.pluginDownloads()
+        result = downloads
+        if (due && !downloads.cached && downloads.unavailable == null) {
+            backend.settings.setPreference(PluginUpdateCheck.PREF, nowMillis().toString())
+        }
+    }
     val scope = rememberCoroutineScope()
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 14.dp),
