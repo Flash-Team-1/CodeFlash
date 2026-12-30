@@ -27,17 +27,32 @@ internal class PreviewBackend(private val ctx: BackendContext) : PreviewService 
     override val previewProgress: StateFlow<PreviewProgress?>
         get() = ctx.servicesOrNull?.realViewProgress ?: IDLE_PROGRESS
 
-    override suspend fun composePreviews(path: String, text: String): List<UiComposePreview> =
-    // Purely syntactic (scans for @Preview @Composable) — the interpreter only runs on the Preview button,
+    /**
+     * The last detection per file. Two callers ask for the same buffer within moments of each
+     * other — the editor daemon (gutter markers) and the preview pane (variant list) — and each
+     * uncached ask re-parses the whole file on the background lane, competing with the preview
+     * lowering itself. Detection is purely syntactic over [text], so the same text has the same
+     * answer; the short TTL only bounds how long a module/classpath change can go unnoticed for
+     * an unchanged buffer. Cache hits log as `previews-cached` in the pass timings, so the
+     * saving is visible where the cost was.
+     */
+    private val detectionCache = ComposePreviewDetectionCache()
+
+    override suspend fun composePreviews(path: String, text: String): List<UiComposePreview> {
+        detectionCache.get(path, text, System.currentTimeMillis())?.let { cached ->
+            return timedPass("previews-cached", path, { it.size }) { cached }
+        }
+        // Purely syntactic (scans for @Preview @Composable) — the interpreter only runs on the Preview button,
         // never per keystroke. Preemptible so it can't block completion; re-runs on the next edit if skipped.
-        try {
+        return try {
             timedPass("previews", path, { it.size }) {
                 ctx.background { ctx.services.composePreviews(Paths.get(path), text) }
-            }.map(::toUiPreview)
+            }.map(::toUiPreview).also { detectionCache.put(path, text, it, System.currentTimeMillis()) }
         } catch (e: EngineCanceledException) {
             // Preempted, not empty: the host retries and keeps the markers it has meanwhile.
             throw dev.ide.ui.backend.AnalysisPreempted()
         }
+    }
 
     override suspend fun runComposePreview(
         path: String, text: String, functionName: String
@@ -94,4 +109,40 @@ internal class PreviewBackend(private val ctx: BackendContext) : PreviewService 
         )
     }
 
+}
+
+/**
+ * The last `@Preview` detection for each of a few files, keyed by path and validated by exact
+ * buffer text (see [PreviewBackend.composePreviews]). Bounded to [MAX_FILES] files so split
+ * panes and tab switches hit it without it growing with the project; entries older than
+ * [TTL_MS] miss, so an unchanged buffer is re-detected at most a minute after a module change.
+ * Thread-safe: the daemon and the pane ask from different lanes. The clock is a parameter so
+ * the policy is testable without waiting.
+ */
+internal class ComposePreviewDetectionCache {
+
+    private class Entry(val text: String, val previews: List<UiComposePreview>, val atMs: Long)
+
+    // Access-ordered, eldest evicted past the cap.
+    private val entries = object : LinkedHashMap<String, Entry>(MAX_FILES, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Entry>): Boolean =
+            size > MAX_FILES
+    }
+
+    @Synchronized
+    fun get(path: String, text: String, nowMs: Long): List<UiComposePreview>? {
+        val entry = entries[path] ?: return null
+        if (entry.text != text || nowMs - entry.atMs > TTL_MS || nowMs < entry.atMs) return null
+        return entry.previews
+    }
+
+    @Synchronized
+    fun put(path: String, text: String, previews: List<UiComposePreview>, nowMs: Long) {
+        entries[path] = Entry(text, previews, nowMs)
+    }
+
+    private companion object {
+        const val MAX_FILES = 4
+        const val TTL_MS = 60_000L
+    }
 }
