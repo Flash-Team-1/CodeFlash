@@ -202,14 +202,27 @@ class CodeAssistAppState(
      * catalog the Get tab reads offline. A failed check still stamps the day, so a device without a
      * connection does not retry on every launch; opening Get plugins always fetches afresh.
      */
+    /** A daily check already in flight, so a second trigger (launch + Plugins screen) cannot double-fetch. */
+    private var pluginUpdateCheckRunning = false
+
     fun checkPluginUpdatesDaily() {
-        val now = dev.ide.ui.platform.nowMillis()
-        val last = backend.settings.preference(PLUGIN_UPDATE_CHECK_PREF)?.toLongOrNull() ?: 0L
-        if (now - last < PLUGIN_UPDATE_CHECK_INTERVAL_MS) return
+        if (pluginUpdateCheckRunning) return
+        val last = backend.settings.preference(PluginUpdateCheck.PREF)?.toLongOrNull()
+        if (!PluginUpdateCheck.isDue(last, dev.ide.ui.platform.nowMillis())) return
+        pluginUpdateCheckRunning = true
         scope.launch {
-            val downloads = runCatching { backend.settings.pluginDownloads() }.getOrNull()
-            backend.settings.setPreference(PLUGIN_UPDATE_CHECK_PREF, now.toString())
-            if (downloads != null) pluginUpdates = downloads.plugins.filter { it.updateAvailable }
+            try {
+                val downloads = runCatching { backend.settings.pluginDownloads() }.getOrNull()
+                // Stamp when the check finished, not when it started, so the day runs from the
+                // catalog actually read. Opening the Plugins screen stamps the same preference.
+                backend.settings.setPreference(
+                    PluginUpdateCheck.PREF,
+                    dev.ide.ui.platform.nowMillis().toString(),
+                )
+                if (downloads != null) pluginUpdates = downloads.plugins.filter { it.updateAvailable }
+            } finally {
+                pluginUpdateCheckRunning = false
+            }
         }
     }
 
@@ -1800,9 +1813,3 @@ data class PluginGate(val rootPath: String, val check: dev.ide.ui.backend.UiProj
 
 /** Where a manual update check stands. */
 enum class UpdateCheckState { Idle, Checking, UpToDate }
-
-/** When the plugin catalog was last checked for updates (epoch millis), so it happens once a day. */
-private const val PLUGIN_UPDATE_CHECK_PREF = "plugins.updateCheck.lastAt"
-
-/** A day between plugin update checks. */
-private const val PLUGIN_UPDATE_CHECK_INTERVAL_MS = 24L * 60 * 60 * 1000
