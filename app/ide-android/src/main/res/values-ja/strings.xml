@@ -3,4 +3,7 @@
     <string name="app_name">CodeFlash</string>
     <string name="install_signing_mismatch">インストールが拒否されました: %1$s は既にインストールされていますが、このビルドとは異なるキーで署名されています。Android は別のキーで署名されたコピーの上にアプリを更新することはないため、このビルドをその上にインストールできません。</string>
     <string name="install_signing_mismatch_uninstall">まずインストール済みのコピーをアンインストールし（データも一緒に削除されます）、もう一度実行してこのビルドをインストールしてください。アンインストールの確認画面が開きます。キャンセルもできます。</string>
+    <string name="install_with_title">インストール方法を選択</string>
+    <string name="install_guidance_shizuku">Shizuku を検出しました。上からインストーラーを選択してください。CodeFlash にはまだコンパニオンアプリがないため、Android がインストールの確認を求める場合があります。</string>
+    <string name="install_guidance_wireless">ワイヤレスデバッグがオンです。上からインストーラーを選択してください。CodeFlash にはまだコンパニオンアプリがないため、Android がインストールの確認を求める場合があります。</string>
 </resources>
