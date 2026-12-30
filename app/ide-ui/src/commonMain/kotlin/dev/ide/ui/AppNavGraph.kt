@@ -1123,7 +1123,7 @@ private fun ProjectPickerRoute(
         onSubmitSuggestions = if (fileActions.canOpenUrl) {
             { fileActions.openUrl(BetaInfo.FEEDBACK_URL) }
         } else null,
-        onJoinDiscord = if (fileActions.canOpenUrl) {
+        onJoinDiscord = if (fileActions.canOpenUrl && BetaInfo.DISCORD_URL.isNotBlank()) {
             { fileActions.openUrl(BetaInfo.DISCORD_URL) }
         } else null,
         // Downloading is a browser's job, so the card is offered only where links open.
@@ -1444,7 +1444,7 @@ private fun LearnRoute(app: CodeAssistAppState, fileActions: FileActions) {
         onOpenDocs = if (fileActions.canOpenUrl) {
             { fileActions.openUrl(BetaInfo.DOCS_URL) }
         } else null,
-        onJoinDiscord = if (fileActions.canOpenUrl) {
+        onJoinDiscord = if (fileActions.canOpenUrl && BetaInfo.DISCORD_URL.isNotBlank()) {
             { fileActions.openUrl(BetaInfo.DISCORD_URL) }
         } else null,
     )
