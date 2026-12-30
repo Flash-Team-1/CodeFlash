@@ -73,6 +73,9 @@ private const val PREVIEW_DEBOUNCE_MS = 200L
 /** How often the pane re-asks whether a preview can be lowered while nothing is indexing but it still can't. */
 private const val PREVIEW_READY_RECHECK_MS = 600L
 
+/** How long re-detection of the variant list waits after an edit, so lowering the new buffer goes first. */
+private const val PREVIEW_REDETECT_MS = 150L
+
 /**
  * The Compose `@Preview` pane. Shares the exact [PreviewSurface] chrome with the layout-XML preview —
  * device selection, rotation, the Light/Night toggle, free pan + pinch/zoom — so both Preview views look
@@ -196,10 +199,16 @@ fun ComposePreviewPane(
     }
 
     // Detect the @Preview variants from the rendered buffer (so the list/selection track what's on screen,
-    // and detection stops churning while paused).
+    // and detection stops churning while paused). The FIRST detection runs at once — nothing renders
+    // without it. Re-detection after an edit waits a beat: it re-parses the file on the same
+    // background lane the host is lowering the new buffer on, and the variant list almost never
+    // changes while typing, so the render goes first and a burst of edits coalesces into one
+    // re-detection (the effect is keyed on renderText, so each edit cancels the pending one).
+    // The backend also caches detection per buffer, so the daemon's ask for the same text is free.
     var detected by remember(path) { mutableStateOf(false) }
     remember(path) { PreviewOpenClock.paneOpened(path) }
     LaunchedEffect(path, renderText) {
+        if (detected) delay(PREVIEW_REDETECT_MS.milliseconds)
         previews = runCatching {
             backend.preview.composePreviews(
                 path, renderText
