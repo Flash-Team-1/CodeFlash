@@ -286,3 +286,21 @@ What was implemented/verified in this round, and what is genuinely external:
    Naruto provides an invite to a server CodeFlash owns.
 6. **Literal upstream copy (D4)** remains Naruto's open decision,
    unchanged by this round; everything above is our own code.
+
+### Large-project build support (same 3.57.1 round)
+
+Toward building a Flash X-class project inside CodeFlash: the Gradle
+importer now reads `projectDir` remaps, included builds (modules imported,
+Maven coordinates substituted; a missing/unfetched included build is named
+in sync notes with Maven fallback), `gradle.properties` identity variables,
+per-variant `sourceSets` manifests, `abiFilters` (mapped to packaging
+excludes), `ndkVersion`/`externalNativeBuild` (recorded + honest note), and
+imperative buildSrc plugins in Kotlin/Groovy/Java/legacy-descriptor form
+(detected + named). Covered by `GradleLargeProjectImportTest` (synthetic
+fixture). Remaining gaps, documented in `docs/large-gradle-projects.md`:
+no Gradle evaluation (custom tasks/variant filters/imperative plugin logic
+do not run), no CMake/ndk-build (native `.so` must be supplied prebuilt
+under `jniLibs/<abi>/`), settings plugins from included builds are not
+executed, and low-RAM on-device scale is unproven. Building Flash X itself
+inside CodeFlash on Naruto's phone is still owed device proof; this round
+did not extract or build the Flash X archive.
