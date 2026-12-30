@@ -62,7 +62,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
-/** The provider id of CodeFlash Free AI (agent-impl's `CodeAssistFreeProvider.ID`). */
+/** The provider id of CodeFlash Free AI (agent-impl's `CodeFlashFreeProvider.ID`). */
 internal const val FREE_AI_PROVIDER = "codeassist"
 
 /** Where the rewarded-ad button stands, between the tap and the server's credit. */
