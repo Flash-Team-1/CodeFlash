@@ -1252,7 +1252,7 @@
     <string name="learn_continue">続行する</string>
     <string name="learn_completed">完了しました</string>
     <plurals name="learn_lessons_done"><item quantity="other">%1$dレッスン</item></plurals>
-    <string name="learn_module_meta">%1$d of %2$d lessons · %3$d min</string>
+    <string name="learn_module_meta">%2$dレッスン中%1$d・%3$d分</string>
     <string name="learn_continue_meta">%2$dのレッスン%1$d・%3$s</string>
     <string name="learn_resume_lesson">レッスンの再開 %1$d</string>
     <string name="learn_minutes">%1$d分</string>
@@ -2091,7 +2091,7 @@
     <string name="codestyle_around_lambda_arrow">ラムダの周りの矢印</string>
     <string name="codestyle_around_lambda_arrow_desc">`a -&gt; b`の特長</string>
     <string name="codestyle_before_parens">括弧の前に</string>
-    <string name="codestyle_before_parens_desc">`if (` `for (` `while (` `while (` ZXZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ</string>
+    <string name="codestyle_before_parens_desc">`if (` `for (` `while (`</string>
     <string name="codestyle_before_semicolon">セミコロンの前に</string>
     <string name="codestyle_before_semicolon_desc">`x;`の代わりに`x ;`</string>
     <string name="codestyle_around_ternary">外部の周り</string>
@@ -2621,7 +2621,7 @@
     <string name="colors_scheme_desc">エディタがコードをレンダリングするパレット</string>
     <string name="colors_preview">プレビュー</string>
     <string name="colors_preview_hint">サンプルの項目をタップすると、色が入力されます。</string>
-    <string name="colors_builtin_notice">%1$s is built in. Your changes are saved to a copy.</string>
+    <string name="colors_builtin_notice">%1$sは組み込みです。変更はコピーに保存されます。</string>
     <string name="colors_plugin_notice">%1$sはプラグインが付属しています。変更はコピーに保存されます。</string>
     <string name="colors_editing_copy">コピーの編集: %1$s</string>
     <string name="colors_duplicate">重複する</string>
@@ -3397,7 +3397,7 @@
     <string name="pm_invite_code">コードで招待</string>
     <string name="pm_enter_friend_code">または友達のコードを入力</string>
     <string name="pm_not_now">後で</string>
-    <string name="pm_new_badge">NEW</string>
+    <string name="pm_new_badge">新着</string>
     <string name="pm_waiting_seconds">%1$d秒待機中</string>
     <string name="pm_target_profile_card">プロフィールカード</string>
     <string name="pm_target_weather_now">現在の天気</string>
