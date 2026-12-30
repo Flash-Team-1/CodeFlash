@@ -47,8 +47,12 @@ object BetaInfo {
     /** What "Learn more" on the analytics consent prompt opens: the privacy policy. */
     const val PRIVACY_URL: String = "https://flash.deltadev.me/codeflash/privacy/"
 
-    /** The Discord community invite (opened via FileActions.openUrl from the Projects screen). */
-    const val DISCORD_URL: String = "https://discord.gg/xmzzbNRXZd"
+    /**
+     * The CodeFlash Discord community invite. Blank until the owner provides an invite to a server
+     * CodeFlash owns: the previous invite's ownership could not be verified as ours, and users must
+     * not be sent to a community we do not control. Callers hide the entry while this is blank.
+     */
+    const val DISCORD_URL: String = ""
 
     /** Where the "Sponsor" action sends the user (the GitHub Sponsors page). */
     const val SPONSOR_URL: String = "https://github.com/sponsors/Flash-Team-1"
