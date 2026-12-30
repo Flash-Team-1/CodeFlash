@@ -184,3 +184,105 @@ geometry hardening (clamped offsets, non-finite guards) so bidi selection
 cannot crash. Unit tests cover the daily-check decision, zoom smoothing,
 preview caching and bidi selection geometry. Device proof on Naruto's phone
 is still owed; a green build is not a working app.
+
+## Addendum — 3.57.1 "everything ours" round (2026-12-30)
+
+Naruto's clarification: missing features only; identity, accounts, server,
+catalog, ads, code and endpoints are CodeFlash's own, never upstream's.
+What was implemented/verified in this round, and what is genuinely external:
+
+### Ours, implemented or verified
+
+- **Published endpoints (C2/D5, client+server half).** Migration
+  `032_app_endpoints.sql` applied live to the CodeFlash Supabase project
+  (`codeflash_032_app_endpoints`): owner-controlled `app_endpoint_config`
+  table (RLS on, no anon/authenticated table privileges) plus
+  `app_endpoints()` RPC returning only plain-https URLs or null.
+  Verified live: `{"mcp_relay": null, "ai_proxy":
+  "https://jbfzbfwrljsmaflkelfv.supabase.co/functions/v1/smooth-function"}`.
+  No fake relay URL is seeded. The client no longer derives a relay host
+  from the AI proxy host (the old `codeassist-ai-proxy` ->
+  `codeassist-mcp-relay` string replacement is deleted); the relay address
+  comes only from `app_endpoints` or a developer override
+  (`codeflash.mcpRelayUrl`, legacy property still honoured).
+- **Free AI quota is ours (C6, enforcement half).** Verified live on our
+  project: `ai_settings` enabled, 20 free points/day, 200 daily cap,
+  5 ad points, 5 ads/day cap; `ai_my_wallet`/`ai_my_usage` are
+  authenticated-only, `ai_grant`/`ai_grant_ad`/`ai_spend` are
+  service-role-only (clients cannot grant or spend for themselves).
+  Caps are enforced server-side; the client limits nothing. The provider
+  class is renamed `CodeFlashFreeProvider` (user-visible name was already
+  "CodeFlash Free AI"); its persisted provider id and the model-names
+  header name are kept deliberately for settings/proxy compatibility and
+  are never user-visible.
+- **Install with (C1, client half).** Built APKs now open an explicit
+  "Install with" chooser (EN/AR/JA strings) listing the system installer
+  and any other APK installer on the device. Shizuku
+  (`moe.shizuku.privileged.api`, declared in manifest `<queries>`) and
+  wireless-debugging (`adb_wifi_enabled`) presence are detected and
+  surfaced with honest guidance in the existing flow: CodeFlash has no
+  companion app yet, so Android may still ask to confirm. No new screen.
+- **Plugin catalog is ours (C5).** The daily check reads our
+  `plugin_catalog` (SupabasePluginDownloads -> our project). Live row:
+  NDK (C/C++) 1.4.0, publisher CodeFlash, download/page on
+  Flash-Team-1/CodeFlash releases. Its changelog was null live; migration
+  032 fills honest metadata text only (no invented APK link).
+- **Preview Match pool is ours (C4).** Queue/rating/friend-code/ghost RPCs
+  (`preview_match_*`) all go to our Supabase project; tables exist live
+  with RLS. No upstream endpoint references found in the service.
+- **Japanese (C3, parity half).** values-ja vs values: 3624/3624 keys,
+  no missing/extra; backend-ja 2175 keys, only code samples identical.
+  Fixed the remaining untranslated/corrupted strings
+  (`learn_module_meta`, `colors_builtin_notice`, `pm_new_badge`,
+  `codestyle_before_parens_desc`). AR parity also 3624/3624.
+- **Identity/accounts/ads/endpoints audit (D1-D3, D5).** User-visible
+  strings carry no CodeAssist branding; `codeassist://` remains only as
+  the legacy auth-callback scheme beside `codeflash://` /
+  `codeflash-beta://`, and GPL attribution stays. Ads: no real ad id is
+  in the repo; release ids are owner-supplied from outside
+  (`ads.properties`/env) with Google test ids as the only default, and a
+  signed release without real ids fails unless explicitly overridden.
+  **Audit findings fixed this round** (borrowed upstream endpoints that
+  were still defaults): daily-challenge judge
+  (`codeassist-judge(s).vercel.app`) -> blank/disabled on Android,
+  desktop and embedded; AI proxy and store-files mirror Workers on the
+  upstream account (`*.lucena-tyronscott.workers.dev`) -> our Supabase
+  `smooth-function` proxy / blank mirror (Supabase Storage fallback) on
+  Android, desktop and iOS; Discord invite of unverified ownership ->
+  blank, entry hidden until the owner provides our own invite;
+  User-Agent strings -> CodeFlash.
+
+### Truly external — exact decision/cost needed from Naruto
+
+1. **Companion installer app (C1 rest, C7).** A prompt-free install needs
+   a separate CodeFlash companion (own package, e.g.
+   `org.flash.codeflash.installer`, own signing key, Shizuku/wireless-
+   debugging permission flow) plus Play-policy review for the permissions
+   it declares, and Android's 2027 developer-verification rules are
+   platform policy we cannot verify today. Decision needed: approve
+   creating the companion package + signing identity (key custody is
+   Naruto's, never chat) and its distribution route (Play vs direct APK).
+   Cost: a second app to sign, publish and maintain.
+2. **MCP relay server (C2 rest).** The client+config half is done; a
+   public relay needs hosting (a small always-on server/Worker), a domain
+   (e.g. under flash.deltadev.me), TLS, abuse/rate-limit and a security
+   review, because it exposes the user's project tools to a web AI.
+   Decision needed: approve hosting + monthly cost ceiling; then the
+   owner writes the https URL into `app_endpoint_config.mcp_relay` and
+   every install picks it up without a release.
+3. **Funded AI provider keys (C6 rest).** Quota enforcement is ours and
+   live, but the points buy real model calls: someone pays the provider.
+   Decision needed: which provider/key funds Free AI and the monthly
+   budget; caps (20/day, 200 cap) may need retuning to that budget.
+   No key is invented or borrowed meanwhile.
+4. **Native Japanese review (C3 rest).** Parity is complete and leftovers
+   fixed, but the translation is machine-quality. Decision/cost: a native
+   reviewer pass before announcing Japanese support.
+5. **Own judge / store-files mirror / Discord (audit fallout).** Daily
+   challenges submit only when `JUDGE_URL` points at a CodeFlash judge
+   (needs a sandboxed compile/run server: hosting + security review);
+   store files read from Supabase Storage until a CodeFlash mirror is
+   deployed (egress cost trade-off); the Discord entry returns when
+   Naruto provides an invite to a server CodeFlash owns.
+6. **Literal upstream copy (D4)** remains Naruto's open decision,
+   unchanged by this round; everything above is our own code.
