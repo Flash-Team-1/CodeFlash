@@ -184,12 +184,22 @@ internal class EditorGeometry(private val session: EditorSession) {
     /** line, xInViewport, topInViewport (of the sub-row). */
     fun caretGeometry(offset: Int): Triple<Int, Float, Float> {
         val doc = session.doc
-        val line = doc.lineForOffset(offset)
-        val layout = render.layoutFor(line)
-        val vcol = layout.clampColumn(render.renderCache.rawToVisual(line, offset - doc.lineStart(line)))
-        val x = layout.getHorizontalPosition(vcol, usePrimaryDirection = true)
-        val subTop = if (wordWrap) layout.getLineTop(layout.getLineForOffset(vcol)) else 0f
-        return Triple(line, textLeft() + x, lineTop(line) + subTop)
+        val safeOffset = offset.coerceIn(0, doc.length)
+        val line = doc.lineForOffset(safeOffset)
+        // Guarded: this runs on every selection-handle drag move, and measuring a mixed-direction
+        // layout that re-shaped under the finger can throw internally even with the column
+        // clamped. A monospace estimate for that one move keeps the drag alive; the next move
+        // measures the settled layout exactly.
+        return runCatching {
+            val layout = render.layoutFor(line)
+            val vcol = layout.clampColumn(render.renderCache.rawToVisual(line, safeOffset - doc.lineStart(line)))
+            val x = layout.getHorizontalPosition(vcol, usePrimaryDirection = true)
+            val subTop = if (wordWrap) layout.getLineTop(layout.getLineForOffset(vcol)) else 0f
+            Triple(line, textLeft() + x, lineTop(line) + subTop)
+        }.getOrElse {
+            val col = (safeOffset - doc.lineStart(line)).coerceAtLeast(0)
+            Triple(line, textLeft() + col * metrics.charWidth, lineTop(line))
+        }
     }
 
     /** The document line shown at viewport [y] (the fold-start line when [y] is on a collapsed row). */
@@ -254,25 +264,42 @@ internal class EditorGeometry(private val session: EditorSession) {
             ((pos.y + vOffset.floatValue - metrics.padTop) - vlayout.topRow(line) * metrics.lineHeight)
                 .coerceIn(0f, (layout.size.height - 1f).coerceAtLeast(0f))
         else metrics.lineHeight / 2f
-        val visualCol = layout.getOffsetForPosition(Offset(xInLine.coerceAtLeast(0f), yInLine))
+        // Guarded for the same mixed-direction re-shape hazard as caretGeometry: a tap/drag that
+        // lands while the line re-shapes falls back to the monospace column under the finger
+        // instead of crashing the selection gesture.
+        val visualCol = runCatching {
+            layout.getOffsetForPosition(Offset(xInLine.coerceAtLeast(0f), yInLine))
+        }.getOrElse {
+            if (metrics.charWidth > 0f) (xInLine / metrics.charWidth).toInt().coerceAtLeast(0) else 0
+        }
         val col = render.renderCache.visualToRaw(line, visualCol)
         // On a collapsed fold-start line only the prefix (text before the fold) is real; clamp the caret there.
         val maxCol = session.foldModel.foldStartingAt(line)?.let { it.prefixEnd - doc.lineStart(line) }
             ?: doc.lineLength(line)
-        return doc.lineStart(line) + col.coerceAtMost(maxCol)
+        return doc.lineStart(line) + col.coerceIn(0, maxCol.coerceAtLeast(0))
     }
 
     /** The caret's target position in CONTENT space (scroll-independent) for the caret glide animation. Uses the
      *  VISUAL row (folds above it shrink Y) plus the wrapped sub-row within the line. */
     fun caretTargetContent(): Offset {
-        val off = session.selection.end
         val d = session.doc
+        val off = session.selection.end.coerceIn(0, d.length)
         val ln = d.lineForOffset(off)
-        val layout = render.layoutFor(ln)
-        val vcol = layout.clampColumn(render.renderCache.rawToVisual(ln, off - d.lineStart(ln)))
-        val x = gutterWidthPx + metrics.padLeft + layout.getHorizontalPosition(vcol, usePrimaryDirection = true)
-        val subTop = if (wordWrap) layout.getLineTop(layout.getLineForOffset(vcol)) else 0f
-        return Offset(x, metrics.padTop + vlayout.topRow(ln) * metrics.lineHeight + subTop)
+        // Guarded like caretGeometry: the caret glide must not crash on a mixed-direction
+        // layout that re-shaped under a selection change.
+        return runCatching {
+            val layout = render.layoutFor(ln)
+            val vcol = layout.clampColumn(render.renderCache.rawToVisual(ln, off - d.lineStart(ln)))
+            val x = gutterWidthPx + metrics.padLeft + layout.getHorizontalPosition(vcol, usePrimaryDirection = true)
+            val subTop = if (wordWrap) layout.getLineTop(layout.getLineForOffset(vcol)) else 0f
+            Offset(x, metrics.padTop + vlayout.topRow(ln) * metrics.lineHeight + subTop)
+        }.getOrElse {
+            val col = (off - d.lineStart(ln)).coerceAtLeast(0)
+            Offset(
+                gutterWidthPx + metrics.padLeft + col * metrics.charWidth,
+                metrics.padTop + vlayout.topRow(ln) * metrics.lineHeight,
+            )
+        }
     }
 
     internal fun setWrapModel(m: WrapModel) {
