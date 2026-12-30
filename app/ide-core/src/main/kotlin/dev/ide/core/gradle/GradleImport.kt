@@ -145,6 +145,15 @@ object GradleImport {
         /** `compileOptions { isCoreLibraryDesugaringEnabled = true }` (Groovy: `coreLibraryDesugaringEnabled true`).
          *  The runtime itself arrives as an ordinary `coreLibraryDesugaring(...)` dependency. */
         val coreLibraryDesugaring: Boolean = false,
+        /** `ndk { abiFilters … }`: the ABIs this module ships native libraries for; empty = all. */
+        val abiFilters: Set<String> = emptySet(),
+        /** `android.ndkVersion`, when the script pins one. */
+        val ndkVersion: String? = null,
+        /** `externalNativeBuild` entry point (`cmake { path … }` / `ndkBuild { path … }`), when declared.
+         *  CodeFlash does not run CMake/ndk-build; this records what the build would need (see notes). */
+        val nativeBuildPath: String? = null,
+        /** `sourceSets.<name> { manifest.srcFile … }` per source set, paths relative to the module dir. */
+        val sourceSetManifests: Map<String, String> = emptyMap(),
     )
 
     /** gmazzo's Kotlin `BuildConfig` object: where it goes and its constants (Kotlin type, name, Kotlin expression). */
@@ -234,7 +243,10 @@ object GradleImport {
      * for [kmpPreference] when given, else for the project's preference ([GradleKmp.preferredPlatform]); the
      * importer reads it both ways to record every target (see `KmpShapes`).
      */
-    fun parse(root: Path, kmpPreference: GradleKmp.Platform? = null): ProjectSpec? {
+    fun parse(root: Path, kmpPreference: GradleKmp.Platform? = null): ProjectSpec? =
+        parse(root, kmpPreference, depth = 0)
+
+    private fun parse(root: Path, kmpPreference: GradleKmp.Platform?, depth: Int): ProjectSpec? {
         if (!isGradleProject(root)) return null
         val notes = ArrayList<String>()
         val settings = SETTINGS_FILES.firstNotNullOfOrNull { readStripped(root.resolve(it)) }
@@ -247,6 +259,7 @@ object GradleImport {
         val conventions = buildConventionIndex(root)
 
         val paths = parseIncludes(settings).ifEmpty { discoverModuleDirs(root) }
+        val projectDirs = parseProjectDirs(settings)
         val moduleNames = moduleNames(paths, root)
         val context = ProjectContext(
             rootName = name,
@@ -261,7 +274,53 @@ object GradleImport {
             buildConfigByDefault = rootVars["android.defaults.buildfeatures.buildconfig"]?.trim() == "true" ||
                 agpMajorVersion(catalog, rootBuild, settings)?.let { it < 8 } == true,
         )
-        val modules = paths.mapNotNull { parseModule(root, it, catalog, rootVars, conventions, moduleNames, context, notes) }
+        val ownModules = paths.mapNotNull {
+            parseModule(root, it, catalog, rootVars, conventions, moduleNames, context, notes,
+                dirRelOverride = projectDirs[normalizeGradlePath(it)])
+        }
+        // Included builds (`includeBuild(...)` in settings/pluginManagement): their modules join this
+        // project (that is how a forked library like media3 is built from source), and a Maven dependency
+        // naming one of them is substituted by the module, as Gradle's dependency substitution does.
+        // Bounded: two levels deep, so a settings cycle cannot recurse forever. An included build whose
+        // directory is missing or empty (a submodule that was never fetched) is named in the notes and
+        // its coordinates fall back to Maven, which may differ from the fork the build expects.
+        val includedModules = ArrayList<ModuleSpec>()
+        if (depth < 2) for (inc in parseIncludeBuilds(settings)) {
+            val incRoot = root.resolve(inc).normalize()
+            val incSpec = if (Files.isDirectory(incRoot)) parse(incRoot, kmpPreference, depth + 1) else null
+            if (incSpec == null) {
+                notes.add("Included build '$inc' was not found on disk (an unfetched submodule?); " +
+                    "dependencies it would have provided resolve from Maven instead, which may differ " +
+                    "from the local fork this build expects.")
+                continue
+            }
+            val taken = (ownModules + includedModules).map { it.name }.toMutableSet()
+            val renamed = LinkedHashMap<String, String>()
+            for (m in incSpec.modules) {
+                var newName = m.name
+                if (newName in taken) newName = "${incRoot.fileName}-$newName"
+                taken.add(newName); renamed[m.name] = newName
+            }
+            for (m in incSpec.modules) includedModules.add(m.copy(
+                name = renamed.getValue(m.name),
+                dirRel = listOf(inc, m.dirRel).filter { it.isNotBlank() }.joinToString("/"),
+                moduleDeps = m.moduleDeps.map { d -> d.copy(name = renamed[d.name] ?: d.name) },
+            ))
+            notes.add("Imported ${incSpec.modules.size} module(s) from included build '$inc'.")
+            notes.addAll(incSpec.report.notes.map { "[$inc] $it" })
+        }
+        val substitution = includedModules.associateBy { it.name }
+        val modules = ownModules.map { m ->
+            val (subbed, kept) = m.mavenDeps.partition { dep ->
+                dep.coordinate.split(':').getOrNull(1) in substitution
+            }
+            if (subbed.isEmpty()) m else m.copy(
+                mavenDeps = kept,
+                moduleDeps = m.moduleDeps + subbed.map { dep ->
+                    ModuleDep(dep.coordinate.split(':')[1], dep.scope, dep.variant)
+                },
+            )
+        } + includedModules
         if (modules.isEmpty()) return null
         if (!catalog.isEmpty) notes.add("Read a version catalog (gradle/libs.versions.toml).")
         if (conventions.conventions.isNotEmpty())
@@ -304,6 +363,23 @@ object GradleImport {
         return out.toList()
     }
 
+    /** `project(':x').projectDir = file('some/dir')` remaps from settings (Groovy and Kotlin DSL). */
+    private fun parseProjectDirs(settings: String?): Map<String, String> {
+        if (settings == null) return emptyMap()
+        val out = LinkedHashMap<String, String>()
+        val re = Regex(
+            """project\s*\(\s*['"](:[^'"]+)['"]\s*\)\s*\.projectDir\s*=\s*(?:file|File)\s*\(\s*['"]([^'"]+)['"]""")
+        for (m in re.findAll(settings)) out[normalizeGradlePath(m.groupValues[1])] = m.groupValues[2].trim('/')
+        return out
+    }
+
+    /** `includeBuild('dir')` / `includeBuild("dir")` from settings (also inside `pluginManagement`). */
+    private fun parseIncludeBuilds(settings: String?): List<String> {
+        if (settings == null) return emptyList()
+        return Regex("""includeBuild\s*\(?\s*['"]([^'"]+)['"]""").findAll(settings)
+            .map { it.groupValues[1].trim('/') }.distinct().toList()
+    }
+
     /** Fallback when there's no `include`: child dirs that hold a build script, else `:app` / the root. */
     private fun discoverModuleDirs(root: Path): List<String> {
         val children = runCatching {
@@ -326,8 +402,9 @@ object GradleImport {
         moduleNames: Map<String, String>,
         context: ProjectContext,
         notes: MutableList<String>,
+        dirRelOverride: String? = null,
     ): ModuleSpec? {
-        val dirRel = gradlePath.trim(':').replace(':', '/')
+        val dirRel = dirRelOverride ?: gradlePath.trim(':').replace(':', '/')
         val dir = if (dirRel.isEmpty()) root else root.resolve(dirRel)
         if (!Files.isDirectory(dir)) return null
         val build = BUILD_FILES.firstNotNullOfOrNull { readStripped(dir.resolve(it)) } ?: ""
@@ -352,7 +429,7 @@ object GradleImport {
                 if (!visited.add(id)) continue
                 val conv = conventions.conventions[id] ?: continue
                 if (conv.imperative) {
-                    notes.add("$name: applies convention plugin `$id` implemented as a Kotlin class; its " +
+                    notes.add("$name: applies convention plugin `$id` implemented as a buildSrc class; its " +
                         "Android/dependency config could not be read. Configure manually or re-sync after conversion.")
                     continue
                 }
@@ -465,19 +542,52 @@ object GradleImport {
         )
 
         val defaultBuildConfigFields = defaultConfig?.let { parseBuildConfigFields(it, vars) }.orEmpty()
+        // Identity values are often gradle.properties variables (`defaultConfig.applicationId = APP_PACKAGE`,
+        // `versionCode APP_VERSION_CODE`), not literals. Resolve a bare identifier through [vars].
+        fun identityValue(key: String): String? {
+            val literal = androidStr("""$key\s*=?\s*['"]([^'"]+)['"]""")
+                ?: firstGroup(build, """$key\s*=?\s*['"]([^'"]+)['"]""")
+            if (literal != null) return interpolate(literal, vars).takeIf { '$' !in it }
+            val ident = firstGroup(build, """$key\s*=?\s*\(?\s*([A-Za-z_]\w*)""")
+                ?: androidSearch.firstNotNullOfOrNull { firstGroup(it, """$key\s*=?\s*\(?\s*([A-Za-z_]\w*)""") }
+            return ident?.let { vars[it] }?.trim()?.takeIf { it.isNotEmpty() }
+        }
+        val sourceSetManifests = parseSourceSetManifests(build, androidTexts)
+        val abiFilters = parseAbiFilters(androidTexts)
+        val nativeBuildPath = androidSearch.firstNotNullOfOrNull { text ->
+            GradleScript.blockBody(text, "externalNativeBuild")?.let { body ->
+                firstGroup(body, """path\s*=?\s*['"]([^'"]+)['"]""")
+            }
+        }
+        if (nativeBuildPath != null) notes.add(
+            "$name: declares externalNativeBuild ($nativeBuildPath); CodeFlash does not run CMake/ndk-build, " +
+                "so native libraries must already exist as prebuilt .so under src/main/jniLibs/<abi>/ " +
+                "(or be built elsewhere) or the app will miss them at runtime.")
+        // The facet carries one manifest. Prefer the conventional one; when only sourceSets declare
+        // manifests (per build type/flavor, often outside the module), take release, then main, then debug.
+        val chosenManifest = manifest ?: if (Files.isRegularFile(dir.resolve(DEFAULT_MANIFEST))) null
+            else listOf("release", "main", "debug").firstNotNullOfOrNull { sourceSetManifests[it] }
+                ?: sourceSetManifests.values.firstOrNull()
+        if (sourceSetManifests.values.distinct().size > 1) notes.add(
+            "$name: sourceSets declare different manifests per variant " +
+                "(${sourceSetManifests.entries.joinToString { "${it.key}=${it.value}" }}); " +
+                "CodeFlash builds with ${chosenManifest ?: DEFAULT_MANIFEST} for every variant.")
         return ModuleSpec(
             name = name,
             dirRel = dirRel,
             kind = kind,
             namespace = androidStr("""namespace\s*=?\s*['"]([\w.]+)['"]""")
-                ?: androidStr("""applicationId\s*=?\s*['"]([\w.]+)['"]""")
-                ?: manifestPackage(dir.resolve(manifest ?: DEFAULT_MANIFEST)),
+                ?: identityValue("namespace")?.takeIf { Regex("[\\w.]+").matches(it) }
+                ?: identityValue("applicationId")?.takeIf { Regex("[\\w.]+").matches(it) }
+                ?: manifestPackage(dir.resolve(chosenManifest ?: DEFAULT_MANIFEST)),
             compileSdk = androidInt("""compileSdk(?:Version)?"""),
             minSdk = androidInt("""minSdk(?:Version)?"""),
             targetSdk = androidInt("""targetSdk(?:Version)?"""),
-            versionCode = defaultConfig?.let { firstGroup(it, """versionCode\s*=?\s*\(?\s*(\d+)""")?.toIntOrNull() },
-            versionName = defaultConfig?.let { firstGroup(it, """versionName\s*=?\s*['"]([^'"]+)['"]""") },
-            applicationId = defaultConfig?.let { firstGroup(it, """applicationId\s*=?\s*['"]([\w.]+)['"]""") },
+            versionCode = defaultConfig?.let { firstGroup(it, """versionCode\s*=?\s*\(?\s*(\d+)""")?.toIntOrNull() }
+                ?: identityValue("versionCode")?.toIntOrNull(),
+            versionName = defaultConfig?.let { firstGroup(it, """versionName\s*=?\s*['"]([^'"]+)['"]""") }
+                ?: identityValue("versionName"),
+            applicationId = identityValue("applicationId")?.takeIf { Regex("[\\w.]+").matches(it) },
             nonTransitiveRClass = vars["android.nonTransitiveRClass"]?.trim()?.toBooleanStrictOrNull(),
             coreLibraryDesugaring = coreLibraryDesugaring,
             manifestPlaceholders = placeholders,
@@ -495,7 +605,11 @@ object GradleImport {
             productFlavors = flavorSpecs,
             noCompress = androidTexts.flatMapTo(LinkedHashSet()) { parseNoCompress(it, vars) },
             kmp = kmp?.let { KmpModule(it.platform, it.sourceSets, it.available) },
-            manifest = manifest,
+            manifest = chosenManifest,
+            abiFilters = abiFilters,
+            ndkVersion = androidStr("""ndkVersion\s*=?\s*['"]([^'"]+)['"]"""),
+            nativeBuildPath = nativeBuildPath,
+            sourceSetManifests = sourceSetManifests,
             composeResources = if (kmp == null || COMPOSE_MP_PLUGIN !in plugins) null
             else composeResources(build, dir, gradlePath, kmp, context),
             optIns = parseOptIns(build),
@@ -1044,7 +1158,7 @@ object GradleImport {
         }
     }
 
-    private val UNMODELED_ANDROID = listOf("resValue", "abiFilters")
+    private val UNMODELED_ANDROID = listOf("resValue")
 
     /**
      * Gradle plugins that generate code at build time which CodeFlash does not run. The project still imports
@@ -1121,6 +1235,37 @@ object GradleImport {
             }
         }
         return ids
+    }
+
+    /** `ndk { abiFilters "arm64-v8a", … }` (also `abiFilters += …` / `abiFilters.addAll(…)`): every quoted
+     *  ABI in an abiFilters statement, across the module's android blocks. */
+    private fun parseAbiFilters(androidTexts: List<String>): Set<String> {
+        val known = setOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64", "armeabi", "mips", "mips64", "riscv64")
+        val out = LinkedHashSet<String>()
+        for (text in androidTexts) for (st in GradleScript.statements(text)) {
+            if ("abiFilters" !in st) continue
+            for (m in Regex("""['"]([\w\-]+)['"]""").findAll(st)) {
+                if (m.groupValues[1] in known) out.add(m.groupValues[1])
+            }
+        }
+        return out
+    }
+
+    /** `sourceSets.debug { manifest.srcFile '…' }` and the nested `android { sourceSets { debug { … } } }`
+     *  form: source-set name -> manifest path as written (relative to the module dir). */
+    private fun parseSourceSetManifests(build: String, androidTexts: List<String>): Map<String, String> {
+        val out = LinkedHashMap<String, String>()
+        val dotted = Regex(
+            """sourceSets\.(\w+)\s*\{[^}]*?manifest\.srcFile\s*=?\s*['"]([^'"]+)['"]""", RegexOption.DOT_MATCHES_ALL)
+        for (m in dotted.findAll(build)) out.putIfAbsent(m.groupValues[1], m.groupValues[2])
+        for (text in androidTexts) {
+            val body = GradleScript.blockBody(text, "sourceSets") ?: continue
+            for (b in GradleScript.childBlocks(body)) {
+                firstGroup(b.body, """manifest\.srcFile\s*=?\s*['"]([^'"]+)['"]""")
+                    ?.let { out.putIfAbsent(b.name, it) }
+            }
+        }
+        return out
     }
 
     private fun parseProductFlavors(android: String, vars: Map<String, String>): List<FlavorSpec> {
@@ -1289,11 +1434,17 @@ object GradleImport {
                                 conventions.putIfAbsent("$it.$id", ConventionScript(text, imperative = false))
                             }
                         }
-                        fn.endsWith(".kt") || fn == "build.gradle.kts" || fn == "build.gradle" -> {
+                        fn.endsWith(".properties") && "/META-INF/gradle-plugins/" in path -> {
+                            // Legacy plugin descriptor: the file name IS the plugin id.
+                            imperativeIds.add(fn.removeSuffix(".properties"))
+                        }
+                        fn.endsWith(".kt") || fn.endsWith(".groovy") || fn.endsWith(".java") ||
+                            fn == "build.gradle.kts" || fn == "build.gradle" -> {
                             val text = readStripped(file) ?: return@forEach
                             collectConstants(text, qualifiedConstants)
                             GradleScript.blockBody(text, "gradlePlugin")?.let { gp ->
-                                for (m in Regex("""\bid\s*=\s*['"]([\w.\-]+)['"]""").findAll(gp)) imperativeIds.add(m.groupValues[1])
+                                for (m in Regex("""\bid\s*=?\s*\(?\s*['"]([\w.\-]+)['"]""").findAll(gp))
+                                    imperativeIds.add(m.groupValues[1])
                             }
                         }
                     }
