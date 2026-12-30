@@ -23,12 +23,12 @@ val supabaseKey = (findProperty("SUPABASE_KEY") as String?) ?: System.getenv("SU
     ?: "sb_publishable_4CWQfEHk2E1-w4jpHK-rnQ_WG4XwBL7"
 
 // The R2 mirror of the public store files; blank reads Supabase Storage (see supabase/functions/r2-mirror).
-val storeMediaUrl = (findProperty("STORE_MEDIA_URL") as String?) ?: System.getenv("STORE_MEDIA_URL")
-    ?: "https://codeassist-store-files.lucena-tyronscott.workers.dev"
+// No borrowed defaults: mirror blank = our Supabase Storage; AI proxy = our own Supabase function.
+val storeMediaUrl = (findProperty("STORE_MEDIA_URL") as String?) ?: System.getenv("STORE_MEDIA_URL") ?: ""
 
 // CodeFlash Free AI's primary proxy (a Cloudflare Worker); blank uses the Supabase `ai-proxy` function alone.
 val aiProxyUrl = (findProperty("AI_PROXY_URL") as String?) ?: System.getenv("AI_PROXY_URL")
-    ?: "https://codeassist-ai-proxy.lucena-tyronscott.workers.dev"
+    ?: "https://jbfzbfwrljsmaflkelfv.supabase.co/functions/v1/smooth-function"
 
 // The app version the store sees: the Android app's, read from its build file, because the two apps run the
 // same UI from the same commit. The store hides listings (and whole Explore shelves) whose `min_app_build` is
