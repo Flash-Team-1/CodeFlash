@@ -20,7 +20,7 @@ import dev.ide.agent.impl.AgentLoop
 import dev.ide.agent.impl.AgentProviders
 import dev.ide.agent.impl.ApiKeyPool
 import dev.ide.agent.impl.CheckpointWorkspace
-import dev.ide.agent.impl.CodeAssistFreeProvider
+import dev.ide.agent.impl.CodeFlashFreeProvider
 import dev.ide.agent.impl.LlmErrorKind
 import dev.ide.agent.impl.RequestPacer
 import dev.ide.agent.impl.HistoryCompactor
@@ -111,7 +111,7 @@ internal class AgentBackend(private val ctx: BackendContext) : AgentService {
      */
     private val registry: dev.ide.agent.LlmProviderRegistry = run {
         val free = freeAiCredits.proxyBaseUrl()?.let { base ->
-            CodeAssistFreeProvider(transport, listOfNotNull(base, freeAiCredits.proxyFallbackUrl())) { freeAiCredits.accessToken() }
+            CodeFlashFreeProvider(transport, listOfNotNull(base, freeAiCredits.proxyFallbackUrl())) { freeAiCredits.accessToken() }
         }
         dev.ide.agent.SimpleLlmProviderRegistry(listOfNotNull(free) + AgentProviders.defaults(transport))
     }
@@ -507,16 +507,19 @@ internal class AgentBackend(private val ctx: BackendContext) : AgentService {
     // --- the hosted relay: the same tools at a public address, for Claude on the web and on a phone ---
 
     /**
-     * The relay's address, when this build has one, without going to the network: an override, else the address the backend last published
-     * (remembered from [resolveRelayBaseUrl]), else the one derived from the AI proxy's.
+     * The relay's address, when CodeFlash has one, without going to the network: a developer override, else the
+     * address our backend last published (remembered from [resolveRelayBaseUrl]). There is deliberately no
+     * built-in or derived host: until the owner deploys a CodeFlash relay and publishes it through
+     * `app_endpoints`, the relay is unavailable rather than pointed at a guessed or borrowed server.
      */
     private fun relayBaseUrl(): String? =
-        System.getProperty("codeassist.mcpRelayUrl")?.takeIf { it.isNotBlank() }
+        relayOverrideUrl()
             ?: pref(RELAY_URL_PREF)?.takeIf { it.startsWith("https://") }
-            ?: builtInRelayBaseUrl()
 
-    private fun builtInRelayBaseUrl(): String? =
-        freeAiCredits.proxyBaseUrl()?.takeIf { AI_PROXY_HOST in it }?.replace(AI_PROXY_HOST, MCP_RELAY_HOST)
+    private fun relayOverrideUrl(): String? =
+        System.getProperty("codeflash.mcpRelayUrl")?.takeIf { it.isNotBlank() }
+            // Legacy property name from before the rename; still honoured so existing setups keep working.
+            ?: System.getProperty("codeassist.mcpRelayUrl")?.takeIf { it.isNotBlank() }
 
     /**
      * The relay's root for a connection attempt, on the relay's own thread: the address the backend publishes
@@ -524,7 +527,7 @@ internal class AgentBackend(private val ctx: BackendContext) : AgentService {
      * relay in hand is refusing or unreachable. Remembered, so the next launch starts from it.
      */
     private fun resolveRelayBaseUrl(): String? {
-        if (System.getProperty("codeassist.mcpRelayUrl")?.isNotBlank() == true) return null
+        if (relayOverrideUrl() != null) return null
         val state = relayClient?.state
         val soon = state == dev.ide.agent.mcp.McpRelayClient.State.UNAVAILABLE ||
             state == dev.ide.agent.mcp.McpRelayClient.State.OFFLINE
@@ -1796,10 +1799,10 @@ internal class AgentBackend(private val ctx: BackendContext) : AgentService {
         const val AI_PAGE = "ai"
         const val MODE_PREF = "agent.permissionMode"
         const val GATEWAY = "gateway"
-        /** CodeFlash Free AI ([CodeAssistFreeProvider]). */
-        const val FREE_AI = CodeAssistFreeProvider.ID
+        /** CodeFlash Free AI ([CodeFlashFreeProvider]). */
+        const val FREE_AI = CodeFlashFreeProvider.ID
         /** Stands in for the free tier's key; the provider ignores it and sends the session's access token. */
-        private const val FREE_AI_SESSION_KEY = "codeassist-session"
+        private const val FREE_AI_SESSION_KEY = "codeflash-session"
         /** Free tier: old tool results are trimmed once the conversation passes this many characters (~50K tokens). */
         private const val FREE_AI_TRIM_CHARS = 200_000
         /**
@@ -1834,8 +1837,6 @@ internal class AgentBackend(private val ctx: BackendContext) : AgentService {
         const val RELAY_SECRET_PREF = "claudeRelaySecret"
         /** The relay address the backend last published; see [resolveRelayBaseUrl]. */
         const val RELAY_URL_PREF = "claudeRelayUrl"
-        private const val AI_PROXY_HOST = "codeassist-ai-proxy"
-        private const val MCP_RELAY_HOST = "codeassist-mcp-relay"
 
         /** The "leave it to the provider" reasoning-effort choice: nothing is sent on the request. */
         const val REASONING_EFFORT_DEFAULT = "default"
