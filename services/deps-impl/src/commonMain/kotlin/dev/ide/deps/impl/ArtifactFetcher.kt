@@ -43,7 +43,7 @@ fun interface ArtifactFetcher {
 class HttpArtifactFetcher(
     connectTimeoutMs: Int = 15_000,
     readTimeoutMs: Int = 30_000,
-    userAgent: String = "CodeAssist-deps/1.0",
+    userAgent: String = "CodeFlash-deps/1.0",
 ) : ArtifactFetcher {
 
     private val http = DepsHttp(connectTimeoutMs, readTimeoutMs, userAgent)
