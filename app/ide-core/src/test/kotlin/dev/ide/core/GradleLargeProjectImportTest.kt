@@ -70,7 +70,8 @@ class GradleLargeProjectImportTest {
                     }
                 }
                 dependencies {
-                    api "androidx.media3:media3-exoplayer:1.11.1"
+                    def media3Version = '1.11.1'
+                    api "androidx.media3:media3-exoplayer:$media3Version"
                     api project(':modules:latex')
                 }
             """)

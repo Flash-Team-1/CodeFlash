@@ -52,3 +52,28 @@ CMake native code, thousands of files), the importer now reads:
 Device proof for a full Flash X build inside CodeFlash is still owed: the
 importer changes above are covered by a synthetic large-project fixture test
 (`GradleLargeProjectImportTest`), not by building Flash X itself on a phone.
+
+## Real Flash X build test (2026-12-30)
+
+Tested with the headless engine (same pipeline as on-device) against the real
+Flash X 13.4.31 archive (main + Admin, submodules not fetched):
+
+- Import works: 5 modules (TMessagesProj, TMessagesProj_App,
+  TMessagesProj_AppAdmin, jlatexmath, webrtc), assemble/bundle tasks per
+  variant, sync notes naming every unread construct.
+- Dependency resolution works: 49 declared coordinates in TMessagesProj,
+  145 resolved with transitives (Firebase BOM applied).
+- The build then fails, honestly, at three places:
+  1. `processManifestDebug`: minSdk 23 vs a library declaring 24; the
+     `tools:overrideLibrary` lives in the library module manifest and the
+     per-variant app manifest is not the one being merged.
+  2. `compileModuleResourcesDebug`: aapt2 rejects the raw `strings.xml`
+     (non-positional substitutions, a stray backslash). In Gradle the
+     imperative buildSrc `TelegramStringsTask` generates the strings that
+     actually compile; CodeFlash does not run it.
+  3. `jlatexmath:compileJava`: ECJ reports `java.util` accessible from more
+     than one module, cascading to thousands of unresolved types.
+- Still missing for a full build: Gradle evaluation of buildSrc tasks
+  (strings generation, stable ids), CMake/NDK native libraries (no prebuilt
+  `.so` in the archive), the media3 included-build submodule, and device
+  proof on a low-RAM phone.

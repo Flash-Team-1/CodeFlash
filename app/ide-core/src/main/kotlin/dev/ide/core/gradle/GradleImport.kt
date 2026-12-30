@@ -563,11 +563,14 @@ object GradleImport {
             "$name: declares externalNativeBuild ($nativeBuildPath); CodeFlash does not run CMake/ndk-build, " +
                 "so native libraries must already exist as prebuilt .so under src/main/jniLibs/<abi>/ " +
                 "(or be built elsewhere) or the app will miss them at runtime.")
-        // The facet carries one manifest. Prefer the conventional one; when only sourceSets declare
-        // manifests (per build type/flavor, often outside the module), take release, then main, then debug.
-        val chosenManifest = manifest ?: if (Files.isRegularFile(dir.resolve(DEFAULT_MANIFEST))) null
-            else listOf("release", "main", "debug").firstNotNullOfOrNull { sourceSetManifests[it] }
-                ?: sourceSetManifests.values.firstOrNull()
+        // The facet carries one manifest. A sourceSets manifest declaration overrides the conventional
+        // src/main one in Gradle (the Flash X shape: a partial src/main manifest plus full per-variant
+        // manifests under config/), so when sourceSets declare manifests take release, then main, then
+        // debug; the conventional manifest is the fallback when nothing is declared.
+        val chosenManifest = manifest
+            ?: listOf("release", "main", "debug").firstNotNullOfOrNull { sourceSetManifests[it] }
+            ?: sourceSetManifests.values.firstOrNull()
+            ?: if (Files.isRegularFile(dir.resolve(DEFAULT_MANIFEST))) null else null
         if (sourceSetManifests.values.distinct().size > 1) notes.add(
             "$name: sourceSets declare different manifests per variant " +
                 "(${sourceSetManifests.entries.joinToString { "${it.key}=${it.value}" }}); " +
@@ -1346,6 +1349,15 @@ object GradleImport {
         fun scanBlock(body: String) { for (st in GradleScript.statements(body)) assignment(st)?.let { out[it.first] = it.second } }
         GradleScript.blockBody(text, "ext")?.let(::scanBlock)
         GradleScript.blockBody(text, "buildscript")?.let { GradleScript.blockBody(it, "ext")?.let(::scanBlock) }
+        // A `def media3Version = '1.11.1'` declared INSIDE `dependencies {}` (the Flash X shape) is a
+        // block-local variable the coordinates below it interpolate; top-level scanning never sees it.
+        for (block in listOf("dependencies", "android")) {
+            GradleScript.blockBody(text, block)?.let { body ->
+                for (st in GradleScript.statements(body)) {
+                    firstTwo(st, """^(?:def|val)\s+(\w+)\s*=\s*(.+)$""")?.let { out[it.first] = unquote(it.second) }
+                }
+            }
+        }
         for (st in GradleScript.statements(text)) {
             firstTwo(st, """^ext\.([\w.]+)\s*=\s*(.+)$""")?.let { out[it.first] = unquote(it.second) }
             firstTwo(st, """^(?:def|val)\s+(\w+)\s*=\s*(.+)$""")?.let { out[it.first] = unquote(it.second) }
