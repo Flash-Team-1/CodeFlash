@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.core.content.FileProvider
@@ -27,10 +28,16 @@ import java.io.File
 internal class AndroidFileOps(private val activity: ComponentActivity) {
 
     /**
-     * Hand the APK at [path] to the system package installer (the OS install-confirmation UI). Only an APK the
-     * IDE's own build signed is accepted ([dev.ide.android.support.BuiltApks]): the build-output path alone
-     * proves nothing, since a clone or an import can put any file there. The check hashes the APK, so it runs
-     * off the main thread and the installer opens after it.
+     * "Install with": hand the APK at [path] to an installer the user picks from an explicit chooser (the
+     * system package installer, plus any other installer app on the device that accepts APKs). Only an APK
+     * the IDE's own build signed is accepted ([dev.ide.android.support.BuiltApks]): the build-output path
+     * alone proves nothing, since a clone or an import can put any file there. The check hashes the APK, so
+     * it runs off the main thread and the chooser opens after it.
+     *
+     * Shizuku / wireless-debugging presence is detected and surfaced honestly: neither lets CodeFlash
+     * itself install silently (that needs a CodeFlash companion app with its own identity and signing,
+     * which does not exist yet), so the guidance says Android may still ask to confirm instead of
+     * promising a prompt-free install.
      */
     fun promptInstall(path: String) {
         val name = File(path).name
@@ -52,7 +59,11 @@ internal class AndroidFileOps(private val activity: ComponentActivity) {
                         setDataAndType(uri, "application/vnd.android.package-archive")
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     }
-                    activity.startActivity(intent)
+                    val chooser = Intent.createChooser(
+                        intent, activity.getString(R.string.install_with_title),
+                    ).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    activity.startActivity(chooser)
+                    installGuidance()?.let { Toast.makeText(activity, it, Toast.LENGTH_LONG).show() }
                 }.onFailure {
                     Toast.makeText(activity, "Couldn't open the installer for $name", Toast.LENGTH_SHORT).show()
                 }
@@ -244,6 +255,27 @@ internal class AndroidFileOps(private val activity: ComponentActivity) {
         activity.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
             ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
     }.getOrNull()
+
+    /** Whether the Shizuku app is installed (declared in the manifest <queries> for package visibility). */
+    private fun shizukuInstalled(): Boolean = runCatching {
+        activity.packageManager.getPackageInfo(SHIZUKU_PACKAGE, 0); true
+    }.getOrDefault(false)
+
+    /** Whether wireless debugging is currently on (the adb_wifi_enabled global setting, API 30+). */
+    private fun wirelessDebuggingOn(): Boolean = runCatching {
+        Settings.Global.getInt(activity.contentResolver, "adb_wifi_enabled", 0) == 1
+    }.getOrDefault(false)
+
+    /** Honest install guidance for the detected setup, or null for the plain system-installer case. */
+    private fun installGuidance(): String? = when {
+        shizukuInstalled() -> activity.getString(R.string.install_guidance_shizuku)
+        wirelessDebuggingOn() -> activity.getString(R.string.install_guidance_wireless)
+        else -> null
+    }
+
+    private companion object {
+        const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
+    }
 
     /**
      * A best-effort content MIME type from the file extension (drives the share-sheet target list). An `.apk`
