@@ -164,8 +164,9 @@ object EmbeddedEngineHost {
         val url = System.getProperty(SUPABASE_URL).orEmpty()
         val key = System.getProperty(SUPABASE_KEY).orEmpty()
         if (url.isBlank() || key.isBlank() || AppSession.ask == null) return
-        // The app passes no judge, so the one every host defaults to (app/ide-android/build.gradle.kts).
-        val judge = System.getProperty(JUDGE_URL) ?: DEFAULT_JUDGE_URL
+        // No default judge: the previous default was the upstream project's server. Until the owner
+        // deploys a CodeFlash judge and passes its URL, submitting stays disabled.
+        val judge = System.getProperty(JUDGE_URL).orEmpty()
         manager.applicationContainer.registerServiceIfAbsent(dev.ide.core.DAILY_CHALLENGE_SERVICE) {
             dev.ide.store.impl.SupabaseDailyService(url = url, apiKey = key, judgeUrl = judge, accounts = AppSession)
         }
@@ -191,7 +192,6 @@ object EmbeddedEngineHost {
     private const val SUPABASE_KEY = "codeassist.supabase.key"
     private const val AI_PROXY_URL = "codeassist.ai.proxy.url"
     private const val JUDGE_URL = "codeassist.judge.url"
-    private const val DEFAULT_JUDGE_URL = "https://codeassist-judge.vercel.app"
 }
 
 /**
