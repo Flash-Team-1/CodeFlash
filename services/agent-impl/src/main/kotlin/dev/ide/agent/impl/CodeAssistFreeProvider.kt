@@ -23,7 +23,7 @@ import kotlinx.coroutines.withContext
  * The proxy enforces every limit itself (models, output size, effort, context size, the wallet). Nothing
  * here is a limit; the client is open source and a limit in it would be advice.
  */
-class CodeAssistFreeProvider(
+class CodeFlashFreeProvider(
     private val transport: LlmTransport,
     /** The proxies to use, in order: the first is primary, the rest are tried when it fails before answering. */
     private val baseUrls: List<String>,
@@ -114,6 +114,11 @@ class CodeAssistFreeProvider(
     }
 
     companion object {
+        /**
+         * Persisted provider id in user settings from before the rename. Kept as-is on purpose: changing it
+         * would orphan every existing install's selected-provider preference. It is never shown to users
+         * ([displayName] is "CodeFlash Free AI").
+         */
         const val ID = "codeassist"
         /** The default tier's id (named for the model that first served it; see [models]). */
         const val HAIKU = "claude-haiku-5-5"
@@ -122,7 +127,8 @@ class CodeAssistFreeProvider(
 
         /**
          * Tells the proxy this build shows the names it reads from `GET /v1/models`, so the proxy need not tell the
-         * user in-chat which model now serves a tier (it does for builds that showed built-in names).
+         * user in-chat which model now serves a tier (it does for builds that showed built-in names). The header
+         * name is wire compatibility with our own deployed proxy; rename it only together with the proxy.
          */
         const val MODEL_NAMES_HEADER = "x-codeassist-model-names"
         const val SIGNED_OUT_MESSAGE = "Sign in to use CodeFlash Free AI (Settings > AI)."
