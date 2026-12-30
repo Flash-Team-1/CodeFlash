@@ -72,8 +72,9 @@ class GradleProjectImporter : ProjectImporter {
         "gradle.properties", "**/gradle.properties",
         "gradle/libs.versions.toml", "libs.versions.toml",
         // Convention plugins: their scripts and constants feed the parse, so a change there changes the model.
-        "buildSrc/**/*.kt", "buildSrc/**/*.gradle.kts",
-        "build-logic/**/*.kt", "build-logic/**/*.gradle.kts",
+        "buildSrc/**/*.kt", "buildSrc/**/*.gradle.kts", "buildSrc/**/*.groovy", "buildSrc/**/*.java",
+        "buildSrc/**/META-INF/gradle-plugins/*.properties",
+        "build-logic/**/*.kt", "build-logic/**/*.gradle.kts", "build-logic/**/*.groovy",
     )
 
     override suspend fun resolve(request: SyncRequest): SyncOutcome {
@@ -314,7 +315,14 @@ class GradleProjectImporter : ProjectImporter {
             kspProcessors = spec.kspProcessors,
             buildConfig = spec.buildConfig ?: true,
         ),
-        packaging = AndroidPackaging(noCompress = spec.noCompress),
+        packaging = AndroidPackaging(
+            noCompress = spec.noCompress,
+            // abiFilters ships only the named ABIs: exclude every other known ABI's native libs.
+            jniLibs = dev.ide.android.support.JniLibsPackaging(
+                excludes = if (spec.abiFilters.isEmpty()) emptySet()
+                    else KNOWN_ABIS.filter { it !in spec.abiFilters }.map { "lib/$it/**" }.toSet(),
+            ),
+        ),
     )
 
     private fun buildConfigField(f: GradleImport.BuildConfigFieldSpec) = BuildConfigField(f.type, f.name, f.value)
@@ -330,5 +338,6 @@ class GradleProjectImporter : ProjectImporter {
         const val DEFAULT_COMPILE_SDK = AndroidApiLevels.LATEST
         const val DEFAULT_MIN_SDK = 21
         const val DEFAULT_MANIFEST = "src/main/AndroidManifest.xml"
+        private val KNOWN_ABIS = listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
     }
 }
