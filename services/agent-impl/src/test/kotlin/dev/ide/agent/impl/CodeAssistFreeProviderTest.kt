@@ -15,7 +15,7 @@ import kotlin.test.assertTrue
 /**
  * CodeFlash Free AI: the Anthropic wire, sent to the proxy, with the session's token as the key.
  */
-class CodeAssistFreeProviderTest {
+class CodeFlashFreeProviderTest {
 
     private class Recording : LlmTransport {
         val requests = mutableListOf<SseRequest>()
@@ -26,14 +26,14 @@ class CodeAssistFreeProviderTest {
     }
 
     private val base = "https://example.supabase.co/functions/v1/ai-proxy"
-    private val request = LlmRequest(CodeAssistFreeProvider.HAIKU, "system", listOf(LlmMessage.user("hi")))
+    private val request = LlmRequest(CodeFlashFreeProvider.HAIKU, "system", listOf(LlmMessage.user("hi")))
 
     @Test
     fun sendsTheSessionTokenToTheProxyAndIgnoresTheConfiguredKey() {
         runBlocking {
             val t = Recording()
             var tokenCalls = 0
-            val provider = CodeAssistFreeProvider(t, base) { tokenCalls++; "jwt-$tokenCalls" }
+            val provider = CodeFlashFreeProvider(t, base) { tokenCalls++; "jwt-$tokenCalls" }
             val client = provider.client(ProviderConfig("placeholder"))
             client.chat(request).toList()
             client.chat(request).toList()
@@ -43,7 +43,7 @@ class CodeAssistFreeProviderTest {
             // Fetched per request, because the access token lasts an hour and a chat lasts longer.
             assertEquals("jwt-1", t.requests[0].headers["x-api-key"])
             assertEquals("jwt-2", t.requests[1].headers["x-api-key"])
-            assertTrue(AgentJson.parseToJsonElement(t.requests[0].jsonBody).asObj()!!["model"].asStr() == CodeAssistFreeProvider.HAIKU)
+            assertTrue(AgentJson.parseToJsonElement(t.requests[0].jsonBody).asObj()!!["model"].asStr() == CodeFlashFreeProvider.HAIKU)
         }
     }
 
@@ -51,8 +51,8 @@ class CodeAssistFreeProviderTest {
     fun tellsTheProxyItShowsServerModelNames() {
         runBlocking {
             val t = Recording()
-            CodeAssistFreeProvider(t, base) { "jwt" }.client(ProviderConfig("placeholder")).chat(request).toList()
-            assertEquals("1", t.requests.single().headers[CodeAssistFreeProvider.MODEL_NAMES_HEADER])
+            CodeFlashFreeProvider(t, base) { "jwt" }.client(ProviderConfig("placeholder")).chat(request).toList()
+            assertEquals("1", t.requests.single().headers[CodeFlashFreeProvider.MODEL_NAMES_HEADER])
         }
     }
 
@@ -70,12 +70,12 @@ class CodeAssistFreeProviderTest {
     fun listsTheTiersAndNamesTheProxyServes() {
         runBlocking {
             val t = Listing(mapOf(base to """{"data":[{"type":"model","id":"claude-haiku-5-5","display_name":"MiniMax M2.5"},{"type":"model","id":"new-tier"}],"has_more":false}"""))
-            val listed = CodeAssistFreeProvider(t, base) { "jwt" }.listModels(ProviderConfig("placeholder"))
+            val listed = CodeFlashFreeProvider(t, base) { "jwt" }.listModels(ProviderConfig("placeholder"))
             assertEquals(listOf("claude-haiku-5-5" to "MiniMax M2.5", "new-tier" to "new-tier"), listed.map { it.id to it.displayName })
             val (url, headers) = t.gets.single()
             assertEquals("$base/v1/models", url)
             assertEquals("jwt", headers["x-api-key"])
-            assertEquals("1", headers[CodeAssistFreeProvider.MODEL_NAMES_HEADER])
+            assertEquals("1", headers[CodeFlashFreeProvider.MODEL_NAMES_HEADER])
         }
     }
 
@@ -84,13 +84,13 @@ class CodeAssistFreeProviderTest {
         runBlocking {
             val fallback = "https://ai-proxy.example.workers.dev"
             val t = Listing(mapOf(fallback to """{"data":[{"id":"claude-haiku-5-5","display_name":"MiniMax M2.5"}]}"""))
-            val provider = CodeAssistFreeProvider(t, listOf(base, fallback)) { "jwt" }
+            val provider = CodeFlashFreeProvider(t, listOf(base, fallback)) { "jwt" }
             assertEquals("MiniMax M2.5", provider.listModels(ProviderConfig("placeholder")).single().displayName)
 
-            val down = CodeAssistFreeProvider(Listing(emptyMap()), base) { "jwt" }
+            val down = CodeFlashFreeProvider(Listing(emptyMap()), base) { "jwt" }
             assertEquals(down.models, down.listModels(ProviderConfig("placeholder")))
             val signedOut = Listing(emptyMap())
-            val out = CodeAssistFreeProvider(signedOut, base) { null }
+            val out = CodeFlashFreeProvider(signedOut, base) { null }
             assertEquals(out.models, out.listModels(ProviderConfig("placeholder")))
             assertEquals(0, signedOut.gets.size, "signed out, the proxy is not asked")
         }
@@ -100,10 +100,10 @@ class CodeAssistFreeProviderTest {
     fun signedOutFailsWithoutCallingTheProxy() {
         runBlocking {
             val t = Recording()
-            val events = CodeAssistFreeProvider(t, base) { null }.client(ProviderConfig("placeholder")).chat(request).toList()
+            val events = CodeFlashFreeProvider(t, base) { null }.client(ProviderConfig("placeholder")).chat(request).toList()
             assertEquals(0, t.requests.size)
             val failed = events.single() as LlmStreamEvent.Failed
-            assertEquals(CodeAssistFreeProvider.SIGNED_OUT_MESSAGE, failed.message)
+            assertEquals(CodeFlashFreeProvider.SIGNED_OUT_MESSAGE, failed.message)
         }
     }
 }
@@ -198,11 +198,11 @@ class FreeProxyFallbackTest {
         }
     }
 
-    private val request = LlmRequest(CodeAssistFreeProvider.HAIKU, "system", listOf(LlmMessage.user("hi")))
+    private val request = LlmRequest(CodeFlashFreeProvider.HAIKU, "system", listOf(LlmMessage.user("hi")))
 
     private fun run(status: Int?): Pair<Scripted, List<LlmStreamEvent>> = runBlocking {
         val t = Scripted(status)
-        val provider = CodeAssistFreeProvider(t, listOf("https://worker.example", "https://supabase.example/ai-proxy")) { "jwt" }
+        val provider = CodeFlashFreeProvider(t, listOf("https://worker.example", "https://supabase.example/ai-proxy")) { "jwt" }
         t to provider.client(ProviderConfig("x")).chat(request).toList()
     }
 
