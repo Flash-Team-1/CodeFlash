@@ -681,8 +681,8 @@ android {
         minSdk = 26
         targetSdk = 36
         // versionCode must exceed the last published release (the previous-codebase app reached ~29).
-        versionCode = 189
-        versionName = "3.57.0"
+        versionCode = 190
+        versionName = "3.57.1"
         // connectedAndroidTest harness (the on-device Kotlin-compiler discovery spike).
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -737,8 +737,10 @@ android {
         // separate service: Supabase holds the problems and the leaderboard, and the judge is the only
         // thing that compiles and runs a submission. Blank leaves the tab readable and submitting
         // disabled, which is what a fork with no judge of its own should get.
-        val judgeUrl = (findProperty("JUDGE_URL") as String?) ?: System.getenv("JUDGE_URL")
-            ?: "https://codeassist-judges.vercel.app"
+        // No default: the previous default was the upstream project's judge. CodeFlash submissions must
+        // never go to a borrowed server, so until the owner deploys a CodeFlash judge and passes
+        // JUDGE_URL, the tab stays readable and submitting stays disabled (see above).
+        val judgeUrl = (findProperty("JUDGE_URL") as String?) ?: System.getenv("JUDGE_URL") ?: ""
         buildConfigField("String", "JUDGE_URL", "\"$judgeUrl\"")
         // Edition identity. The flavor below overrides both; the defaults are the stable edition so a
         // variant-less read (desktop version scraping, tooling) still sees a coherent value. EDITION is
@@ -758,8 +760,9 @@ android {
         // so blank simply reads Supabase as before. The default is the Worker that serves the bucket
         // (supabase/cloudflare/store-files), not the bucket's r2.dev address: Cloudflare rate-limits r2.dev, and a
         // throttled read falls back to Supabase, whose egress is what the mirror exists to save.
-        val storeMediaUrl = (findProperty("STORE_MEDIA_URL") as String?) ?: System.getenv("STORE_MEDIA_URL")
-            ?: "https://codeassist-store-files.lucena-tyronscott.workers.dev"
+        // No default mirror: the previous default was the upstream project's Worker. Blank reads our
+        // Supabase Storage until the owner deploys a CodeFlash mirror and passes STORE_MEDIA_URL.
+        val storeMediaUrl = (findProperty("STORE_MEDIA_URL") as String?) ?: System.getenv("STORE_MEDIA_URL") ?: ""
         buildConfigField("String", "STORE_MEDIA_URL", "\"$storeMediaUrl\"")
 
         // AdMob defaults = Google TEST ids. Debug inherits these as-is; `release` overrides to the real ids
@@ -864,7 +867,7 @@ android {
         create("stable") {
             dimension = "edition"
             applicationId = "org.flash.codeflash"
-            versionName = "3.57.0"
+            versionName = "3.57.1"
             buildConfigField("String", "EDITION", "\"stable\"")
             manifestPlaceholders["editionScheme"] = "codeflash"
             manifestPlaceholders["legacyScheme"] = "codeassist"
@@ -873,7 +876,7 @@ android {
         create("beta") {
             dimension = "edition"
             applicationId = "org.flash.codeflash.beta"
-            versionName = "3.57.0-beta"
+            versionName = "3.57.1-beta"
             buildConfigField("String", "EDITION", "\"beta\"")
             manifestPlaceholders["editionScheme"] = "codeflash-beta"
             manifestPlaceholders["legacyScheme"] = "codeflash-beta"
