@@ -92,14 +92,14 @@ val supabaseUrl = (findProperty("SUPABASE_URL") as String?) ?: System.getenv("SU
     ?: "https://jbfzbfwrljsmaflkelfv.supabase.co"
 val supabaseKey = (findProperty("SUPABASE_KEY") as String?) ?: System.getenv("SUPABASE_KEY")
     ?: "sb_publishable_4CWQfEHk2E1-w4jpHK-rnQ_WG4XwBL7"
-val judgeUrl = (findProperty("JUDGE_URL") as String?) ?: System.getenv("JUDGE_URL")
-    ?: "https://codeassist-judge.vercel.app"
+// No default judge/proxy/mirror on borrowed servers: judge and mirror stay blank (disabled / Supabase
+// fallback) until the owner deploys CodeFlash ones; the AI proxy defaults to our own Supabase function.
+val judgeUrl = (findProperty("JUDGE_URL") as String?) ?: System.getenv("JUDGE_URL") ?: ""
 // CodeFlash Free AI's primary proxy (a Cloudflare Worker); blank uses the Supabase `ai-proxy` function alone.
 val aiProxyUrl = (findProperty("AI_PROXY_URL") as String?) ?: System.getenv("AI_PROXY_URL")
-    ?: "https://codeassist-ai-proxy.lucena-tyronscott.workers.dev"
+    ?: "https://jbfzbfwrljsmaflkelfv.supabase.co/functions/v1/smooth-function"
 // The R2 mirror of the public store files; blank reads Supabase Storage (see supabase/functions/r2-mirror).
-val storeMediaUrl = (findProperty("STORE_MEDIA_URL") as String?) ?: System.getenv("STORE_MEDIA_URL")
-    ?: "https://codeassist-store-files.lucena-tyronscott.workers.dev"
+val storeMediaUrl = (findProperty("STORE_MEDIA_URL") as String?) ?: System.getenv("STORE_MEDIA_URL") ?: ""
 // The catalog hides items that need a newer IDE than this one, compared against the Android versionCode: the
 // desktop build ships from the same tree, so it is the same IDE.
 val storeAppBuild: Int = Regex("""versionCode\s*=\s*(\d+)""")
